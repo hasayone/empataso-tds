@@ -190,10 +190,11 @@ func (m *affiseAmounts) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// affiseBalanceBody is the answer of GET /3.0/balance: status 1 and the three maps of
-// currency code to amount. A nil map means the answer lacked it.
+// affiseBalanceBody is the answer of GET /3.0/balance: status 1 when present and the three maps of
+// currency code to amount. A nil map means the answer lacked it. Some cabinets omit status; then
+// only the three maps are checked.
 type affiseBalanceBody struct {
-	Status  int `json:"status"`
+	Status  *int `json:"status"`
 	Balance *struct {
 		Balance   affiseAmounts `json:"balance"`
 		Hold      affiseAmounts `json:"hold"`
@@ -244,9 +245,9 @@ func (d *affiseDriver) get(ctx context.Context, creds Creds, path string, query 
 }
 
 // FetchBalance asks GET /3.0/balance of the cabinet of creds.Site (see get for the request rules).
-// The answer must hold status 1 and the three maps balance.balance, balance.hold and
-// balance.available; the currency codes are upper-cased. It returns ErrFormat for a body that is
-// not that shape, and the errors of get otherwise.
+// The answer must hold the three maps balance.balance, balance.hold and balance.available and
+// status 1 when status is present; the currency codes are upper-cased. It returns ErrFormat for
+// a body that is not that shape, and the errors of get otherwise.
 func (d *affiseDriver) FetchBalance(ctx context.Context, creds Creds) (BalanceSnap, error) {
 	raw, err := d.get(ctx, creds, affiseBalancePath, nil)
 	if err != nil {
@@ -376,10 +377,13 @@ func parseAffiseStats(raw []byte) ([]StatRow, int, error) {
 }
 
 // parseAffiseBalance decodes the body of GET /3.0/balance.
-// It returns ErrFormat when the body is not JSON, status is not 1 or one of the three maps is missing.
+// It returns ErrFormat when the body is not JSON, status is present and not 1, or one of the three maps is missing.
 func parseAffiseBalance(raw []byte) (BalanceSnap, error) {
 	var body affiseBalanceBody
-	if json.Unmarshal(raw, &body) != nil || body.Status != 1 || body.Balance == nil {
+	if json.Unmarshal(raw, &body) != nil || body.Balance == nil {
+		return BalanceSnap{}, ErrFormat
+	}
+	if body.Status != nil && *body.Status != 1 {
 		return BalanceSnap{}, ErrFormat
 	}
 	b := body.Balance
@@ -594,14 +598,9 @@ func affiseConvStatus(raw json.RawMessage) string {
 
 // affiseOffersBody is the answer of GET /3.0/partner/offers with only the list fields used.
 type affiseOffersBody struct {
-	Status int `json:"status"`
-	Offers []struct {
-		ID               int    `json:"id"`
-		Title            string `json:"title"`
-		StopAt           string `json:"stop_at"`
-		RequiredApproval bool   `json:"required_approval"`
-		Status           string `json:"status"`
-	} `json:"offers"`
+	Status     int             `json:"status"`
+	Offers     json.RawMessage `json:"offers"`
+	Data       json.RawMessage `json:"data"`
 	Pagination struct {
 		TotalCount int `json:"total_count"`
 		NextPage   int `json:"next_page"`
@@ -633,20 +632,49 @@ func (d *affiseDriver) FetchOffers(ctx context.Context, creds Creds) ([]OfferRow
 }
 
 // parseAffiseOffers decodes one page of GET /3.0/partner/offers.
+// The list may sit in offers or data; status on a row may be a string or a number.
 func parseAffiseOffers(raw []byte) ([]OfferRow, int, int, error) {
 	var body affiseOffersBody
-	if json.Unmarshal(raw, &body) != nil || body.Status != 1 || body.Offers == nil {
+	if json.Unmarshal(raw, &body) != nil || body.Status != 1 {
 		return nil, 0, 0, ErrFormat
 	}
-	out := make([]OfferRow, 0, len(body.Offers))
-	for _, o := range body.Offers {
-		out = append(out, OfferRow{ID: o.ID, Title: o.Title, Status: affiseOfferStatus(o.Status, o.StopAt, o.RequiredApproval)})
+	list, ok := body.offerItems()
+	if !ok {
+		return nil, 0, 0, ErrFormat
+	}
+	out := make([]OfferRow, 0, len(list))
+	for _, o := range list {
+		out = append(out, OfferRow{ID: o.ID, Title: o.Title, Status: affiseOfferStatusRaw(o.Status, o.StopAt, o.RequiredApproval)})
 	}
 	total := body.Pagination.TotalCount
 	if total == 0 {
 		total = len(out)
 	}
 	return out, total, body.Pagination.NextPage, nil
+}
+
+type affiseOfferItem struct {
+	ID               int             `json:"id"`
+	Title            string          `json:"title"`
+	StopAt           string          `json:"stop_at"`
+	RequiredApproval bool            `json:"required_approval"`
+	Status           json.RawMessage `json:"status"`
+}
+
+// offerItems returns the offer rows of one Affise list page. The second value is false when JSON is not a list.
+func (b affiseOffersBody) offerItems() ([]affiseOfferItem, bool) {
+	raw := b.Offers
+	if len(raw) == 0 || string(raw) == "null" {
+		raw = b.Data
+	}
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, true
+	}
+	var list []affiseOfferItem
+	if json.Unmarshal(raw, &list) != nil {
+		return nil, false
+	}
+	return list, true
 }
 
 // affiseOfferStatus builds a short status line for the offer list.
@@ -661,4 +689,26 @@ func affiseOfferStatus(status, stopAt string, needApproval bool) string {
 		return "approval"
 	}
 	return "active"
+}
+
+// affiseOfferStatusRaw builds a short status from a JSON status field that may be a string or code.
+func affiseOfferStatusRaw(status json.RawMessage, stopAt string, needApproval bool) string {
+	if len(status) > 0 {
+		var s string
+		if json.Unmarshal(status, &s) == nil && strings.TrimSpace(s) != "" {
+			return s
+		}
+		var n int
+		if json.Unmarshal(status, &n) == nil {
+			switch n {
+			case 1:
+				return "active"
+			case 0:
+				return "paused"
+			default:
+				return strconv.Itoa(n)
+			}
+		}
+	}
+	return affiseOfferStatus("", stopAt, needApproval)
 }

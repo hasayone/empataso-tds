@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -95,6 +96,37 @@ func TestAffiseEmptyArraysAreEmptyMaps(t *testing.T) {
 	snap, err := affiseTestDriver(f.srv.URL).FetchBalance(context.Background(), Creds{Token: partnerTestToken})
 	if err != nil || snap.Balance == nil || snap.Hold == nil || snap.Available == nil {
 		t.Fatalf("snap %+v err %v", snap, err)
+	}
+}
+
+func TestAffiseBalanceWithoutStatus(t *testing.T) {
+	body := `{"balance":{"balance":{"USD":1},"hold":{"USD":0.5},"available":{"USD":0.5},"cpa_balance":{"USD":0}}}`
+	f := newAffiseServer(t, 200, body)
+	snap, err := affiseTestDriver(f.srv.URL).FetchBalance(context.Background(), Creds{Token: partnerTestToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Balance["USD"] != 1 || snap.Hold["USD"] != 0.5 || snap.Available["USD"] != 0.5 {
+		t.Fatalf("snap %+v", snap)
+	}
+}
+
+// TestAffiseBalanceVerifyLive parses a saved GET /3.0/balance body when AFFISE_BALANCE_FILE points at it.
+func TestAffiseBalanceVerifyLive(t *testing.T) {
+	path := os.Getenv("AFFISE_BALANCE_FILE")
+	if path == "" {
+		t.Skip("AFFISE_BALANCE_FILE not set")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := parseAffiseBalance(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Balance) == 0 || len(snap.Hold) == 0 || len(snap.Available) == 0 {
+		t.Fatalf("snap %+v", snap)
 	}
 }
 
@@ -400,6 +432,14 @@ func TestAffiseFetchConversionsAndOffers(t *testing.T) {
 		_, path, _, _ := f.seen()
 		if path != "/3.0/partner/offers" {
 			t.Fatalf("path %s", path)
+		}
+	})
+	t.Run("offers_data", func(t *testing.T) {
+		body := `{"status":1,"data":[{"id":903,"title":"Data offer","status":1}],"pagination":{"total_count":1,"next_page":0}}`
+		f := newAffiseServer(t, 200, body)
+		rows, err := affiseTestDriver(f.srv.URL).FetchOffers(context.Background(), Creds{Token: partnerTestToken})
+		if err != nil || len(rows) != 1 || rows[0].ID != 903 || rows[0].Status != "active" {
+			t.Fatalf("%+v %v", rows, err)
 		}
 	})
 }
@@ -795,7 +835,7 @@ func TestPartnersShowBalanceOffIsDisabled(t *testing.T) {
 	e.put(t, "1", map[string]any{"driver_id": "test-p-off", "token": partnerTestToken, "show_balance": false})
 	e.tick()
 	got := e.rows(t)["1"]
-	if got.Status != partnerDisabled || got.ShowBalance {
+	if got.Status != partnerStale || got.ShowBalance {
 		t.Fatalf("row %+v", got)
 	}
 	if f.callCount() != 0 {
@@ -896,8 +936,8 @@ func TestPartnersStaleOkSnapshot(t *testing.T) {
 	e.put(t, "1", map[string]any{"driver_id": "test-p-old", "token": partnerTestToken})
 	e.tick()
 	e.clock.advance(partnersStaleFactor*partnersDefaultInterval + time.Minute)
-	if got := e.rows(t)["1"]; got.Status != partnerStale || got.Balance["USD"] != 10 {
-		t.Fatalf("an old ok snapshot is %+v", got)
+	if got := e.rows(t)["1"]; got.Status != partnerOK || got.Balance["USD"] != 10 {
+		t.Fatalf("a successful snapshot stays ok until the next failed sync: %+v", got)
 	}
 }
 
@@ -1200,8 +1240,67 @@ func TestPartnersStatsWithoutMethodMakeNoRequest(t *testing.T) {
 	}
 }
 
+func TestPartnersBalanceFailureNotMaskedByStats(t *testing.T) {
+	e := newPartnersEnv(t)
+	f := registerFake(t, "test-p-balstat", true, true)
+	f.rows = []StatRow{{Date: "2026-01-01", Currency: "USD", Profit: "1"}}
+	e.put(t, "1", map[string]any{"driver_id": "test-p-balstat", "token": partnerTestToken})
+	e.tick()
+	if got := e.rows(t)["1"]; got.Status != partnerOK {
+		t.Fatalf("first sync %+v", got)
+	}
+	f.setResult(BalanceSnap{}, fmt.Errorf("partner: http status %d", http.StatusBadGateway))
+	e.clock.advance(10 * time.Minute)
+	e.tick()
+	got := e.rows(t)["1"]
+	if got.Status != partnerPlatformError {
+		t.Fatalf("status %+v", got)
+	}
+	e.s.partners.mu.RLock()
+	snap := e.s.partners.snaps["1"]
+	e.s.partners.mu.RUnlock()
+	if len(snap.TodayStats) == 0 {
+		t.Fatal("today stats dropped")
+	}
+}
+
+func TestPartnersBalanceRoutePlatformErrorParams(t *testing.T) {
+	e := newPartnersEnv(t)
+	f := registerFake(t, "test-p-bal502", true, false)
+	e.put(t, "1", map[string]any{"driver_id": "test-p-bal502", "token": partnerTestToken})
+	e.tick()
+	f.setResult(BalanceSnap{}, fmt.Errorf("partner: http status %d", http.StatusBadGateway))
+	code, raw := e.do(t, http.MethodGet, "/api/partners/1/balance", nil)
+	if code != http.StatusBadGateway || !strings.Contains(raw, `"partner_status":"platform_error"`) {
+		t.Fatalf("balance %d %s", code, raw)
+	}
+}
+
+func TestPartnersBalanceRouteAuthNoZeros(t *testing.T) {
+	e := newPartnersEnv(t)
+	f := registerFake(t, "test-p-bal", true, false)
+	e.put(t, "1", map[string]any{"driver_id": "test-p-bal", "token": partnerTestToken})
+	code, raw := e.do(t, http.MethodGet, "/api/partners/1/balance", nil)
+	if code != http.StatusOK || !strings.Contains(raw, `"status":"ok"`) {
+		t.Fatalf("balance %d %s", code, raw)
+	}
+	f.setResult(BalanceSnap{}, ErrPartnerAuth)
+	code, raw = e.do(t, http.MethodGet, "/api/partners/1/balance", nil)
+	if code != http.StatusBadGateway || strings.Contains(raw, `"balance"`) || strings.Contains(raw, `"USD"`) {
+		t.Fatalf("auth balance must not fake zeros: %d %s", code, raw)
+	}
+	e.put(t, "1", map[string]any{})
+	if set := e.s.partners.settings["1"]; set.Token != partnerTestToken {
+		t.Fatalf("empty PUT cleared token: %+v", set)
+	}
+	row := e.put(t, "1", map[string]any{})
+	if !row.HasToken {
+		t.Fatalf("row without token flag: %+v", row)
+	}
+}
+
 func TestPartnersRoutesAreAdministratorOnly(t *testing.T) {
-	for _, p := range []string{"GET /api/partner-drivers", "GET /api/partners", "PUT /api/partners/{id}", "GET /api/partners/{id}/stats"} {
+	for _, p := range []string{"GET /api/partner-drivers", "GET /api/partners", "PUT /api/partners/{id}", "GET /api/partners/{id}/stats", "GET /api/partners/{id}/balance"} {
 		rule, ok := routeAccess[p]
 		if !ok || rule.sec != secIntegrations || !rule.admin || !rule.cookie {
 			t.Errorf("%s: rule %+v ok=%v", p, rule, ok)
