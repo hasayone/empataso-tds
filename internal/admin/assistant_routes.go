@@ -56,10 +56,10 @@ func registerAssistant(s *Server, mux *http.ServeMux) {
 // session whether the panel is available to it. Every other route is for administrators
 // only while aiAdminOnly holds; the handlers check aiAllowed again.
 func addAssistantRoutes(m map[string]routeRule, open func() routeRule, rule func(section) routeRule) {
-	m["GET /api/ai/settings"] = rule(secIntegrations)
-	m["PUT /api/ai/settings"] = rule(secIntegrations)
-	m["POST /api/ai/test"] = rule(secIntegrations)
-	m["GET /api/ai/models"] = rule(secIntegrations)
+	m["GET /api/ai/settings"] = integrationAdminRule()
+	m["PUT /api/ai/settings"] = integrationAdminRule()
+	m["POST /api/ai/test"] = integrationAdminRule()
+	m["GET /api/ai/models"] = integrationAdminRule()
 	m["GET /api/ai/status"] = open()
 	use := routeRule{sec: secAny, admin: aiAdminOnly}
 	for _, pattern := range aiRoutePatterns {

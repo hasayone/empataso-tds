@@ -35,6 +35,11 @@ const (
 	secUsers         section = "users"
 	secAPIKeys       section = "api_keys"
 	secIntegrations  section = "integrations"
+	// Partner integration capabilities (roles may grant each one separately).
+	secIntegrationsBalance     section = "integrations_balance"
+	secIntegrationsStats       section = "integrations_stats"
+	secIntegrationsConversions section = "integrations_conversions"
+	secIntegrationsOffers      section = "integrations_offers"
 	secAutomation    section = "automation"
 	secPages         section = "pages"
 	secBotProtection section = "bot_protection"
@@ -47,13 +52,18 @@ var (
 	userSections = []section{
 		secDashboard, secFlows, secOffers, secLandings, secNetworks, secSources,
 		secDomains, secLogs, secConversions, secReport, secKeywords, secLists,
-		secTools, secGroups,
+		secTools, secGroups, secIntegrations,
+	}
+	// integrationSections are stored in access.sections but are not separate nav pages.
+	integrationSections = []section{
+		secIntegrationsBalance, secIntegrationsStats,
+		secIntegrationsConversions, secIntegrationsOffers,
 	}
 	adminSections = []section{
-		secUsers, secAPIKeys, secIntegrations, secAutomation, secPages,
+		secUsers, secAPIKeys, secAutomation, secPages,
 		secBotProtection, secSettings,
 	}
-	allSections = append(append([]section{}, userSections...), adminSections...)
+	allSections = append(append(append([]section{}, userSections...), integrationSections...), adminSections...)
 
 	grantResources = []string{resCampaigns, resOffers, resLandings, resSources, resNetworks, resDomains}
 	grantModes     = []security.Mode{security.ModeFull, security.ModeRead, security.ModeSelected, security.ModeCreated}
@@ -81,8 +91,9 @@ func isAccessErr(err error) bool {
 // hold; cookie sessions are not limited by it. heavy marks a route that reads
 // large ranges of ClickHouse data.
 type routeRule struct {
-	sec    section
-	admin  bool
+	sec   section
+	also  []section
+	admin bool
 	cookie bool
 	action string
 	heavy  bool
@@ -105,8 +116,9 @@ var cookieRoutes = append([]string{
 	"GET /api/checker/status", "GET /api/checker/consoles",
 	"GET /api/checker/apps/{group}", "PUT /api/checker/apps/{group}",
 	"POST /api/checker/apps/{group}/create", "POST /api/checker/apps/{group}/refresh",
-	"GET /api/partner-drivers", "GET /api/partners", "PUT /api/partners/{id}",
+	"GET /api/partner-drivers", "GET /api/partners", "GET /api/partners/totals", "PUT /api/partners/{id}",
 	"GET /api/partners/{id}/stats", "GET /api/partners/{id}/conversions", "GET /api/partners/{id}/offers",
+	"GET /api/partners/{id}/balance",
 	"GET /api/docs/settings", "PUT /api/docs/settings",
 	"POST /api/affiliate-network-templates", "PUT /api/affiliate-network-templates/{id}",
 	"DELETE /api/affiliate-network-templates/{id}",
@@ -291,31 +303,34 @@ func addCatalogRoutes(m map[string]routeRule, rule func(section) routeRule, addC
 	m["POST /api/domains/{id}/admin-dns"] = routeRule{sec: secDomains, admin: true}
 	m["GET /api/domains/connected"] = rule(secDomains)
 	m["POST /api/domains/connected/ack"] = rule(secDomains)
-	m["GET /api/cloudflare"] = rule(secIntegrations)
-	m["PUT /api/cloudflare"] = rule(secIntegrations)
-	m["GET /api/docs/settings"] = rule(secIntegrations)
-	m["PUT /api/docs/settings"] = rule(secIntegrations)
-	m["POST /api/cloudflare/test"] = rule(secIntegrations)
+	m["GET /api/cloudflare"] = integrationAdminRule()
+	m["PUT /api/cloudflare"] = integrationAdminRule()
+	m["GET /api/docs/settings"] = integrationAdminRule()
+	m["PUT /api/docs/settings"] = integrationAdminRule()
+	m["POST /api/cloudflare/test"] = integrationAdminRule()
 	m["GET /api/partner-drivers"] = rule(secIntegrations)
 	m["GET /api/partners"] = rule(secIntegrations)
+	// secIntegrations: when balance-only access is split out, require that capability here too.
+	m["GET /api/partners/totals"] = rule(secIntegrations)
 	m["PUT /api/partners/{id}"] = rule(secIntegrations)
-	m["GET /api/partners/{id}/stats"] = rule(secIntegrations)
-	m["GET /api/partners/{id}/conversions"] = rule(secIntegrations)
-	m["GET /api/partners/{id}/offers"] = rule(secIntegrations)
-	m["GET /api/checker/settings"] = rule(secIntegrations)
-	m["PUT /api/checker/settings"] = rule(secIntegrations)
-	m["POST /api/checker/test"] = rule(secIntegrations)
-	m["GET /api/checker/keywords/preview"] = rule(secIntegrations)
-	m["POST /api/checker/keywords/fill"] = rule(secIntegrations)
+	m["GET /api/partners/{id}/stats"] = partnerRoute(secIntegrationsStats)
+	m["GET /api/partners/{id}/conversions"] = partnerRoute(secIntegrationsConversions)
+	m["GET /api/partners/{id}/offers"] = partnerRoute(secIntegrationsOffers)
+	m["GET /api/partners/{id}/balance"] = partnerRoute(secIntegrationsBalance)
+	m["GET /api/checker/settings"] = integrationAdminRule()
+	m["PUT /api/checker/settings"] = integrationAdminRule()
+	m["POST /api/checker/test"] = integrationAdminRule()
+	m["GET /api/checker/keywords/preview"] = integrationAdminRule()
+	m["POST /api/checker/keywords/fill"] = integrationAdminRule()
 	m["GET /api/checker/status"] = rule(secFlows)
 	m["GET /api/checker/consoles"] = rule(secFlows)
 	m["GET /api/checker/apps/{group}"] = rule(secFlows)
 	m["PUT /api/checker/apps/{group}"] = rule(secFlows)
 	m["POST /api/checker/apps/{group}/create"] = rule(secFlows)
 	m["POST /api/checker/apps/{group}/refresh"] = rule(secFlows)
-	m["GET /api/registrars/namecheap"] = rule(secIntegrations)
-	m["PUT /api/registrars/namecheap"] = rule(secIntegrations)
-	m["POST /api/registrars/namecheap/test"] = rule(secIntegrations)
+	m["GET /api/registrars/namecheap"] = integrationAdminRule()
+	m["PUT /api/registrars/namecheap"] = integrationAdminRule()
+	m["POST /api/registrars/namecheap/test"] = integrationAdminRule()
 	m["POST /api/registrars/namecheap/check"] = routeRule{sec: secDomains, admin: true}
 	m["POST /api/registrars/namecheap/register"] = routeRule{sec: secDomains, admin: true}
 
@@ -346,13 +361,13 @@ func addAdminRoutes(m map[string]routeRule, rule func(section) routeRule) {
 	m["PUT /api/cron"] = rule(secAutomation)
 	m["POST /api/cron/run"] = rule(secAutomation)
 
-	m["GET /api/keitaro/status"] = rule(secIntegrations)
-	m["GET /api/keitaro/settings"] = rule(secIntegrations)
-	m["PUT /api/keitaro/settings"] = rule(secIntegrations)
-	m["POST /api/keitaro/check"] = rule(secIntegrations)
-	m["POST /api/keitaro/import"] = rule(secIntegrations)
-	m["GET /api/keitaro/job"] = rule(secIntegrations)
-	m["POST /api/keitaro/purge"] = rule(secIntegrations)
+	m["GET /api/keitaro/status"] = integrationAdminRule()
+	m["GET /api/keitaro/settings"] = integrationAdminRule()
+	m["PUT /api/keitaro/settings"] = integrationAdminRule()
+	m["POST /api/keitaro/check"] = integrationAdminRule()
+	m["POST /api/keitaro/import"] = integrationAdminRule()
+	m["GET /api/keitaro/job"] = integrationAdminRule()
+	m["POST /api/keitaro/purge"] = integrationAdminRule()
 
 	// Update routes: explicitly admin-only regardless of isAdminSection evaluation.
 	updateAdmin := routeRule{sec: secSettings, admin: true}
@@ -493,13 +508,37 @@ func (s *Server) allowed(sess security.Session, rule routeRule) bool {
 	if !ok {
 		return false
 	}
-	want := string(rule.sec)
-	for _, sec := range s.accessOf(u).Sections {
-		if sec == want {
+	acc := s.accessOf(u)
+	if !accessHasSection(acc, rule.sec) {
+		return false
+	}
+	for _, need := range rule.also {
+		if !accessHasSection(acc, need) {
+			return false
+		}
+	}
+	return true
+}
+
+// accessHasSection reports whether acc lists the section id.
+func accessHasSection(acc security.Access, sec section) bool {
+	want := string(sec)
+	for _, s := range acc.Sections {
+		if s == want {
 			return true
 		}
 	}
 	return false
+}
+
+// integrationAdminRule is an integrations route reserved for administrators (Keitaro, Cloudflare, …).
+func integrationAdminRule() routeRule {
+	return routeRule{sec: secIntegrations, admin: true}
+}
+
+// partnerRoute is a partner API route: integrations plus one capability section.
+func partnerRoute(cap section) routeRule {
+	return routeRule{sec: secIntegrations, also: []section{cap}}
 }
 
 // guard rejects sessions that fail allowed before calling next.
@@ -697,6 +736,11 @@ func normalizeAccess(a security.Access) (security.Access, error) {
 // isUserSection reports whether sec is grantable to a USER account.
 func isUserSection(sec section) bool {
 	for _, u := range userSections {
+		if u == sec {
+			return true
+		}
+	}
+	for _, u := range integrationSections {
 		if u == sec {
 			return true
 		}

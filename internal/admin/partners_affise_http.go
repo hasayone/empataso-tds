@@ -43,18 +43,30 @@ func (s *Server) partnerGate(w http.ResponseWriter, r *http.Request, id string, 
 	return set, d, true
 }
 
+// partnerStatusHTTP answers 502 with partner_status in params for a stored row status.
+func partnerStatusHTTP(w http.ResponseWriter, status string) {
+	var msg string
+	switch status {
+	case partnerAuthError:
+		msg = "partner refused the key"
+	case partnerFormatChange:
+		msg = "partner format changed"
+	case partnerPlatformError:
+		msg = "partner platform error"
+	default:
+		msg = "partner unavailable"
+	}
+	writeErrParams(w, http.StatusBadGateway, msg, map[string]any{"partner_status": status})
+}
+
 // partnerFail writes the usual partner upstream error for err.
 func partnerFail(w http.ResponseWriter, s *Server, id string, set partnerSettings, err error) {
 	s.logWarn("partners: request failed", "network", id, "driver", set.DriverID, "err", partnerErrText(err, set.Token))
 	switch {
 	case errors.Is(err, ErrNoMethod):
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no_method", "code": "no_method"})
-	case errors.Is(err, ErrFormat):
-		writeErr(w, http.StatusBadGateway, "partner format changed")
-	case errors.Is(err, ErrPartnerAuth):
-		writeErr(w, http.StatusBadGateway, "partner refused the key")
 	default:
-		writeErr(w, http.StatusBadGateway, "partner unavailable")
+		partnerStatusHTTP(w, partnerFailStatus(err))
 	}
 }
 

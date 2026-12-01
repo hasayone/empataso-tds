@@ -442,6 +442,13 @@ func TestAffiseFetchConversionsAndOffers(t *testing.T) {
 			t.Fatalf("%+v %v", rows, err)
 		}
 	})
+	t.Run("conversions_3snet_shape", func(t *testing.T) {
+		body := `{"status":1,"conversions":[{"id":"x","status":"pending","currency":"USD","revenue":0,"offer_id":42,"cbid":"c-9","created_at":"2026-12-01","country":"US"}],"pagination":{"total_count":1}}`
+		rows, _, err := parseAffiseConversions([]byte(body))
+		if err != nil || len(rows) != 1 || rows[0].Status != "pending" || rows[0].OfferID != "42" || rows[0].ClickID != "c-9" {
+			t.Fatalf("%+v %v", rows, err)
+		}
+	})
 }
 
 func TestAffiseNeverCallsForbiddenPaths(t *testing.T) {
@@ -1259,8 +1266,8 @@ func TestPartnersBalanceFailureNotMaskedByStats(t *testing.T) {
 	e.s.partners.mu.RLock()
 	snap := e.s.partners.snaps["1"]
 	e.s.partners.mu.RUnlock()
-	if len(snap.TodayStats) == 0 {
-		t.Fatal("today stats dropped")
+	if len(snap.WeekStats) == 0 {
+		t.Fatal("week stats dropped")
 	}
 }
 
@@ -1300,9 +1307,21 @@ func TestPartnersBalanceRouteAuthNoZeros(t *testing.T) {
 }
 
 func TestPartnersRoutesAreAdministratorOnly(t *testing.T) {
-	for _, p := range []string{"GET /api/partner-drivers", "GET /api/partners", "PUT /api/partners/{id}", "GET /api/partners/{id}/stats", "GET /api/partners/{id}/balance"} {
+	for _, p := range []string{"GET /api/partner-drivers", "GET /api/partners", "GET /api/partners/totals", "PUT /api/partners/{id}"} {
 		rule, ok := routeAccess[p]
-		if !ok || rule.sec != secIntegrations || !rule.admin || !rule.cookie {
+		if !ok || rule.sec != secIntegrations || rule.admin || !rule.cookie {
+			t.Errorf("%s: rule %+v ok=%v", p, rule, ok)
+		}
+	}
+	caps := map[string]section{
+		"GET /api/partners/{id}/stats":       secIntegrationsStats,
+		"GET /api/partners/{id}/conversions": secIntegrationsConversions,
+		"GET /api/partners/{id}/offers":      secIntegrationsOffers,
+		"GET /api/partners/{id}/balance":     secIntegrationsBalance,
+	}
+	for p, cap := range caps {
+		rule, ok := routeAccess[p]
+		if !ok || rule.sec != secIntegrations || rule.admin || len(rule.also) != 1 || rule.also[0] != cap {
 			t.Errorf("%s: rule %+v ok=%v", p, rule, ok)
 		}
 	}

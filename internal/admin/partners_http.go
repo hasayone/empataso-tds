@@ -25,10 +25,13 @@ var (
 func registerPartners(s *Server, mux *http.ServeMux) {
 	s.handle(mux, "GET /api/partner-drivers", http.HandlerFunc(s.handlePartnerDrivers))
 	s.handle(mux, "GET /api/partners", http.HandlerFunc(s.handlePartnersGet))
+	// secIntegrations: when a dedicated balance capability is enforced on partner routes, this handler should check it too.
+	s.handle(mux, "GET /api/partners/totals", http.HandlerFunc(s.handlePartnersTotals))
 	s.handle(mux, "PUT /api/partners/{id}", http.HandlerFunc(s.handlePartnerPut))
 	s.handle(mux, "GET /api/partners/{id}/stats", http.HandlerFunc(s.handlePartnerStats))
 	s.handle(mux, "GET /api/partners/{id}/conversions", http.HandlerFunc(s.handlePartnerConversions))
 	s.handle(mux, "GET /api/partners/{id}/offers", http.HandlerFunc(s.handlePartnerOffers))
+	s.handle(mux, "GET /api/partners/{id}/balance", http.HandlerFunc(s.handlePartnerBalance))
 }
 
 // handlePartnerDrivers answers with the specs of the registered drivers, sorted by title.
@@ -46,13 +49,38 @@ func (s *Server) handlePartnersGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.partnerNow()
+	sess := sessionFrom(r.Context())
 	s.partners.mu.RLock()
 	rows := make([]partnerRow, 0, len(nets))
 	for _, n := range nets {
-		rows = append(rows, s.partnerRowFor(n, now))
+		rows = append(rows, s.partnerRowForViewer(sess, s.partnerRowFor(n, now)))
 	}
 	s.partners.mu.RUnlock()
 	writeJSON(w, http.StatusOK, rows)
+}
+
+// handlePartnersTotals answers with balance, hold and available summed in USD across connected
+// networks. Currencies without a Frankfurter rate are omitted from the sums and listed in
+// missing_currencies. It answers 502 when the rate feed is unreachable.
+func (s *Server) handlePartnersTotals(w http.ResponseWriter, r *http.Request) {
+	nets, err := s.partnerNetworks(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "read error")
+		return
+	}
+	s.partners.mu.RLock()
+	balance, hold, available := s.partnerAmountMaps(nets)
+	s.partners.mu.RUnlock()
+	toUSD, date, err := fxRatesUSD(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, "fx unavailable")
+		return
+	}
+	totals := fxTotalsInUSD(balance, hold, available, toUSD)
+	writeJSON(w, http.StatusOK, partnerTotalsUSD{
+		BalanceUSD: totals.BalanceUSD, HoldUSD: totals.HoldUSD, AvailableUSD: totals.AvailableUSD,
+		MissingCurrencies: totals.Missing, RatesDate: date,
+	})
 }
 
 // partnerNetwork finds network id in the catalog. found is false when it is absent.
@@ -211,7 +239,8 @@ func (s *Server) handlePartnerPut(w http.ResponseWriter, r *http.Request) {
 		s.partnersKick()
 	}
 	s.logInfo("partners settings saved", "network", id, "driver", next.DriverID, "site", next.Site, "enabled", next.enabled())
-	writeJSON(w, http.StatusOK, s.partnerRowFor(n, s.partnerNow()))
+	sess := sessionFrom(r.Context())
+	writeJSON(w, http.StatusOK, s.partnerRowForViewer(sess, s.partnerRowFor(n, s.partnerNow())))
 }
 
 // parsePartnerPeriod reads the from and to query values (YYYY-MM-DD, UTC).
@@ -295,6 +324,55 @@ func (s *Server) handlePartnerStats(w http.ResponseWriter, r *http.Request) {
 	}
 	if slice != "" {
 		out["slice"] = slice
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// handlePartnerBalance reads the balance of one network live through its driver.
+// It answers like partnerGate when the integration is off, the token is missing, the site is
+// required but empty, or the engine has no balance method. A failed live sync answers 502 with
+// partner_status (auth_error, format_changed, platform_error, stale). A success updates the
+// stored snapshot and answers with the maps and status ok; empty maps stay null, not zero-filled.
+func (s *Server) handlePartnerBalance(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, _, ok := s.partnerGate(w, r, id, func(spec DriverSpec) bool { return spec.Balance })
+	if !ok {
+		return
+	}
+	s.partnerSyncOne(r.Context(), id)
+	n, found, err := s.partnerNetwork(r.Context(), id)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "read error")
+		return
+	}
+	if !found {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	sess := sessionFrom(r.Context())
+	row := s.partnerRowForViewer(sess, s.partnerRowFor(n, s.partnerNow()))
+	switch row.Status {
+	case partnerAuthError, partnerFormatChange, partnerPlatformError:
+		partnerStatusHTTP(w, row.Status)
+		return
+	case partnerStale:
+		if row.Error != "" {
+			partnerStatusHTTP(w, row.Status)
+			return
+		}
+	}
+	out := map[string]any{"network_id": id, "driver_id": row.DriverID, "status": row.Status}
+	if len(row.Balance) > 0 {
+		out["balance"] = row.Balance
+	}
+	if len(row.Hold) > 0 {
+		out["hold"] = row.Hold
+	}
+	if len(row.Available) > 0 {
+		out["available"] = row.Available
+	}
+	if len(row.TodayOffers) > 0 {
+		out["today_offers"] = row.TodayOffers
 	}
 	writeJSON(w, http.StatusOK, out)
 }

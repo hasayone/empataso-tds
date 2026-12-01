@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/hasayone/empataso-tds/internal/config"
+	"github.com/hasayone/empataso-tds/internal/security"
 )
 
 // AuthMode is how a partner driver sends the key to the partner API.
@@ -233,14 +234,15 @@ const (
 	partnerNoSite       = "no_site"
 	partnerOK           = "ok"
 	partnerAuthError    = "auth_error"
-	partnerFormatChange = "format_changed"
-	partnerStale        = "stale"
+	partnerFormatChange  = "format_changed"
+	partnerStale         = "stale"
+	partnerPlatformError = "platform_error"
 )
 
 // Timing of the balance poll.
 const (
 	// partnersDefaultInterval is the poll interval when Config.PartnersInterval is zero.
-	partnersDefaultInterval = 15 * time.Minute
+	partnersDefaultInterval = 5 * time.Minute
 	// partnersMinInterval is the shortest poll interval; a smaller configured value is raised to it.
 	partnersMinInterval = 5 * time.Minute
 	// partnersKickGap is the least time between two polls of one network when a save asks for one.
@@ -296,13 +298,22 @@ func (p partnerSettings) canonical() partnerSettings {
 // FetchedAt is the last attempt and OKAt the last success. Status is the outcome of the last
 // attempt. Error is its text, without a URL or a key. A failed attempt leaves the three maps.
 type partnerSnap struct {
-	Balance   map[string]float64 `json:"balance"`
-	Hold      map[string]float64 `json:"hold"`
-	Available map[string]float64 `json:"available"`
-	FetchedAt time.Time          `json:"fetched_at"`
-	OKAt      time.Time          `json:"ok_at"`
-	Status    string             `json:"status"`
-	Error     string             `json:"error,omitempty"`
+	Balance          map[string]float64 `json:"balance,omitempty"`
+	Hold             map[string]float64 `json:"hold,omitempty"`
+	Available        map[string]float64 `json:"available,omitempty"`
+	FetchedAt        time.Time          `json:"fetched_at"`
+	OKAt             time.Time          `json:"ok_at"`
+	Status           string             `json:"status"`
+	Error            string             `json:"error,omitempty"`
+	TodayDate        string             `json:"today_date,omitempty"`
+	TodayStats       []StatRow          `json:"today_stats,omitempty"`
+	TodayConversions []ConversionRow    `json:"today_conversions,omitempty"`
+	TodayOffers      []OfferRow         `json:"today_offers,omitempty"`
+	WeekFrom         string             `json:"week_from,omitempty"`
+	WeekTo           string             `json:"week_to,omitempty"`
+	WeekSynced       string             `json:"week_synced,omitempty"`
+	WeekStats        []StatRow          `json:"week_stats,omitempty"`
+	WeekConversions  []ConversionRow    `json:"week_conversions,omitempty"`
 }
 
 // hasData reports whether the snapshot holds a balance from an earlier success.
@@ -352,6 +363,11 @@ type partnerRow struct {
 	Balance      map[string]float64 `json:"balance"`
 	Hold         map[string]float64 `json:"hold"`
 	Available    map[string]float64 `json:"available"`
+	TodayOffers      []OfferRow      `json:"today_offers,omitempty"`
+	WeekFrom         string          `json:"week_from,omitempty"`
+	WeekTo           string          `json:"week_to,omitempty"`
+	WeekStats        []StatRow       `json:"week_stats,omitempty"`
+	WeekConversions  []ConversionRow `json:"week_conversions,omitempty"`
 }
 
 // partnerPut is the body of PUT /api/partners/{id}.
@@ -411,6 +427,32 @@ func (s *Server) loadPartners() {
 	if p.snaps == nil {
 		p.snaps = map[string]partnerSnap{}
 	}
+	for id, snap := range p.snaps {
+		p.snaps[id] = partnerSnapMigrated(snap)
+	}
+}
+
+// partnerWeekPeriod is the rolling seven-day window stored in the snapshot: from through to inclusive, by UTC date.
+func partnerWeekPeriod(today time.Time) (from, to time.Time) {
+	to = today.UTC().Truncate(24 * time.Hour)
+	from = to.AddDate(0, 0, -6)
+	return from, to
+}
+
+// partnerSnapMigrated copies legacy today_* report fields into week_* when week data is missing.
+func partnerSnapMigrated(s partnerSnap) partnerSnap {
+	if len(s.WeekStats) == 0 && len(s.TodayStats) > 0 {
+		s.WeekStats = s.TodayStats
+		s.TodayStats = nil
+	}
+	if len(s.WeekConversions) == 0 && len(s.TodayConversions) > 0 {
+		s.WeekConversions = s.TodayConversions
+		s.TodayConversions = nil
+	}
+	if s.WeekSynced == "" && (len(s.WeekStats) > 0 || len(s.WeekConversions) > 0) {
+		s.WeekSynced = s.TodayDate
+	}
+	return s
 }
 
 // readPartnerFile decodes the JSON file at path into out. An empty path or a missing file is
@@ -459,26 +501,25 @@ var partnerTemplateIDs = sync.OnceValue(func() map[string]bool {
 
 // partnerStatus returns the status shown for a network.
 // set is its settings (zero when it has none), snap its snapshot and hasSnap whether one exists,
-// now the current time. Settings decide first: no engine, integration or balance switched off, an
-// engine without a balance, an engine with sites and none chosen, and an empty token each end the
-// walk, so these states never depend on a poll. Otherwise the status of the last poll is returned,
-// and an ok snapshot older than partnersStaleFactor intervals is stale.
+// now the current time. Configuration stops first: no engine, integration off, no site, no token or
+// a driver without any cabinet method. Otherwise the outcome of the last sync is shown; a fresh ok
+// is not turned stale by age alone, only by a later failed sync.
 func (s *Server) partnerStatus(set partnerSettings, snap partnerSnap, hasSnap bool, now time.Time) string {
 	d, ok := driverByID(set.DriverID)
-	switch {
-	case set.DriverID == "" || !ok:
+	if set.DriverID == "" || !ok {
 		return partnerNoDriver
-	case !set.enabled() || !set.showBalance():
+	}
+	spec := d.Spec()
+	switch {
+	case !set.enabled():
 		return partnerDisabled
-	case !d.Spec().Balance:
-		return partnerNoMethod
-	case !siteChosen(d.Spec(), set.Site):
+	case !siteChosen(spec, set.Site):
 		return partnerNoSite
 	case set.Token == "":
 		return partnerNoToken
+	case !spec.Balance && !spec.Stats && !spec.Conversions && !spec.Offers:
+		return partnerNoMethod
 	case !hasSnap || snap.Status == "":
-		return partnerStale
-	case snap.Status == partnerOK && now.Sub(snap.OKAt) > partnersStaleFactor*s.partnersInterval():
 		return partnerStale
 	}
 	return snap.Status
@@ -517,8 +558,9 @@ func (s *Server) partnerRowFor(n config.AffiliateNetwork, now time.Time) partner
 			StatsSlices: slices.Clone(spec.StatsSlices), NeedsLogin: spec.NeedsLogin, Auth: spec.Auth,
 		}
 	}
+	today := now.UTC().Format("2006-01-02")
 	switch row.Status {
-	case partnerOK, partnerStale, partnerAuthError, partnerFormatChange:
+	case partnerOK, partnerStale, partnerAuthError, partnerFormatChange, partnerPlatformError:
 		if hasSnap && snap.hasData() {
 			row.Balance, row.Hold, row.Available = maps.Clone(snap.Balance), maps.Clone(snap.Hold), maps.Clone(snap.Available)
 			age := int64(now.Sub(snap.OKAt) / time.Second)
@@ -526,6 +568,18 @@ func (s *Server) partnerRowFor(n config.AffiliateNetwork, now time.Time) partner
 		}
 		if hasSnap {
 			row.Error = snap.Error
+		}
+		if hasSnap && snap.TodayDate == today && len(snap.TodayOffers) > 0 {
+			row.TodayOffers = slices.Clone(snap.TodayOffers)
+		}
+		if hasSnap && snap.WeekSynced == today {
+			row.WeekFrom, row.WeekTo = snap.WeekFrom, snap.WeekTo
+			if len(snap.WeekStats) > 0 {
+				row.WeekStats = slices.Clone(snap.WeekStats)
+			}
+			if len(snap.WeekConversions) > 0 {
+				row.WeekConversions = slices.Clone(snap.WeekConversions)
+			}
 		}
 	}
 	return row
@@ -562,6 +616,9 @@ func partnerFailStatus(err error) string {
 		return partnerFormatChange
 	case errors.Is(err, ErrPartnerAuth):
 		return partnerAuthError
+	}
+	if msg := err.Error(); strings.Contains(msg, "http status 5") {
+		return partnerPlatformError
 	}
 	return partnerStale
 }
@@ -623,7 +680,7 @@ func (s *Server) partnersTick(ctx context.Context, gap time.Duration) {
 		if ctx.Err() != nil {
 			return
 		}
-		s.partnerPollOne(ctx, id)
+		s.partnerSyncOne(ctx, id)
 	}
 }
 
@@ -685,54 +742,52 @@ func (s *Server) partnersDue(live map[string]bool, gap time.Duration) []string {
 	return out
 }
 
-// partnerPollable reports whether set names a registered engine with a balance, has the
-// integration and the balance switched on, has a site when the engine needs one and holds a token:
-// the only case a network is asked.
+// partnerPollable reports whether set names a configured network that can be synced:
+// integration on, token set, site valid and at least one driver capability (balance when
+// show_balance is on, or statistics, conversions or offers).
 func (s *Server) partnerPollable(set partnerSettings) bool {
 	d, ok := driverByID(set.DriverID)
-	if !ok || !set.enabled() || !set.showBalance() || set.Token == "" {
+	if !ok || !set.enabled() || set.Token == "" {
 		return false
 	}
 	spec := d.Spec()
-	return spec.Balance && siteChosen(spec, set.Site)
+	if !siteChosen(spec, set.Site) {
+		return false
+	}
+	if spec.Balance && set.showBalance() {
+		return true
+	}
+	return spec.Stats || spec.Conversions || spec.Offers
 }
 
-// partnerPollOne asks the driver of network id for the balance and stores the outcome.
-// A success replaces the maps and OKAt. A failure keeps the maps and OKAt, sets the status of
-// the error, the attempt time and a masked error text. The result is dropped when the engine,
-// the site, the secrets or the integration flag of the network changed during the call.
-func (s *Server) partnerPollOne(ctx context.Context, id string) {
-	p := &s.partners
-	p.mu.RLock()
-	set := p.settings[id]
-	p.mu.RUnlock()
-	d, ok := driverByID(set.DriverID)
-	if !ok || !s.partnerPollable(set) {
-		return
+// partnerRowForViewer returns row cleared of partner data the session may not see.
+// Administrators see the full row. Caps are trimmed so the interface does not offer tabs
+// the session cannot call.
+func (s *Server) partnerRowForViewer(sess security.Session, row partnerRow) partnerRow {
+	if s.isAdmin(sess) {
+		return row
 	}
-	cctx, cancel := context.WithTimeout(ctx, partnersFetchTimeout)
-	bal, err := d.FetchBalance(cctx, Creds{Token: set.Token, Login: set.Login, Site: set.Site})
-	cancel()
-	if ctx.Err() != nil {
-		return
+	u, ok := s.sessionUser(sess)
+	if !ok {
+		return row
 	}
-	now := s.partnerNow()
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if cur := p.settings[id]; cur.DriverID != set.DriverID || cur.Site != set.Site || cur.Token != set.Token || cur.Login != set.Login || !cur.enabled() {
-		return
+	acc := s.accessOf(u)
+	if !accessHasSection(acc, secIntegrationsBalance) {
+		row.Balance, row.Hold, row.Available = nil, nil, nil
+		row.Caps.Balance = false
 	}
-	snap := p.snaps[id]
-	snap.FetchedAt = now
-	if err == nil {
-		snap.Balance, snap.Hold, snap.Available = bal.Balance, bal.Hold, bal.Available
-		snap.OKAt, snap.Status, snap.Error = now, partnerOK, ""
-	} else {
-		snap.Status, snap.Error = partnerFailStatus(err), partnerErrText(err, set.Token)
-		s.logWarn("partners: balance poll failed", "network", id, "driver", set.DriverID, "status", snap.Status)
+	if !accessHasSection(acc, secIntegrationsStats) {
+		row.WeekFrom, row.WeekTo = "", ""
+		row.WeekStats = nil
+		row.Caps.Stats = false
 	}
-	p.snaps[id] = snap
-	if werr := writePartnerFile(s.cfg.PartnerBalanceFile, p.snaps); werr != nil {
-		s.logWarn("partners: balance file was not saved")
+	if !accessHasSection(acc, secIntegrationsConversions) {
+		row.WeekConversions = nil
+		row.Caps.Conversions = false
 	}
+	if !accessHasSection(acc, secIntegrationsOffers) {
+		row.TodayOffers = nil
+		row.Caps.Offers = false
+	}
+	return row
 }

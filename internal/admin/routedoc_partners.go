@@ -36,6 +36,17 @@ func partnerRouteDocs() map[string]routeDoc {
 			docOf("Мережі з драйвером партнерки та балансом.",
 				"По рядку на мережу: driver_id, driver_title, site, site_title, enabled, caps, show_balance, has_token, has_login, status, age і мапи balance, hold та available за валютами. Секрети не повертаються.")).
 			withResponse([]any{row}),
+		"GET /api/partners/totals": cookieDoc("get_partner_totals",
+			docOf("USD totals of partner balances across connected networks.",
+				"Sums balance, hold and available separately in USD from the last snapshots. Currencies with no ECB rate in Frankfurter are skipped and listed in missing_currencies. 502 when the rate feed fails."),
+			docOf("Сводные балансы партнёрок в USD.",
+				"Складывает balance, hold и available по отдельности в USD из последних снимков подключённых сетей. Валюты без курса Frankfurter не входят в суммы и перечисляются в missing_currencies. 502 при недоступности курсов."),
+			docOf("Підсумкові баланси партнерок у USD.",
+				"Складає balance, hold і available окремо в USD із останніх знімків підключених мереж. Валюти без курсу Frankfurter не входять у суми й перелічуються в missing_currencies. 502 за недоступності курсів.")).
+			withResponse(map[string]any{
+				"balance_usd": 2100.25, "hold_usd": 310, "available_usd": 1790.25,
+				"missing_currencies": []string{"KZT"}, "rates_date": "2026-12-01",
+			}),
 		"PUT /api/partners/{id}": cookieDoc("put_partner",
 			docOf("Save the engine, the site, the integration flag and the key of one network.",
 				"Body driver_id (empty clears it; a legacy id such as affise-q3 means the engine affise with the site q3), site (one of the sites of the engine), enabled, token, login, login_set, show_balance and template_slug. An empty or masked token keeps the stored one; an empty login clears it only with login_set true. "+
@@ -68,6 +79,15 @@ func partnerRouteDocs() map[string]routeDoc {
 				"Параметри from і to, YYYY-MM-DD. Ті самі помилки, що у статистики.")).
 			withResponse(map[string]any{"network_id": "3", "driver_id": "affise", "from": "2026-11-25", "to": "2026-12-01",
 				"rows": []map[string]any{{"id": "c1", "status": "confirmed", "payouts": "12.50", "currency": "USD"}}}),
+		"GET /api/partners/{id}/balance": cookieDoc("get_partner_balance",
+			docOf("Live balance of one network from its partner.",
+				"Answers 404 with code no_method when the driver has no balance; 409 when the integration is off, without a token or without a site; 502 with params.partner_status (auth_error, format_changed, platform_error, stale) on a failed sync. On success the snapshot is updated and balance, hold and available maps are returned."),
+			docOf("Живой баланс одной сети у партнёрки.",
+				"404 с кодом no_method, если у движка нет баланса; 409 при выключенной интеграции, без токена или без площадки; 502 с params.partner_status (auth_error, format_changed, platform_error, stale) при неудачном синке. При успехе обновляется снимок и возвращаются карты balance, hold и available."),
+			docOf("Живий баланс однієї мережі в партнерки.",
+				"404 з кодом no_method, якщо в рушія немає балансу; 409 за вимкненої інтеграції, без токена або без майданчика; 502 з params.partner_status (auth_error, format_changed, platform_error, stale) при невдалому синку. За успіху оновлюється знімок і повертаються мапи balance, hold і available.")).
+			withResponse(map[string]any{"network_id": "3", "driver_id": "affise", "status": "ok",
+				"balance": map[string]any{"USD": 1250.5}, "hold": map[string]any{"USD": 300}, "available": map[string]any{"USD": 950.5}}),
 		"GET /api/partners/{id}/offers": cookieDoc("get_partner_offers",
 			docOf("Partner offer list of one network.",
 				"Loads on demand. Only id, title and status."),

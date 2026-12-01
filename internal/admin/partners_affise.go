@@ -155,6 +155,34 @@ func (d *affiseDriver) requestURL(site, path string, query url.Values) (string, 
 	return origin + path + "?" + query.Encode(), nil
 }
 
+// affiseFlexString accepts a JSON string or number for ids Affise may send either way.
+type affiseFlexString string
+
+// UnmarshalJSON reads a quoted string or a number and stores its decimal text.
+func (s *affiseFlexString) UnmarshalJSON(b []byte) error {
+	raw := strings.TrimSpace(string(b))
+	if raw == "null" {
+		*s = ""
+		return nil
+	}
+	if len(raw) > 0 && raw[0] == '"' {
+		var t string
+		if json.Unmarshal(b, &t) != nil {
+			return errors.New("not a string")
+		}
+		*s = affiseFlexString(strings.TrimSpace(t))
+		return nil
+	}
+	var n json.Number
+	if json.Unmarshal(b, &n) != nil {
+		return errors.New("not id")
+	}
+	*s = affiseFlexString(n.String())
+	return nil
+}
+
+func (s affiseFlexString) String() string { return string(s) }
+
 // affiseAmount is a currency amount that Affise writes as a JSON number or as a numeric string.
 type affiseAmount float64
 
@@ -499,10 +527,12 @@ type affiseConversionsBody struct {
 		Currency  string          `json:"currency"`
 		Goal      *string         `json:"goal"`
 		Country   string          `json:"country"`
-		ClickID   string          `json:"clickid"`
+		ClickID   affiseFlexString `json:"clickid"`
+		CbID      affiseFlexString `json:"cbid"`
 		CreatedAt string          `json:"created_at"`
 		Payouts   *affiseAmount   `json:"payouts"`
-		OfferID   string          `json:"offer_id"`
+		Revenue   *affiseAmount   `json:"revenue"`
+		OfferID   affiseFlexString `json:"offer_id"`
 		Offer     *struct {
 			ID    int    `json:"id"`
 			Title string `json:"title"`
@@ -547,15 +577,22 @@ func parseAffiseConversions(raw []byte) ([]ConversionRow, int, error) {
 	}
 	out := make([]ConversionRow, 0, len(body.Conversions))
 	for _, c := range body.Conversions {
+		click := c.ClickID.String()
+		if click == "" {
+			click = c.CbID.String()
+		}
 		row := ConversionRow{
 			ID: c.ID, Status: affiseConvStatus(c.Status), Currency: c.Currency, Country: c.Country,
-			ClickID: c.ClickID, CreatedAt: c.CreatedAt, OfferID: c.OfferID,
+			ClickID: click, CreatedAt: c.CreatedAt, OfferID: c.OfferID.String(),
 		}
 		if c.Goal != nil {
 			row.Goal = *c.Goal
 		}
-		if c.Payouts != nil {
+		switch {
+		case c.Payouts != nil:
 			row.Payouts = strconv.FormatFloat(float64(*c.Payouts), 'f', -1, 64)
+		case c.Revenue != nil:
+			row.Payouts = strconv.FormatFloat(float64(*c.Revenue), 'f', -1, 64)
 		}
 		if c.Offer != nil {
 			if row.OfferID == "" && c.Offer.ID != 0 {

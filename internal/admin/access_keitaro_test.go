@@ -40,13 +40,8 @@ func TestKeitaroRoutesAreAdminOnly(t *testing.T) {
 	}
 	for _, pattern := range routes {
 		rule := routeAccess[pattern]
-		if !rule.admin || !isAdminSection(rule.sec) {
+		if !rule.admin {
 			t.Errorf("%s: a role can reach it (section %q, admin-only %v)", pattern, rule.sec, rule.admin)
-		}
-	}
-	for _, sec := range userSections {
-		if sec == secIntegrations {
-			t.Error("integrations is a section a role can be given")
 		}
 	}
 }

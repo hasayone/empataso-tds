@@ -133,9 +133,19 @@
 
 Оговорка: скрытие не закрывает код лендингов. Файл лендинга с собственным JS или PHP может прочитать данные посетителя сам (IP, язык, user-agent) и отправить их куда угодно, а PHP-файл ещё и выполняется; проверка макросов этого не останавливает. Права на запись лендингов стоит давать только тем, кому доверяют. Полный список записываемых маршрутов и полей с макросами сверяется тестами `access_inventory_test.go`: новое поле, тип или маршрут без записи в них тест не пропустит.
 
-## Интеграции (только администратор)
+## Интеграции
 
-Раздел `integrations` админский: роль не может его выдать, маршруты с `admin: true` в `routeAccess` для обычного пользователя всегда `403 forbidden`, даже если раздел каким-то образом попал в access.
+В редакторе доступа отдельный блок «Интеграции» с пятью галочками, их можно выдавать по отдельности:
+
+| Раздел в `access.sections` | Смысл |
+|---|---|
+| `integrations` | Раздел «Интеграции» в меню, карточка партнёрок, таб интеграции у сети, список `GET /api/partners` |
+| `integrations_balance` | Баланс и холд: `GET /api/partners/{id}/balance`, колонки баланса в таблице сетей |
+| `integrations_stats` | `GET /api/partners/{id}/stats` |
+| `integrations_conversions` | `GET /api/partners/{id}/conversions` |
+| `integrations_offers` | `GET /api/partners/{id}/offers` |
+
+Keitaro, Cloudflare, Namecheap, Checker и настройки AI по-прежнему только у администратора (`admin: true` в `routeAccess`), даже если у роли есть `integrations`.
 
 **Keitaro** — `GET/PUT /api/keitaro/settings`, `GET /api/keitaro/status`, `POST /api/keitaro/check`, `POST /api/keitaro/import`, `GET /api/keitaro/job`, `POST /api/keitaro/purge`. Импорт пишет данные в обход проверок макросов, привязок параметров и цены. Тест `TestKeitaroRoutesAreAdminOnly` перечисляет все маршруты `/api/keitaro/` и падает, если новый маршрут доступен роли.
 

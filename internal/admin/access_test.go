@@ -124,6 +124,7 @@ var cookieOnlyRoutes = map[string]bool{
 	"POST /api/checker/apps/{group}/refresh":  true,
 	"GET /api/partner-drivers":                true,
 	"GET /api/partners":                       true,
+	"GET /api/partners/totals":                true,
 	"PUT /api/partners/{id}":                  true,
 	"GET /api/partners/{id}/stats":            true,
 	"GET /api/docs/settings":                  true,
