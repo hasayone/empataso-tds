@@ -65,12 +65,14 @@ if (failed) process.exit(1);
 // TestBulkCampaignFolderLogic checks setCampaignFolder: a saved campaign gets one PUT of its last saved body with the
 // new folder, so a draft edit is not sent and the whole list never goes in one request; a campaign never saved or
 // renamed changes in memory and becomes a draft; an empty label removes the folder; the first failure stops the loop.
+// setCampaignFolder loads the stored campaign first. These fixtures are already complete, so that load returns the same object.
 func TestBulkCampaignFolderLogic(t *testing.T) {
 	runSPANode(t, nodeEq+`
 const groupParse=JSON.parse, groupJSON=JSON.stringify;
 const SNAP=new Map(), DIRTY=new Set();
 const calls=[]; let failAt=-1;
 const call=async(m,p,b)=>{calls.push({m,p,b}); if(calls.length===failAt) throw new Error('boom');};
+const ensureGroupFull=async g=>g;
 const markDirty=g=>{const s=SNAP.get(g); if(s&&s.json===groupJSON(g)) DIRTY.delete(g); else DIRTY.add(g);};
 const mk=(o,saved)=>{SNAP.set(o,{id:saved.id,json:groupJSON(saved)}); return o;};
 `, []string{"setCampaignFolder"}, `

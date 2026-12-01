@@ -390,7 +390,7 @@ func (d *engineDeps) root(w http.ResponseWriter, r *http.Request) {
 	if d.sigs != nil && d.lists != nil {
 		profile = d.botProfile()
 	}
-	botIn := botInput{IP: ip, UA: ua, Ref: refOrEmpty(ref), Lang: v.Lang, Proxy: proxy, Device: device}
+	botIn := botInput{IP: ip, UA: ua, Ref: refOrEmpty(ref), Lang: v.Lang, Proxy: proxy, Device: device, Sub3: subs[2]}
 	profileBot, profileWhy := detectBotWhy(d.lists, d.sigs, d.dataDir, botIn, profile)
 	v.Bot = profileBot != detect.BotNone
 	// Output defaults — from the group; the stream overrides them.

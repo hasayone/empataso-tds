@@ -58,8 +58,9 @@ func TestFillConvSummary(t *testing.T) {
 		Group: "Promo", Stream: "Main", Country: "us", Device: "phone", Keyword: "bet", Profit: 4,
 	}}
 	tpl := "Профит за [PERIOD]\n[PROFIT]\n\nКампании\n[CAMPAIGNS]\n\nПотоки\n[STREAMS]\n\nСтраны\n[COUNTRIES]\n\nУстройства\n[DEVICES]\n\nКлючи\n[KEYWORDS]"
-	want := profitSummaryText("today", time.Time{}, time.Time{}, 4, rows, "ru")
-	got := fillConvSummary(tpl+"\n[CITY]", "today", time.Time{}, time.Time{}, 4, rows, "ru")
+	sections := sectionsOf(rows)
+	want := profitSummaryText("today", time.Time{}, time.Time{}, 4, sections, "ru")
+	got := fillConvSummary(tpl+"\n[CITY]", "today", time.Time{}, time.Time{}, 4, sections, "ru")
 	if got != want+"\n[CITY]" {
 		t.Fatalf("filled\n%s\nreport\n%s", got, want)
 	}

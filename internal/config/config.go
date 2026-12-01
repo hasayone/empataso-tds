@@ -102,6 +102,9 @@ type Group struct {
 	SourceID string `json:"source_id,omitempty"`
 	// Folder is the operator's grouping label for the campaign list and its filter. The engine ignores it.
 	Folder string `json:"folder,omitempty"`
+	// FolderColor is the badge color of Folder, #rrggbb. Empty means the name has no background.
+	// The engine does not read it. An empty value is omitted.
+	FolderColor string `json:"folder_color,omitempty"`
 	// Notes is the operator's free text about the campaign, shown on the campaign page.
 	// A Keitaro import and the Keitaro sync fill it from the tracker note. The engine ignores it.
 	Notes string `json:"notes,omitempty"`

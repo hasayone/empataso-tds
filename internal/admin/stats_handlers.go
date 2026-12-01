@@ -333,6 +333,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []store.LogRow{}
 	}
+	fillLogPayoutKinds(rows, s.payoutKinds(r.Context()))
 	s.writeStats(w, r, http.StatusOK, map[string]any{"total": total, "rows": rows})
 }
 
@@ -355,6 +356,7 @@ func (s *Server) handleLogsExport(w http.ResponseWriter, r *http.Request) {
 		writeStatsErr(w, err, "logs error")
 		return
 	}
+	fillLogPayoutKinds(rows, s.payoutKinds(r.Context()))
 	header := logExportHeader()
 	keep := visibleColumns(s.viewerFrom(r.Context()), header)
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
@@ -377,7 +379,7 @@ func logExportHeader() []string {
 	h := []string{
 		"ts", "group", "stream", "country", "city", "device", "os", "browser", "brand", "bot", "uniq", "ip", "keyword", "out",
 		"region", "lang", "operator", "redirect", "referer", "useragent", "domain", "cid", "asn", "org", "timezone",
-		"page", "os_version", "browser_ver", "se", "via", "origin_campaign", "origin_campaign_id", "root_cid", "campaign_id", "offer_id", "landing_id", "source_id", "network_id",
+		"page", "os_version", "browser_ver", "se", "via", "origin_campaign", "origin_campaign_id", "root_cid", "campaign_id", "offer_id", "payout_kind", "landing_id", "source_id", "network_id",
 	}
 	for i := 1; i <= config.MaxSubID; i++ {
 		h = append(h, fmt.Sprintf("sub_id_%d", i))
@@ -394,7 +396,7 @@ func logExportRecord(x store.LogRow) []string {
 		x.OS, x.Browser, x.Brand, x.Bot, strconv.Itoa(int(x.Uniq)), x.IP, x.Keyword, x.Out,
 		x.Region, x.Lang, x.Operator, x.Redirect, x.Referer, x.UserAgent, x.Domain, x.CID,
 		strconv.FormatUint(uint64(x.ASN), 10), x.Org, x.Timezone,
-		x.Page, x.OSVersion, x.BrowserVer, x.SE, x.Via, x.OriginCampaign, x.OriginCampaignID, x.RootCID, x.CampaignID, x.OfferID, x.LandingID, x.SourceID, x.NetworkID,
+		x.Page, x.OSVersion, x.BrowserVer, x.SE, x.Via, x.OriginCampaign, x.OriginCampaignID, x.RootCID, x.CampaignID, x.OfferID, x.PayoutKind, x.LandingID, x.SourceID, x.NetworkID,
 	}
 	for i := 0; i < config.MaxSubID; i++ {
 		cell := ""
@@ -511,6 +513,7 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		writeStatsErr(w, err, "report error")
 		return
 	}
+	fillSlicePayoutKinds(rows, s.payoutKinds(r.Context()))
 	if !meta {
 		s.writeStats(w, r, http.StatusOK, rows)
 		return

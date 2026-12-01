@@ -277,7 +277,7 @@ func keysGone(field string) []string {
 	case "ts":
 		return []string{"ts", "day"}
 	case "offer_id":
-		return []string{"offer_id", "offer"}
+		return []string{"offer_id", "offer", "payout_kind"}
 	case "source_id":
 		return []string{"source_id", "source"}
 	case "profit":

@@ -104,6 +104,9 @@ type LogRow struct {
 	DeviceModel      string   `json:"device_model,omitempty"`
 	// RootCID is the first click of the chain. Empty means this click is the root.
 	RootCID string `json:"root_cid,omitempty"`
+	// PayoutKind is the payout type (CPA, CPC or CPL) of the offer in the catalog at the time of
+	// the request. The store leaves it empty; the admin fills it. Empty without an offer.
+	PayoutKind string `json:"payout_kind,omitempty"`
 }
 
 // Logs returns the click rows that match f and the total number of matches.

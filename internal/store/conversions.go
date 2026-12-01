@@ -41,6 +41,10 @@ type PostbackIn struct {
 	// Upsell reports whether the offer counts a later sale with a new tid as
 	// another sale. A nil function means it does not.
 	Upsell func(offerID string) bool
+	// LeadAsSale reports whether the offer records a first lead as a sale
+	// (the cpl payout type). A nil function means it does not. The old /?pb=
+	// pixel (Legacy) never asks it.
+	LeadAsSale func(offerID string) bool
 }
 
 // ConversionResult is what RecordConversion reports about a stored conversion.
@@ -52,6 +56,10 @@ type PostbackIn struct {
 type ConversionResult struct {
 	GroupID string
 	Fresh   bool
+	// Status is the effective status of the postback, lowercased and trimmed,
+	// without the sale:tid suffix: sale for a lead the offer records as a sale.
+	// Empty means the producer did not set it.
+	Status string
 	// RootCID is the chain root copied from the click. Empty means the click
 	// is its own root. It is set even when the root row was not found.
 	RootCID string
@@ -112,6 +120,13 @@ func (c *CH) RecordConversion(ctx context.Context, in PostbackIn) (ConversionRes
 	if err != nil {
 		return ConversionResult{}, err
 	}
+	if normalStatus(in.Status) == "lead" && !in.Legacy && snap.offer != "" && in.LeadAsSale != nil && in.LeadAsSale(snap.offer) {
+		hasLead, err := c.leadStored(ctx, in.CID)
+		if err != nil {
+			return ConversionResult{}, err
+		}
+		in = leadAsSale(in, hasLead)
+	}
 	status := normalStatus(in.Status)
 	var fromOffer bool
 	in.Profit, fromOffer = SettlePayout(in, snap.offer)
@@ -155,7 +170,35 @@ func (c *CH) RecordConversion(ctx context.Context, in PostbackIn) (ConversionRes
 	if err := c.writeConversion(ctx, snap, writeIn, prev); err != nil {
 		return ConversionResult{}, err
 	}
-	return ConversionResult{GroupID: snap.gid, Fresh: fresh, RootCID: snap.rootCID, NetworkID: snap.network, OfferID: snap.offer, Profit: in.Profit, ProfitFromOffer: fromOffer}, nil
+	return ConversionResult{GroupID: snap.gid, Fresh: fresh, Status: status, RootCID: snap.rootCID, NetworkID: snap.network, OfferID: snap.offer, Profit: in.Profit, ProfitFromOffer: fromOffer}, nil
+}
+
+// leadAsSale turns a lead postback of a cpl offer into a sale.
+// in is the postback with the normalized status lead. hasLead is true when a
+// lead row of this click is already stored: that lead stays a lead and in is
+// returned as it is. Otherwise Original keeps the status text the network sent
+// (the raw Status when Original is empty) and Status becomes sale.
+// It returns the postback to record and does not fail.
+func leadAsSale(in PostbackIn, hasLead bool) PostbackIn {
+	if hasLead || normalStatus(in.Status) != "lead" {
+		return in
+	}
+	if in.Original == "" {
+		in.Original = in.Status
+	}
+	in.Status = "sale"
+	return in
+}
+
+// leadStored reports whether a lead row of the click is stored.
+// ctx bounds the query and cid is the click id. A scan error is returned.
+// The point lookup omits FINAL: one physical row is enough.
+func (c *CH) leadStored(ctx context.Context, cid string) (bool, error) {
+	var n uint64
+	if err := c.conn.QueryRow(ctx, `SELECT count() FROM conversions WHERE cid = ? AND status = 'lead'`, cid).Scan(&n); err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }
 
 // saleRow decides how a repeat sale is stored.
@@ -637,4 +680,7 @@ type PostbackRow struct {
 	RootCID          string    `json:"root_cid,omitempty"`
 	OriginStream     string    `json:"origin_stream,omitempty"`
 	OriginKeyword    string    `json:"origin_keyword,omitempty"`
+	// PayoutKind is the payout type (CPA, CPC or CPL) of the offer in the catalog at the time of
+	// the request. The store leaves it empty; the admin fills it. Empty without an offer.
+	PayoutKind string `json:"payout_kind,omitempty"`
 }

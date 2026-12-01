@@ -134,6 +134,7 @@ func sameBotChecks(a, b config.Bots) bool {
 // IP, UA, Ref and Lang are the address, user agent, referer and language.
 // Proxy is true when the IP is in the ip_proxy list or matches an organization template.
 // Device is detect.Phone, detect.Tablet or detect.Computer; an empty or unknown value is not a bot.
+// Sub3 is the click's sub_id_3 (subs[2]).
 type botInput struct {
 	IP     netip.Addr
 	UA     string
@@ -141,6 +142,7 @@ type botInput struct {
 	Lang   string
 	Proxy  bool
 	Device string
+	Sub3   string
 }
 
 // detectBot classifies a visitor from the toggles in b.
@@ -212,6 +214,9 @@ func detectBotWhy(lists *ipindex.Set, sigs *detect.Signatures, dataDir string, i
 	}
 	if bot == detect.BotNone && b.ListUA && detect.InUABlacklist(in.UA, sigs.UABlacklist()) {
 		bot = detect.BotUABlacklist
+	}
+	if bot == detect.BotNone {
+		bot = detect.BotBySub3(in.Sub3, sigs.Sub3())
 	}
 	if confirmed && b.SaveIP {
 		if _, known := lists.Lookup("ip_"+bot, in.IP); !known {

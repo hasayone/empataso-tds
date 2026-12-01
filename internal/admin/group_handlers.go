@@ -27,7 +27,7 @@ func (s *Server) handleGroupsGet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "groups error")
 		return
 	}
-	filtered := s.visibleGroups(r, groups)
+	filtered := omitDisabled(s.visibleGroups(r, groups), hideOffQuery(r), func(g config.Group) bool { return g.Status })
 	if view, ok := r.Context().Value(aiCampaignViewKey{}).(aiCampaignView); ok {
 		writeJSON(w, http.StatusOK, view.rows(filtered))
 		return

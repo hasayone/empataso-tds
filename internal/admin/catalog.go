@@ -262,7 +262,8 @@ func (s *Server) offerCatalog() crudCatalog[config.Offer] {
 		valid: validOffer,
 		hooks: &catalogHooks[config.Offer]{
 			seq: s.cfg.SeqOffers, floor: s.offerFloor, prep: prepOffer,
-			res:       resOffers,
+			enabled: func(o config.Offer) bool { return o.Status },
+			res:     resOffers,
 			label:     func(o config.Offer) string { return o.Group },
 			owner:     func(o config.Offer) string { return o.CreatedBy },
 			setOwner:  func(o *config.Offer, uid string) { o.CreatedBy = uid },
@@ -421,14 +422,14 @@ func validOfferCountries(codes []string) string {
 	return ""
 }
 
-// validOfferPayoutModel accepts an empty value, cpa, or cpc.
+// validOfferPayoutModel accepts an empty value, cpa, cpc, or cpl.
 // It returns an empty string when valid, otherwise a client error message.
 func validOfferPayoutModel(model string) string {
 	switch strings.ToLower(strings.TrimSpace(model)) {
-	case "", "cpa", "cpc":
+	case "", "cpa", "cpc", "cpl":
 		return ""
 	default:
-		return "payout_model must be cpa or cpc"
+		return "payout_model must be cpa, cpc or cpl"
 	}
 }
 
@@ -623,6 +624,11 @@ func (c crudCatalog[T]) crudList(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []T{}
 	}
+	var enabled func(T) bool
+	if c.hooks != nil {
+		enabled = c.hooks.enabled
+	}
+	list = omitDisabled(list, hideOffQuery(r), enabled)
 	if c.hooks != nil && c.hooks.view != nil {
 		out, err := c.hooks.view(r.Context(), list)
 		if err != nil {

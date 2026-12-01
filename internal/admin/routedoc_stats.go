@@ -392,7 +392,7 @@ func journalRouteDocs() map[string]routeDoc {
 				"The body is CSV (text/csv; charset=utf-8) with Content-Disposition attachment; filename=logs.csv and one header row: " +
 				"ts, group, stream, country, city, device, os, browser, brand, bot, uniq, ip, keyword, out, region, lang, operator, " +
 				"redirect, referer, useragent, domain, cid, asn, org, timezone, page, os_version, browser_ver, se, via, origin_campaign, " +
-				"origin_campaign_id, campaign_id, offer_id, landing_id, source_id, network_id, sub_id_1 to sub_id_30, site, ad_campaign_id, " +
+				"origin_campaign_id, campaign_id, offer_id, payout_kind, landing_id, source_id, network_id, sub_id_1 to sub_id_30, site, ad_campaign_id, " +
 				"creative_id, external_id, xrw, device_model. A cell that starts with =, +, - or @ gets a leading apostrophe. " +
 				"The sample shows the first columns only. " + exportEN,
 			RU: docText{
@@ -401,7 +401,7 @@ func journalRouteDocs() map[string]routeDoc {
 					"Тело — CSV (text/csv; charset=utf-8) с Content-Disposition attachment; filename=logs.csv и одной строкой заголовка: " +
 					"ts, group, stream, country, city, device, os, browser, brand, bot, uniq, ip, keyword, out, region, lang, operator, " +
 					"redirect, referer, useragent, domain, cid, asn, org, timezone, page, os_version, browser_ver, se, via, origin_campaign, " +
-					"origin_campaign_id, campaign_id, offer_id, landing_id, source_id, network_id, sub_id_1 … sub_id_30, site, ad_campaign_id, " +
+					"origin_campaign_id, campaign_id, offer_id, payout_kind, landing_id, source_id, network_id, sub_id_1 … sub_id_30, site, ad_campaign_id, " +
 					"creative_id, external_id, xrw, device_model. Ячейка, начинающаяся с =, +, - или @, получает впереди апостроф. " +
 					"В примере показаны только первые колонки. " + exportRU,
 			},
@@ -411,7 +411,7 @@ func journalRouteDocs() map[string]routeDoc {
 					"Тіло — CSV (text/csv; charset=utf-8) із Content-Disposition attachment; filename=logs.csv і одним рядком заголовка: " +
 					"ts, group, stream, country, city, device, os, browser, brand, bot, uniq, ip, keyword, out, region, lang, operator, " +
 					"redirect, referer, useragent, domain, cid, asn, org, timezone, page, os_version, browser_ver, se, via, origin_campaign, " +
-					"origin_campaign_id, campaign_id, offer_id, landing_id, source_id, network_id, sub_id_1 … sub_id_30, site, ad_campaign_id, " +
+					"origin_campaign_id, campaign_id, offer_id, payout_kind, landing_id, source_id, network_id, sub_id_1 … sub_id_30, site, ad_campaign_id, " +
 					"creative_id, external_id, xrw, device_model. Комірка, що починається з =, +, - або @, отримує попереду апостроф. " +
 					"У прикладі показано лише перші колонки. " + exportUK,
 			},
@@ -448,16 +448,19 @@ func journalRouteDocs() map[string]routeDoc {
 		"GET /api/postbacks": {
 			ID: "list_postbacks", Summary: "One page of the conversion journal.",
 			Description: "The answer is {total, depsum, count, rows}; total is the profit sum. " +
-				"Conditions in f apply to the conversions table. The page size defaults to 200. " + entryCampaignEN,
+				"Conditions in f apply to the conversions table. The page size defaults to 200. " +
+				"payout_kind (CPA, CPC or CPL) is the payout type the offer has now; it is empty when the offer is gone or the row has none, and it does not change a stored conversion. " + entryCampaignEN,
 			RU: docText{
 				Summary: "Одна страница журнала конверсий.",
 				Description: "Ответ — {total, depsum, count, rows}; total — сумма прибыли. " +
-					"Условия в f применяются к таблице конверсий. Размер страницы по умолчанию 200. " + entryCampaignRU,
+					"Условия в f применяются к таблице конверсий. Размер страницы по умолчанию 200. " +
+					"payout_kind (CPA, CPC или CPL) — тип выплат, который оффер имеет сейчас; пусто, если оффера нет или у строки его нет; сохранённую конверсию не меняет. " + entryCampaignRU,
 			},
 			UK: docText{
 				Summary: "Одна сторінка журналу конверсій.",
 				Description: "Відповідь — {total, depsum, count, rows}; total — сума прибутку. " +
-					"Умови в f застосовуються до таблиці конверсій. Розмір сторінки за замовчуванням 200. " + entryCampaignUK,
+					"Умови в f застосовуються до таблиці конверсій. Розмір сторінки за замовчуванням 200. " +
+					"payout_kind (CPA, CPC або CPL) — тип виплат, який офер має зараз; порожньо, якщо офера немає або в рядка його немає; збережену конверсію не змінює. " + entryCampaignUK,
 			},
 			Query: joinParams(rangeParams, filterParams, postbackValueParams, pageParams, sortParams),
 			Response: map[string]any{
@@ -465,7 +468,7 @@ func journalRouteDocs() map[string]routeDoc {
 				"rows": []any{map[string]any{
 					"ts": "2026-11-16T10:20:00Z", "group": "Promo", "stream": "main", "domain": "example.com", "page": "/",
 					"device": "mobile", "country": "us", "city": "Austin", "profit": 30.5, "depsum": 0, "dep2sum": 0, "cid": "c1",
-					"status": "sale", "offer_id": "o1", "network_id": "n1",
+					"status": "sale", "offer_id": "o1", "payout_kind": "CPA", "network_id": "n1",
 				}},
 			},
 			Errors: []int{400, 500, 503, 504},
@@ -475,7 +478,7 @@ func journalRouteDocs() map[string]routeDoc {
 			ID: "export_postbacks_csv", Summary: "The conversion journal of the period as a CSV file.",
 			Description: "Takes the same filters and sorting as the conversion journal; limit and offset are ignored. " +
 				"The body is CSV (text/csv; charset=utf-8) with Content-Disposition attachment; filename=postbacks.csv and one header row: " +
-				"ts, group, stream, domain, page, device, country, city, profit, cid, status, offer_id, landing_id, source_id, network_id, " +
+				"ts, group, stream, domain, page, device, country, city, profit, cid, status, offer_id, payout_kind, landing_id, source_id, network_id, " +
 				"sub_id_1 to sub_id_30, campaign_id, origin_campaign, origin_campaign_id, click_ts, original_status, prev_status, tid, ip, " +
 				"region, lang, os, os_version, browser, browser_ver, brand, useragent, referer, se, keyword, asn, org, site, ad_campaign_id, " +
 				"creative_id, external_id, xrw, device_model, depsum, dep2sum. A cell that starts with =, +, - or @ gets a leading apostrophe. " +
@@ -484,7 +487,7 @@ func journalRouteDocs() map[string]routeDoc {
 				Summary: "Журнал конверсий за период в виде CSV-файла.",
 				Description: "Принимает те же фильтры и сортировку, что и журнал конверсий; limit и offset игнорируются. " +
 					"Тело — CSV (text/csv; charset=utf-8) с Content-Disposition attachment; filename=postbacks.csv и одной строкой заголовка: " +
-					"ts, group, stream, domain, page, device, country, city, profit, cid, status, offer_id, landing_id, source_id, network_id, " +
+					"ts, group, stream, domain, page, device, country, city, profit, cid, status, offer_id, payout_kind, landing_id, source_id, network_id, " +
 					"sub_id_1 … sub_id_30, campaign_id, origin_campaign, origin_campaign_id, click_ts, original_status, prev_status, tid, ip, " +
 					"region, lang, os, os_version, browser, browser_ver, brand, useragent, referer, se, keyword, asn, org, site, ad_campaign_id, " +
 					"creative_id, external_id, xrw, device_model, depsum, dep2sum. Ячейка, начинающаяся с =, +, - или @, получает впереди апостроф. " +
@@ -494,7 +497,7 @@ func journalRouteDocs() map[string]routeDoc {
 				Summary: "Журнал конверсій за період у вигляді CSV-файлу.",
 				Description: "Приймає ті самі фільтри й сортування, що й журнал конверсій; limit і offset ігноруються. " +
 					"Тіло — CSV (text/csv; charset=utf-8) із Content-Disposition attachment; filename=postbacks.csv і одним рядком заголовка: " +
-					"ts, group, stream, domain, page, device, country, city, profit, cid, status, offer_id, landing_id, source_id, network_id, " +
+					"ts, group, stream, domain, page, device, country, city, profit, cid, status, offer_id, payout_kind, landing_id, source_id, network_id, " +
 					"sub_id_1 … sub_id_30, campaign_id, origin_campaign, origin_campaign_id, click_ts, original_status, prev_status, tid, ip, " +
 					"region, lang, os, os_version, browser, browser_ver, brand, useragent, referer, se, keyword, asn, org, site, ad_campaign_id, " +
 					"creative_id, external_id, xrw, device_model, depsum, dep2sum. Комірка, що починається з =, +, - або @, отримує попереду апостроф. " +

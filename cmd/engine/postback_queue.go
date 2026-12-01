@@ -162,15 +162,15 @@ func newSpooledPostback(in postbackIn, q url.Values, at time.Time) spooledPostba
 	}
 }
 
-// storeIn returns the store input of the record. offerPayout is the reserve
-// lookup of the offer of the click; it is used only for a record that is marked
-// NoPayout.
-func (e spooledPostback) storeIn(offerPayout func(string) (float64, bool)) store.PostbackIn {
-	return store.PostbackIn{
+// storeIn returns the store input of the record. d supplies the lookups of the
+// offer of the click (see withOfferRules): the reserve payout, used only for a
+// record marked NoPayout, the upsell switch and the lead-as-sale switch. A nil
+// d gives lookups that answer false.
+func (e spooledPostback) storeIn(d *engineDeps) store.PostbackIn {
+	return d.withOfferRules(store.PostbackIn{
 		CID: e.CID, Profit: e.Profit, DepSum: e.DepSum, Dep2Sum: e.Dep2Sum, Status: e.Status,
-		Original: e.Original, TID: e.TID, At: e.At,
-		PayoutAbsent: e.NoPayout, OfferPayout: offerPayout,
-	}
+		Original: e.Original, TID: e.TID, At: e.At, PayoutAbsent: e.NoPayout,
+	})
 }
 
 // conversionStore is the part of the store the postback path uses.
@@ -557,7 +557,7 @@ func (p *postbackQueue) handle(seg logbuf.Segment) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), postbackStoreTimeout)
-	res, err := cs.RecordConversion(ctx, e.storeIn(d.offerReserve))
+	res, err := cs.RecordConversion(ctx, e.storeIn(d))
 	cancel()
 	switch {
 	case err == nil:
@@ -565,8 +565,9 @@ func (p *postbackQueue) handle(seg logbuf.Segment) {
 		if res.ProfitFromOffer {
 			e.Profit = res.Profit
 		}
-		d.noteOfferCap(context.Background(), res, e.Status)
-		d.queueOutbound(res, e.CID, e.Profit, e.Status, e.Subs)
+		status := effectiveStatus(res, e.Status)
+		d.noteOfferCap(context.Background(), res, status)
+		d.queueOutbound(res, e.CID, e.Profit, status, e.Subs)
 		d.stats.postbacks.note("replayed")
 		d.notePostback(e.CID, e.Status, "replayed", "in", e.Profit)
 		p.finish(seg)

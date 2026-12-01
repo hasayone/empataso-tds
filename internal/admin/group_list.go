@@ -24,18 +24,19 @@ type groupListStream struct {
 // per stream. Rules, notes, parameters, postbacks and long destination URLs are absent.
 // Streams is never null.
 type groupListRow struct {
-	ID       string            `json:"id"`
-	Name     string            `json:"name"`
-	Status   bool              `json:"status"`
-	Num      int               `json:"num,omitempty"`
-	Folder   string            `json:"folder,omitempty"`
-	SourceID string            `json:"source_id,omitempty"`
-	Aliases  []string          `json:"aliases,omitempty"`
-	DomainID string            `json:"domain_id,omitempty"`
-	Redirect string            `json:"redirect,omitempty"`
-	Out      string            `json:"out,omitempty"`
-	BoardID  string            `json:"board_id,omitempty"`
-	Streams  []groupListStream `json:"streams"`
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Status      bool              `json:"status"`
+	Num         int               `json:"num,omitempty"`
+	Folder      string            `json:"folder,omitempty"`
+	FolderColor string            `json:"folder_color,omitempty"`
+	SourceID    string            `json:"source_id,omitempty"`
+	Aliases     []string          `json:"aliases,omitempty"`
+	DomainID    string            `json:"domain_id,omitempty"`
+	Redirect    string            `json:"redirect,omitempty"`
+	Out         string            `json:"out,omitempty"`
+	BoardID     string            `json:"board_id,omitempty"`
+	Streams     []groupListStream `json:"streams"`
 }
 
 // groupListRows builds the campaigns-list rows of groups.
@@ -57,7 +58,7 @@ func groupListRows(groups []config.Group) []groupListRow {
 		}
 		row := groupListRow{
 			ID: g.ID, Name: g.Name, Status: g.Status, Num: g.Num,
-			Folder: g.Folder, SourceID: g.SourceID, Aliases: append([]string(nil), g.Aliases...),
+			Folder: g.Folder, FolderColor: g.FolderColor, SourceID: g.SourceID, Aliases: append([]string(nil), g.Aliases...),
 			DomainID: g.DomainID, Redirect: g.Redirect, BoardID: g.BoardID,
 			Streams: streams,
 		}

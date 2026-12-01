@@ -18,6 +18,8 @@ type catalogHooks[T any] struct {
 	onDelete func(id string)
 	// view converts the list for the GET response. Nil returns the list as stored.
 	view func(ctx context.Context, list []T) (any, error)
+	// enabled reports a record hide_off=1 keeps. Nil keeps every record.
+	enabled func(T) bool
 	res  string
 	// mu, when set, serializes List, modify and Save in create, replace and delete.
 	mu *sync.Mutex

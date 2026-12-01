@@ -37,6 +37,10 @@ type SliceRow struct {
 	// Cost is the click cost of the row in cents by currency code, as on PerfRow.
 	// An empty code is the tracker currency of imported clicks. It is absent when no click has a price.
 	Cost map[string]int64 `json:"cost,omitempty"`
+	// PayoutKind is the payout type (CPA, CPC or CPL) the offer of the row has in the catalog at
+	// the time of the request. The store leaves it empty; the admin fills it. Empty when the row
+	// has no offer or the offer is gone.
+	PayoutKind string `json:"payout_kind,omitempty"`
 }
 
 // Slice groups visits for the report page.

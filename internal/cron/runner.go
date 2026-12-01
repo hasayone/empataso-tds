@@ -131,8 +131,13 @@ func known(job string) bool {
 }
 
 // PostbackSource is the part of the statistics store the conversions job uses.
+//
+// PostbacksExcluding returns the newest conversions and the payout of the whole
+// match. PostbackBreakdowns sums the payout of the whole match by dimension,
+// with the same filters, so a breakdown and the payout come from one source.
 type PostbackSource interface {
 	PostbacksExcluding(ctx context.Context, from, to time.Time, group string, limit int, excludeDomain string) ([]store.PostbackRow, float64, error)
+	PostbackBreakdowns(ctx context.Context, q store.PostbackQuery, dims []string, top int) (map[string]store.DimBreakdown, error)
 }
 
 // Runner executes the jobs on schedule.

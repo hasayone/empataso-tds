@@ -32,7 +32,7 @@ func TestConvSummaryRussianProfile(t *testing.T) {
 		{Profit: 10, Group: "Promo", Stream: "ru_mobile", Country: "ru", Device: "phone", Keyword: "shoes"},
 		{Profit: 2.5, Group: "Other", Stream: "us_all", Country: "us", Device: "computer", Keyword: "hats"},
 	}
-	got := profitSummaryText("today", time.Time{}, time.Time{}, 12.5, rows, "ru")
+	got := profitSummaryText("today", time.Time{}, time.Time{}, 12.5, sectionsOf(rows), "ru")
 	want := strings.Join([]string{
 		"Профит за сегодня",
 		"12.50 $",

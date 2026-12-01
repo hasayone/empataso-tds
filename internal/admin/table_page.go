@@ -141,7 +141,9 @@ func (s *Server) writeReportPage(w http.ResponseWriter, r *http.Request, from, t
 	if q.Sort == "offer" || q.Sort == "source" {
 		label = s.entityLabels(r.Context(), q.Sort)
 	}
-	s.writeStats(w, r, http.StatusOK, store.PageSlice(rows, tot, truncated, q, label))
+	page := store.PageSlice(rows, tot, truncated, q, label)
+	fillSlicePayoutKinds(page.Rows, s.payoutKinds(r.Context()))
+	s.writeStats(w, r, http.StatusOK, page)
 }
 
 // entityLabels returns the namer of offer or source ids for sorting the report.

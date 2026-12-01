@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -151,24 +150,29 @@ func convSendSummary(r *Runner, cfg Config, summary int, to time.Time) bool {
 // sendProfitSummary sends the period payout once.
 // cfg supplies the period, the optional daily template and the Telegram chat.
 // The amount is the payout sum of the conversion journal for that window, the
-// same sum the report adds up, with no Keitaro-import host left out. A daily
-// schedule with a summary template sends that text with its summary tokens
-// filled, instead of the built report. An empty template and an amount sample
-// keep the built report.
+// same sum the report adds up, with no Keitaro-import host left out. Every
+// section (campaigns, streams, countries, devices, keywords) is summed by the
+// store over the same window and the same match, so its lines and its
+// remainder add up to the amount. A daily schedule with a summary template
+// sends that text with its summary tokens filled, instead of the built report.
+// An empty template and an amount sample keep the built report.
 // Returns the status phrase (profit and the period id) and a query or Telegram
 // error. It notifies once.
 func (r *Runner) sendProfitSummary(ctx context.Context, cfg Config) (string, error) {
 	from, to := convPeriod(cfg.Conversions, r.now())
-	// The store caps a page at 1000 rows. profit is the sum of the whole
-	// period, including rows past that page. The lines below use the page.
-	rows, profit, err := r.pb.PostbacksExcluding(ctx, from, to, "", 1000, "")
+	// The page of rows is not used: the amount comes from the whole match.
+	_, profit, err := r.pb.PostbacksExcluding(ctx, from, to, "", 1, "")
+	if err != nil {
+		return "", err
+	}
+	sections, err := r.pb.PostbackBreakdowns(ctx, store.PostbackQuery{From: from, To: to}, convSummaryDims, convSummaryLines)
 	if err != nil {
 		return "", err
 	}
 	lang := summaryLang(r.paths.Groups)
-	text := profitSummaryText(cfg.Conversions.Period, from, to, profit, rows, lang)
+	text := profitSummaryText(cfg.Conversions.Period, from, to, profit, sections, lang)
 	if tpl, ok := storedSummaryTemplate(cfg); ok {
-		text = fillConvSummary(tpl, cfg.Conversions.Period, from, to, profit, rows, lang)
+		text = fillConvSummary(tpl, cfg.Conversions.Period, from, to, profit, sections, lang)
 	}
 	if err := r.notify(ctx, cfg.Telegram, text); err != nil {
 		return "", err
@@ -230,25 +234,21 @@ func convSummarySample(text string) bool {
 
 // fillConvSummary substitutes the daily summary tokens in tpl.
 // period is the report period id. from and to label a custom range.
-// profit is the payout sum of the whole period. rows are the conversion page.
-// lang is ru, uk or en.
+// profit is the payout sum of the whole period. sections are the breakdowns of
+// that same period by store.Dim name. lang is ru, uk or en.
 // [PERIOD] is the period phrase. [PROFIT] is that sum written like report
 // revenue. [CAMPAIGNS], [STREAMS], [COUNTRIES], [DEVICES] and [KEYWORDS] are
 // the lines of those sections, without the section title. A token this report
 // does not fill is left as written. It does not fail.
-func fillConvSummary(tpl, period string, from, to time.Time, profit float64, rows []store.PostbackRow, lang string) string {
+func fillConvSummary(tpl, period string, from, to time.Time, profit float64, sections map[string]store.DimBreakdown, lang string) string {
 	return strings.NewReplacer(
 		"[PERIOD]", convPeriodLabel(period, from, to, lang),
 		"[PROFIT]", convMoney(profit),
-		"[CAMPAIGNS]", convSectionLines(func(p store.PostbackRow) string { return strings.TrimSpace(p.Group) }, rows, lang),
-		"[STREAMS]", convSectionLines(func(p store.PostbackRow) string { return strings.TrimSpace(p.Stream) }, rows, lang),
-		"[COUNTRIES]", convSectionLines(func(p store.PostbackRow) string {
-			return strings.ToUpper(strings.TrimSpace(p.Country))
-		}, rows, lang),
-		"[DEVICES]", convSectionLines(func(p store.PostbackRow) string {
-			return convDeviceLabel(p.Device, langSlot(lang))
-		}, rows, lang),
-		"[KEYWORDS]", convSectionLines(func(p store.PostbackRow) string { return strings.TrimSpace(p.Keyword) }, rows, lang),
+		"[CAMPAIGNS]", convSectionLines(store.DimCampaign, sections[store.DimCampaign], lang),
+		"[STREAMS]", convSectionLines(store.DimStream, sections[store.DimStream], lang),
+		"[COUNTRIES]", convSectionLines(store.DimCountry, sections[store.DimCountry], lang),
+		"[DEVICES]", convSectionLines(store.DimDevice, sections[store.DimDevice], lang),
+		"[KEYWORDS]", convSectionLines(store.DimKeyword, sections[store.DimKeyword], lang),
 	).Replace(tpl)
 }
 
@@ -644,12 +644,16 @@ func convMoney(profit float64) string {
 // The rest of that section becomes one remainder line.
 const convSummaryLines = 5
 
+// convSummaryDims are the breakdowns the summary lists, in the order of its
+// sections. The campaign name is the group name stored on the conversion.
+var convSummaryDims = []string{store.DimCampaign, store.DimStream, store.DimCountry, store.DimDevice, store.DimKeyword}
+
 // profitSummaryText is the Telegram report of the period payout.
 // period is the report period id. from and to label a custom range.
-// profit is the payout sum of the whole period, not the sum of rows.
-// rows are the conversions of the period page; a section is omitted when
-// every row lacks that field. lang is ru, uk or en. It does not fail.
-func profitSummaryText(period string, from, to time.Time, profit float64, rows []store.PostbackRow, lang string) string {
+// profit is the payout sum of the whole period. sections are the breakdowns
+// of that same period by store.Dim name; a section is omitted when no
+// conversion has a value for it. lang is ru, uk or en. It does not fail.
+func profitSummaryText(period string, from, to time.Time, profit float64, sections map[string]store.DimBreakdown, lang string) string {
 	amount := convMoney(profit)
 	label := convPeriodLabel(period, from, to, lang)
 	var b strings.Builder
@@ -663,7 +667,7 @@ func profitSummaryText(period string, from, to time.Time, profit float64, rows [
 	}
 	b.WriteByte('\n')
 	b.WriteString(amount)
-	for _, block := range convSummaryBlocks(rows, lang) {
+	for _, block := range convSummaryBlocks(sections, lang) {
 		b.WriteString("\n\n")
 		b.WriteString(block)
 	}
@@ -671,102 +675,50 @@ func profitSummaryText(period string, from, to time.Time, profit float64, rows [
 }
 
 // convSummaryBlocks lists the non-empty parts of a period: campaign, stream,
-// country, device and keyword. rows are the conversion page. lang is ru, uk
-// or en. A field that is empty on every row is left out. There is no separate
-// group: the campaign name is the group name stored on the conversion.
-// It does not fail.
-func convSummaryBlocks(rows []store.PostbackRow, lang string) []string {
+// country, device and keyword. sections are the breakdowns of the period by
+// store.Dim name. lang is ru, uk or en. A breakdown with no value on any
+// conversion is left out. There is no separate group: the campaign name is
+// the group name stored on the conversion. It does not fail.
+func convSummaryBlocks(sections map[string]store.DimBreakdown, lang string) []string {
 	n := langSlot(lang)
-	type dim struct {
-		title string
-		pick  func(store.PostbackRow) string
-	}
-	dims := []dim{
-		{[...]string{"Campaigns", "Кампании", "Кампанії"}[n], func(p store.PostbackRow) string { return strings.TrimSpace(p.Group) }},
-		{[...]string{"Streams", "Потоки", "Потоки"}[n], func(p store.PostbackRow) string { return strings.TrimSpace(p.Stream) }},
-		{[...]string{"Countries", "Страны", "Країни"}[n], func(p store.PostbackRow) string {
-			return strings.ToUpper(strings.TrimSpace(p.Country))
-		}},
-		{[...]string{"Devices", "Устройства", "Пристрої"}[n], func(p store.PostbackRow) string {
-			return convDeviceLabel(p.Device, n)
-		}},
-		{[...]string{"Keywords", "Ключи", "Ключі"}[n], func(p store.PostbackRow) string { return strings.TrimSpace(p.Keyword) }},
+	titles := map[string]string{
+		store.DimCampaign: [...]string{"Campaigns", "Кампании", "Кампанії"}[n],
+		store.DimStream:   [...]string{"Streams", "Потоки", "Потоки"}[n],
+		store.DimCountry:  [...]string{"Countries", "Страны", "Країни"}[n],
+		store.DimDevice:   [...]string{"Devices", "Устройства", "Пристрої"}[n],
+		store.DimKeyword:  [...]string{"Keywords", "Ключи", "Ключі"}[n],
 	}
 	var out []string
-	for _, d := range dims {
-		if block := convDimBlock(d.title, d.pick, rows, lang); block != "" {
-			out = append(out, block)
+	for _, dim := range convSummaryDims {
+		if body := convSectionLines(dim, sections[dim], lang); body != "" {
+			out = append(out, titles[dim]+"\n"+body)
 		}
 	}
 	return out
 }
 
-// convDimBlock is one section: a title and the largest amounts.
-// title is already in lang. pick reads one field; an empty value is skipped.
-// rows are the conversion page. At most convSummaryLines names are listed,
-// largest amount first, and the rest is one line. An empty section is empty.
-// It does not fail.
-func convDimBlock(title string, pick func(store.PostbackRow) string, rows []store.PostbackRow, lang string) string {
-	body := convSectionLines(pick, rows, lang)
-	if body == "" {
-		return ""
-	}
-	return title + "\n" + body
-}
-
 // convSectionLines lists one summary section without its title.
-// pick reads one field; an empty value is skipped. rows are the conversion
-// page. lang chooses the remainder line. At most convSummaryLines names are
-// listed, largest amount first, and the rest is one line. An empty section
-// is an empty string. It does not fail.
-func convSectionLines(pick func(store.PostbackRow) string, rows []store.PostbackRow, lang string) string {
-	sums := map[string]float64{}
-	for _, row := range rows {
-		name := pick(row)
-		if name == "" {
-			continue
+// dim is the store.Dim name; device names are shown in lang. b is the
+// breakdown of the period: its largest values, then one remainder line for
+// the rest, so the lines add up to the section's whole payout. An empty
+// breakdown is an empty string. It does not fail.
+func convSectionLines(dim string, b store.DimBreakdown, lang string) string {
+	slot := langSlot(lang)
+	lines := make([]string, 0, len(b.Top)+1)
+	for _, d := range b.Top {
+		name := d.Name
+		if dim == store.DimDevice {
+			name = convDeviceLabel(name, slot)
 		}
-		sums[name] += row.Profit
+		lines = append(lines, name+" — "+convMoney(d.Profit))
 	}
-	if len(sums) == 0 {
+	if len(lines) == 0 {
 		return ""
 	}
-	type line struct {
-		name string
-		sum  float64
+	if b.Rest > 0 {
+		lines = append(lines, convMoreLine(int(b.Rest), b.RestProfit, lang))
 	}
-	lines := make([]line, 0, len(sums))
-	for name, sum := range sums {
-		lines = append(lines, line{name, sum})
-	}
-	sort.Slice(lines, func(i, j int) bool {
-		if lines[i].sum != lines[j].sum {
-			return lines[i].sum > lines[j].sum
-		}
-		return lines[i].name < lines[j].name
-	})
-	var b strings.Builder
-	shown := lines
-	if len(shown) > convSummaryLines {
-		shown = lines[:convSummaryLines]
-	}
-	for i, ln := range shown {
-		if i > 0 {
-			b.WriteByte('\n')
-		}
-		b.WriteString(ln.name)
-		b.WriteString(" — ")
-		b.WriteString(convMoney(ln.sum))
-	}
-	if rest := lines[len(shown):]; len(rest) > 0 {
-		sum := 0.0
-		for _, ln := range rest {
-			sum += ln.sum
-		}
-		b.WriteByte('\n')
-		b.WriteString(convMoreLine(len(rest), sum, lang))
-	}
-	return b.String()
+	return strings.Join(lines, "\n")
 }
 
 // convMoreLine is the remainder of a section that does not fit.

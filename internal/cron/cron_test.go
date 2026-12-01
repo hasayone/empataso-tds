@@ -611,7 +611,7 @@ type fakePBCall struct {
 	exclude  string
 }
 
-func (f *fakePB) PostbacksExcluding(_ context.Context, from, to time.Time, _ string, _ int, excludeDomain string) ([]store.PostbackRow, float64, error) {
+func (f *fakePB) PostbacksExcluding(_ context.Context, from, to time.Time, _ string, limit int, excludeDomain string) ([]store.PostbackRow, float64, error) {
 	f.from, f.to = from, to
 	f.calls = append(f.calls, fakePBCall{from, to, excludeDomain})
 	if f.err != nil {
@@ -628,7 +628,33 @@ func (f *fakePB) PostbacksExcluding(_ context.Context, from, to time.Time, _ str
 			sum += r.Profit
 		}
 	}
+	// Like the store: the page is capped at limit, the sum covers every match.
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
 	return out, sum, nil
+}
+
+// PostbackBreakdowns sums the rows of the period by dimension, like the store
+// does over the whole match and not over a page.
+func (f *fakePB) PostbackBreakdowns(_ context.Context, q store.PostbackQuery, dims []string, top int) (map[string]store.DimBreakdown, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	var in []store.PostbackRow
+	for _, r := range f.rows {
+		if q.ExcludeDomain != "" && r.Domain == q.ExcludeDomain {
+			continue
+		}
+		if !r.TS.Before(q.From) && r.TS.Before(q.To) {
+			in = append(in, r)
+		}
+	}
+	out := map[string]store.DimBreakdown{}
+	for _, dim := range dims {
+		out[dim] = breakdownOf(in, dim, top)
+	}
+	return out, nil
 }
 
 func TestConversionsSkipsKeitaroImportDomain(t *testing.T) {
@@ -693,7 +719,7 @@ func TestConversions(t *testing.T) {
 	if msg, err := e.r.runConversions(context.Background(), cfg); err != nil || !strings.HasPrefix(msg, "2 new conversion(s)") {
 		t.Fatalf("%q, %v", msg, err)
 	}
-	sum := profitSummaryText("today", time.Time{}, time.Time{}, 3.5, pb.rows, "en")
+	sum := profitSummaryText("today", time.Time{}, time.Time{}, 3.5, sectionsOf(pb.rows), "en")
 	want := []string{"1.00 Promo/ru_mobile RU phone c1", "2.50 Promo/us_all US phone c2", sum}
 	if m := e.messages(); len(m) != 3 || m[0] != want[0] || m[1] != want[1] || m[2] != want[2] || strings.Contains(strings.Join(m, "\n"), "Profit for today") || !strings.Contains(sum, "3.50") {
 		t.Errorf("messages = %q; want %q", m, want)
@@ -1100,7 +1126,7 @@ func TestConvSummaryFollowsRussianProfile(t *testing.T) {
 	if len(m) != 1 || strings.Contains(m[0], "Profit for today") || !strings.Contains(m[0], "Профит за сегодня") || !strings.Contains(m[0], "12.50") {
 		t.Fatalf("summary: %q", m)
 	}
-	want := profitSummaryText("today", time.Time{}, time.Time{}, 12.5, pb.rows, "ru")
+	want := profitSummaryText("today", time.Time{}, time.Time{}, 12.5, sectionsOf(pb.rows), "ru")
 	if m[0] != want || !strings.Contains(m[0], "Promo — 12.50 $") {
 		t.Fatalf("got\n%s\nwant\n%s", m[0], want)
 	}

@@ -235,11 +235,10 @@ func (d *engineDeps) handlePostback(w http.ResponseWriter, r *http.Request, path
 	var res store.ConversionResult
 	if in.cid != "" && cs != nil {
 		sctx, cancel := context.WithTimeout(ctx, postbackStoreTimeout)
-		res, recErr = cs.RecordConversion(sctx, store.PostbackIn{
+		res, recErr = cs.RecordConversion(sctx, d.withOfferRules(store.PostbackIn{
 			CID: in.cid, Profit: in.profit, DepSum: in.depSum, Dep2Sum: in.dep2Sum, Status: in.status,
-			Original: in.original, TID: in.tid, At: at,
-			PayoutAbsent: in.payoutAbsent, OfferPayout: d.offerReserve, Upsell: d.offerUpsell,
-		})
+			Original: in.original, TID: in.tid, At: at, PayoutAbsent: in.payoutAbsent,
+		}))
 		cancel()
 		if recErr != nil {
 			if d.log != nil {
@@ -249,9 +248,10 @@ func (d *engineDeps) handlePostback(w http.ResponseWriter, r *http.Request, path
 			if res.ProfitFromOffer {
 				in.profit = res.Profit
 			}
-			d.noteOfferCap(ctx, res, in.status)
+			status := effectiveStatus(res, in.status)
+			d.noteOfferCap(ctx, res, status)
 			_, subs := config.ApplySource(q, nil)
-			d.queueOutboundCtx(ctx, res, in.cid, in.profit, in.status, subs)
+			d.queueOutboundCtx(ctx, res, in.cid, in.profit, status, subs)
 		}
 	}
 	code, outcome, errMsg := postbackResult(in.cid, cs != nil, recErr)
@@ -265,6 +265,40 @@ func (d *engineDeps) handlePostback(w http.ResponseWriter, r *http.Request, path
 	}
 	d.journalIn(r, pathKey, q, in, outcome, res)
 	writePostback(w, code, errMsg)
+}
+
+// withOfferRules sets on in the lookups of the offer of the click: the reserve
+// payout, the upsell switch and the lead-as-sale switch (cpl). Both the direct
+// path and the disk queue build their store input through it, so a postback is
+// recorded the same way either way. A nil d gives lookups that answer false.
+// It returns in with the three functions set and does not fail.
+func (d *engineDeps) withOfferRules(in store.PostbackIn) store.PostbackIn {
+	in.OfferPayout = d.offerReserve
+	in.Upsell = d.offerUpsell
+	in.LeadAsSale = d.offerLeadAsSale
+	return in
+}
+
+// effectiveStatus is the status that follows a stored conversion: the status the
+// store reported, so a lead a cpl offer recorded as a sale counts as a sale.
+// res is the store answer and raw the status of the postback. An empty
+// res.Status gives raw. It does not fail.
+func effectiveStatus(res store.ConversionResult, raw string) string {
+	if res.Status != "" {
+		return res.Status
+	}
+	return raw
+}
+
+// offerLeadAsSale reports whether the offer records a lead as a sale, which is
+// the cpl payout type. offerID is the offer of the click. An unknown id and a
+// nil d return false, so a lead stays a lead.
+func (d *engineDeps) offerLeadAsSale(offerID string) bool {
+	if d == nil || d.offers == nil {
+		return false
+	}
+	o, ok := d.offers.Get(offerID)
+	return ok && o.LeadAsSale()
 }
 
 // offerReserve is the reserve payout of an offer for a postback without one.

@@ -122,6 +122,7 @@ func (s *Server) handlePostbacks(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []store.PostbackRow{}
 	}
+	fillPostbackPayoutKinds(rows, s.payoutKinds(r.Context()))
 	if err := s.fillCampaignNames(r.Context(), rows); err != nil {
 		writeErr(w, http.StatusInternalServerError, "groups error")
 		return
@@ -143,6 +144,7 @@ func (s *Server) handlePostbacksExport(w http.ResponseWriter, r *http.Request) {
 	}
 	header := postbackExportHeader()
 	keep := visibleColumns(s.viewerFrom(r.Context()), header)
+	kinds := s.payoutKinds(r.Context())
 	cw := csv.NewWriter(w)
 	_, err := s.cfg.Stats.EachPostback(r.Context(), pq, exportRows, func(tot store.PostbackTotals) error {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
@@ -152,6 +154,7 @@ func (s *Server) handlePostbacksExport(w http.ResponseWriter, r *http.Request) {
 		}
 		return cw.Write(pickColumns(header, keep))
 	}, func(p store.PostbackRow) error {
+		p.PayoutKind = kinds[p.Offer]
 		return cw.Write(pickColumns(postbackExportRecord(p), keep))
 	})
 	if err != nil {
@@ -165,7 +168,7 @@ func (s *Server) handlePostbacksExport(w http.ResponseWriter, r *http.Request) {
 func postbackExportHeader() []string {
 	h := []string{
 		"ts", "group", "stream", "domain", "page", "device", "country", "city",
-		"profit", "cid", "status", "offer_id", "landing_id", "source_id", "network_id",
+		"profit", "cid", "status", "offer_id", "payout_kind", "landing_id", "source_id", "network_id",
 	}
 	for i := 1; i <= config.MaxSubID; i++ {
 		h = append(h, fmt.Sprintf("sub_id_%d", i))
@@ -182,7 +185,7 @@ func postbackExportHeader() []string {
 func postbackExportRecord(p store.PostbackRow) []string {
 	rec := []string{
 		p.TS.Format(time.RFC3339), p.Group, p.Stream, p.Domain, p.Page, p.Device, p.Country, p.City,
-		fmt.Sprintf("%.2f", p.Profit), p.CID, p.Status, p.Offer, p.Landing, p.Source, p.Network,
+		fmt.Sprintf("%.2f", p.Profit), p.CID, p.Status, p.Offer, p.PayoutKind, p.Landing, p.Source, p.Network,
 	}
 	for i := 0; i < config.MaxSubID; i++ {
 		cell := ""

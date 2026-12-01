@@ -3404,6 +3404,7 @@ function go(p){ gone.push(p); }
 }
 
 // TestNewCampaignId runs a new campaign and a copy under node.
+// A copy loads the stored campaign first. The fixture is already complete, so that load returns the same object.
 // Each id is 9 characters from CAMPAIGN_ID_ALPHABET, never flow_0000 or flow_0001.
 // Two creates differ, and two copies differ. A folder passed to newFlow is stored.
 // It skips when node is absent and fails with the node output when a check does not hold.
@@ -3462,6 +3463,7 @@ function ensureNums(){}
 function nextNum(){ return 7; }
 function defaultGeo(){ return 'db'; }
 function markDirty(){}
+async function ensureGroupFull(g){ return g; }
 function clone(o){ return JSON.parse(JSON.stringify(o)); }
 const gone = [];
 function go(p){ gone.push(p); }

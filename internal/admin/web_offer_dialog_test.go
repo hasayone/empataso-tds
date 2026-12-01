@@ -40,10 +40,10 @@ func TestOfferDialogTabs(t *testing.T) {
 	if n := strings.Count(main, "offerStatusHTML("); n != 1 {
 		t.Errorf("the Main tab draws the status switch once, got %d", n)
 	}
-	for _, want := range []string{`id="opayout"`, `id="ocur"`, `id="oparam"`, "'omcpa'", "'omcpc'", "'oupson'", "'ocapyes'", `id="ocaptz"`, "offerLimitFields('cap'", "offerLimitFields('total'", "tagField('ocountries'", `id="ofallback"`, "off.fallback.none"} {
+	for _, want := range []string{`id="opayout"`, `id="ocur"`, `id="oparam"`, "offerPayChoice('opay'", "'oupson'", "'ocapyes'", `id="ocaptz"`, "offerLimitFields('cap'", "offerLimitFields('total'", "tagField('ocountries'", `id="ofallback"`, "off.fallback.none"} {
 		must(t, settings, want, "the Settings tab has "+want)
 	}
-	order := []string{"tagField('ocountries'", "'omcpa'", `id="opayout"`, "'oupson'", "'ocapyes'", "offerLimitFields('cap'", "offerLimitFields('total'", `id="ocaptz"`, `id="ofallback"`}
+	order := []string{"tagField('ocountries'", "offerPayChoice('opay'", `id="opayout"`, "'oupson'", "'ocapyes'", "offerLimitFields('cap'", "offerLimitFields('total'", `id="ocaptz"`, `id="ofallback"`}
 	for i := 1; i < len(order); i++ {
 		if strings.Index(settings, order[i-1]) > strings.Index(settings, order[i]) {
 			t.Errorf("the Settings tab goes countries, payout, limit, spare: %s must come before %s", order[i-1], order[i])
@@ -94,7 +94,7 @@ func TestOfferDialogTabs(t *testing.T) {
 	for _, want := range []string{
 		"values:readOfferValues(box)", "notes:q('#onotes',box).value", "conv_cap:capYesNow&&cap.on", "conv_cap_limit:kept(cap.num, cur&&cur.conv_cap_limit)", "conv_cap_offer_id:(cur&&cur.conv_cap_offer_id)||''",
 		"conv_total:capYesNow&&total.on", "conv_total_limit:kept(total.num, cur&&cur.conv_total_limit)", "conv_total_offer_id:(cur&&cur.conv_total_offer_id)||''",
-		"fallback_id:q('#ofallback',box).value", "countries:readOfferCountries(box)", "payout_model:q('#omcpc',box).checked?'cpc':'cpa'", "upsell:!!(q('#oupson',box)&&q('#oupson',box).checked)", "cap_tz:(q('#ocaptz',box)&&q('#ocaptz',box).value)||''", "local:!!(cur&&cur.local)",
+		"fallback_id:q('#ofallback',box).value", "countries:readOfferCountries(box)", "payout_model:readOfferPayModel(box)", "upsell:!!(q('#oupson',box)&&q('#oupson',box).checked)", "cap_tz:(q('#ocaptz',box)&&q('#ocaptz',box).value)||''", "local:!!(cur&&cur.local)",
 		"action:actionNow", "action_body:q('#oabody',box).value", "throw new Error(tr('off.action.empty'))",
 	} {
 		must(t, form, want, "the body of the save carries "+want)
@@ -132,7 +132,7 @@ func TestOfferDialogTabs(t *testing.T) {
 		"off.values.hint", "off.values.name", "off.values.value", "off.values.add", "off.values.del", "off.notes.ph",
 		"off.countries", "off.countries.ph", "off.countries.help", "off.cap", "off.cap.on", "off.cap.n", "off.cap.help", "off.cap.bad", "off.cap.offer", "off.cap.skip",
 		"off.total", "off.total.on", "off.total.n", "off.total.help", "off.del.one",
-		"off.paytype", "off.paytype.cpa", "off.paytype.cpc", "off.paytype.help",
+		"off.paytype", "off.paytype.cpa", "off.paytype.cpc", "off.paytype.cpl", "off.paytype.help", "fld.payout_kind",
 		"off.upsell", "off.upsell.on", "off.upsell.off", "off.upsell.help",
 		"off.status.on", "off.status.off",
 		"off.capmode", "off.capmode.yes", "off.capmode.no", "off.capmode.help", "off.tz", "off.tz.help",

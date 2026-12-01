@@ -13,11 +13,13 @@ import (
 	"time"
 )
 
-// Signatures keeps signature lists (signature_ua/ref, ua_blacklist, proxy_org)
-// in memory with atomic swap on hot-reload — analogous to ipindex.Set, but for
-// strings. proxy_org starts as the built-in hosting/VPN list and is replaced
-// when proxy_org.dat is present in the data directory. The UA matcher always
-// holds the built-in signatures; signature_ua.dat extends or trims them.
+// Signatures keeps signature lists (signature_ua/ref, ua_blacklist, proxy_org,
+// signature_sub3) in memory with atomic swap on hot-reload — analogous to
+// ipindex.Set, but for strings. proxy_org starts as the built-in hosting/VPN
+// list and is replaced when proxy_org.dat is present in the data directory.
+// signature_sub3 starts as the built-in sub_id_3 list and is replaced only
+// when signature_sub3.dat has lines. The UA matcher always holds the built-in
+// signatures; signature_ua.dat extends or trims them.
 type Signatures struct {
 	dir string
 	log *slog.Logger
@@ -26,6 +28,7 @@ type Signatures struct {
 	ref       atomic.Pointer[[]string]
 	uaBlack   atomic.Pointer[[]string]
 	proxyOrg  atomic.Pointer[[]string]
+	sub3      atomic.Pointer[[]string]
 	botDB     atomic.Pointer[BotDB]
 
 	stamps map[string]fileStamp
@@ -42,6 +45,7 @@ const (
 	fileRef      = "signature_ref"
 	fileUABlack  = "ua_blacklist"
 	fileProxyOrg = "proxy_org"
+	fileSub3     = "signature_sub3"
 )
 
 const (
@@ -68,6 +72,8 @@ func NewSignatures(dir string, log *slog.Logger) *Signatures {
 	s.uaBlack.Store(&empty)
 	org := DefaultProxyOrg()
 	s.proxyOrg.Store(&org)
+	sub3 := DefaultSub3()
+	s.sub3.Store(&sub3)
 	s.botDB.Store(&BotDB{})
 	s.Reload()
 	return s
@@ -115,6 +121,20 @@ func (s *Signatures) UABlacklist() []string {
 	return *s.uaBlack.Load()
 }
 
+// Sub3 returns the sub_id_3 signatures in effect.
+// The user's signature_sub3.dat is used when it has lines; a missing or empty
+// file leaves the built-in list. A nil receiver gives that built-in list.
+// The caller must not mutate the slice. It does not report an error.
+func (s *Signatures) Sub3() []string {
+	if s == nil {
+		return DefaultSub3()
+	}
+	if p := s.sub3.Load(); p != nil && len(*p) > 0 {
+		return *p
+	}
+	return DefaultSub3()
+}
+
 // ProxyOrg returns the current hosting and VPN organization substrings, lowercased.
 // The built-in list is used until proxy_org.dat is loaded from the data directory,
 // and for a nil receiver. The caller must not mutate the slice. It does not report an error.
@@ -127,16 +147,19 @@ func (s *Signatures) ProxyOrg() []string {
 
 // Reload re-reads changed files and atomically swaps the lists.
 // Substring lists are lowercased once here; the exact-match blacklist is kept as is.
-// A removed signature_ua.dat returns the UA matcher to the built-in set alone and a
-// removed proxy_org.dat returns the built-in organization list; every other removed
+// A removed signature_ua.dat returns the UA matcher to the built-in set alone, a
+// removed proxy_org.dat returns the built-in organization list and a removed
+// signature_sub3.dat returns the built-in sub_id_3 list; every other removed
 // file keeps its previous list.
 func (s *Signatures) Reload() {
 	s.resetIfRemoved(fileUA, s.resetUA)
 	s.resetIfRemoved(fileProxyOrg, s.resetProxyOrg)
+	s.resetIfRemoved(fileSub3, s.resetSub3)
 	s.reloadOne(fileUA, true, s.readUA, s.applyUA)
 	s.reloadOne(fileRef, true, readLines, storeList(&s.ref))
 	s.reloadOne(fileUABlack, false, readLines, storeList(&s.uaBlack))
 	s.reloadOne(fileProxyOrg, false, readProxyOrgFile, storeList(&s.proxyOrg))
+	s.reloadOne(fileSub3, false, readLines, s.applySub3)
 	s.reloadBotDB()
 }
 
@@ -214,6 +237,25 @@ func (s *Signatures) resetUA() { s.uaMatcher.Store(DefaultUAMatcher()) }
 func (s *Signatures) resetProxyOrg() {
 	org := DefaultProxyOrg()
 	s.proxyOrg.Store(&org)
+}
+
+// resetSub3 puts the built-in sub_id_3 signatures back.
+// It does not write a file and does not report an error.
+func (s *Signatures) resetSub3() {
+	lines := DefaultSub3()
+	s.sub3.Store(&lines)
+}
+
+// applySub3 stores lines as the sub_id_3 signatures.
+// An empty lines falls back to the built-in list, so a blank file does not
+// clear the default. lines are kept as read, including case. It does not
+// write the file and does not report an error.
+func (s *Signatures) applySub3(lines []string) {
+	if len(lines) == 0 {
+		s.resetSub3()
+		return
+	}
+	s.sub3.Store(&lines)
 }
 
 // readUA reads the pattern lines of signature_ua.dat without section headers.

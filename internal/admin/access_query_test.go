@@ -281,15 +281,16 @@ func TestCampaignSourceSwitchRefusedForUnstoredSubID(t *testing.T) {
 
 func TestExpandHiddenAddsDerivedFields(t *testing.T) {
 	cases := map[string][]string{
-		"status":  {"original_status", "prev_status"},
-		"os":      {"os_version"},
-		"browser": {"browser_ver"},
-		"brand":   {"device_model"},
-		"device":  {"device_model"},
-		"profit":  {"depsum"},
-		"keyword": {"origin_keyword"},
-		"stream":  {"origin_stream"},
-		"cid":     {"root_cid"},
+		"status":   {"original_status", "prev_status"},
+		"os":       {"os_version"},
+		"browser":  {"browser_ver"},
+		"brand":    {"device_model"},
+		"device":   {"device_model"},
+		"profit":   {"depsum"},
+		"offer_id": {"payout_kind"},
+		"keyword":  {"origin_keyword"},
+		"stream":   {"origin_stream"},
+		"cid":      {"root_cid"},
 	}
 	for parent, children := range cases {
 		hidden := expandHidden([]string{parent})

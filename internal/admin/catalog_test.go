@@ -176,6 +176,26 @@ func TestOfferPayoutAndCountries(t *testing.T) {
 		t.Fatalf("loaded = %+v", loaded)
 	}
 
+	for _, model := range []string{"cpl", "cpc", ""} {
+		ok := offer
+		ok.ID = "o-model-" + model
+		ok.PayoutModel = model
+		resp = csrfDo(t, c, http.MethodPost, srv.URL+"/api/offers", csrf, ok)
+		if resp.StatusCode != http.StatusCreated {
+			t.Fatalf("payout_model %q → %d, want 201", model, resp.StatusCode)
+		}
+		resp.Body.Close()
+		resp = csrfDo(t, c, http.MethodGet, srv.URL+"/api/offers/"+ok.ID, csrf, nil)
+		var back config.Offer
+		if err := json.NewDecoder(resp.Body).Decode(&back); err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if back.PayoutModel != model {
+			t.Fatalf("payout_model %q came back as %q", model, back.PayoutModel)
+		}
+	}
+
 	badModel := offer
 	badModel.ID = "o-bad-model"
 	badModel.PayoutModel = "revshare"

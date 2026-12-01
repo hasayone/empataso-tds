@@ -45,6 +45,7 @@ var derivedFields = map[string][]string{
 	"brand":              {"device_model"},
 	"device":             {"device_model"},
 	"profit":             {"depsum", "dep2sum"},
+	"offer_id":           {"payout_kind"},
 	"keyword":            {"origin_keyword"},
 	"stream":             {"origin_stream"},
 	"cid":                {"root_cid"},

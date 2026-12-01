@@ -38,6 +38,9 @@ type Offer struct {
 	NetworkID  string `json:"network_id,omitempty"`
 	// Group is a label stored on this offer. The set of groups is these labels.
 	Group string `json:"group,omitempty"`
+	// GroupColor is the badge color of Group, #rrggbb. Empty means the name has no background.
+	// The engine does not read it. An empty value is omitted.
+	GroupColor string `json:"group_color,omitempty"`
 	// CreatedBy is the users.json id of the panel user who created this record.
 	// Empty means the environment administrator or a record older than this field.
 	// The engine does not read it.
@@ -47,7 +50,7 @@ type Offer struct {
 	BoardID string `json:"board_id,omitempty"`
 	// Countries lists ISO 3166-1 alpha-2 codes in lowercase, for example ru.
 	Countries []string `json:"countries,omitempty"`
-	// PayoutModel is the partner payout type: cpa or cpc.
+	// PayoutModel is the partner payout type: cpa, cpc or cpl. Empty means cpa.
 	PayoutModel string `json:"payout_model,omitempty"`
 	// Payout is the payout amount in PayoutCurrency.
 	Payout float64 `json:"payout,omitempty"`
@@ -264,6 +267,35 @@ func (o Offer) CapRedirect(hit CapHit) string {
 	return strings.TrimSpace(o.FallbackID)
 }
 
+// Payout types of an offer.
+const (
+	// PayoutCPA is the default payout type: the payout waits for a sale.
+	PayoutCPA = "cpa"
+	// PayoutCPC pays on the click.
+	PayoutCPC = "cpc"
+	// PayoutCPL pays on the lead; money is kept as for cpa.
+	PayoutCPL = "cpl"
+)
+
+// PayoutKind is the payout type of the offer: cpa, cpc or cpl.
+// An empty or unknown PayoutModel counts as cpa. It does not fail.
+func (o Offer) PayoutKind() string {
+	switch strings.ToLower(strings.TrimSpace(o.PayoutModel)) {
+	case PayoutCPC:
+		return PayoutCPC
+	case PayoutCPL:
+		return PayoutCPL
+	default:
+		return PayoutCPA
+	}
+}
+
+// LeadAsSale reports whether a lead postback of this offer is recorded as a sale.
+// It is true only for cpl. It does not fail.
+func (o Offer) LeadAsSale() bool {
+	return o.PayoutKind() == PayoutCPL
+}
+
 // ClickRevenue is the payout a click of this offer earns at once.
 // It returns the amount and true only for cpc, a finite amount above zero and
 // a currency the revenue is kept in: USD or none. cpa and an empty model return
@@ -314,8 +346,11 @@ type Domain struct {
 	ID      string `json:"id"`
 	Host    string `json:"host"`
 	Group   string `json:"group,omitempty"`
-	Role    string `json:"role"`
-	Primary bool   `json:"primary,omitempty"`
+	// GroupColor is the badge color of Group, #rrggbb. Empty means the name has no background.
+	// The engine does not read it. An empty value is omitted.
+	GroupColor string `json:"group_color,omitempty"`
+	Role       string `json:"role"`
+	Primary    bool   `json:"primary,omitempty"`
 	// Disabled hides the host from new campaign links. The engine still reads the
 	// host when it decides whether a redirect stays on this tracker, and a
 	// disabled host counts as its own. Clicks on the host are still accepted.
@@ -380,6 +415,9 @@ type AffiliateNetwork struct {
 	OfferQuery  string `json:"offer_query,omitempty"`
 	// Group is a label stored on this record. The set of groups is these labels.
 	Group string `json:"group,omitempty"`
+	// GroupColor is the badge color of Group, #rrggbb. Empty means the name has no background.
+	// The engine does not read it. An empty value is omitted.
+	GroupColor string `json:"group_color,omitempty"`
 	// CreatedBy is the users.json id of the panel user who created this record.
 	// Empty means the environment administrator or a record older than this field.
 	// The engine does not read it.
@@ -404,6 +442,9 @@ type Landing struct {
 	Entry string `json:"entry,omitempty"`
 	// Group is a label stored on this record. The set of groups is these labels.
 	Group string `json:"group,omitempty"`
+	// GroupColor is the badge color of Group, #rrggbb. Empty means the name has no background.
+	// The engine does not read it. An empty value is omitted.
+	GroupColor string `json:"group_color,omitempty"`
 	// CreatedBy is the users.json id of the panel user who created this record.
 	// Empty means the environment administrator or a record older than this field.
 	// The engine does not read it.
@@ -420,6 +461,9 @@ type TrafficSource struct {
 	Parameters map[string]string `json:"parameters,omitempty"`
 	// Group is a label stored on this record. The set of groups is these labels.
 	Group string `json:"group,omitempty"`
+	// GroupColor is the badge color of Group, #rrggbb. Empty means the name has no background.
+	// The engine does not read it. An empty value is omitted.
+	GroupColor string `json:"group_color,omitempty"`
 	// CreatedBy is the users.json id of the panel user who created this record.
 	// Empty means the environment administrator or a record older than this field.
 	// The engine does not read it.
