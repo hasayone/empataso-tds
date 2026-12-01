@@ -9,7 +9,7 @@ func adminRouteDocs() map[string]routeDoc {
 	docs := map[string]routeDoc{}
 	for _, part := range []map[string]routeDoc{
 		keitaroRouteDocs(), publicRouteDocs(), setupRouteDocs(), sessionRouteDocs(), settingsRouteDocs(),
-		cronRouteDocs(), updateRouteDocs(), accountRouteDocs(), integrationRouteDocs(), checkerRouteDocs(),
+		cronRouteDocs(), updateRouteDocs(), accountRouteDocs(), integrationRouteDocs(), checkerRouteDocs(), partnerRouteDocs(),
 	} {
 		for pattern, d := range part {
 			if _, dup := docs[pattern]; dup {

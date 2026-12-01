@@ -444,6 +444,9 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 - `GET /api/keitaro/settings` — Адрес Keitaro и признак заданного ключа.
 - `GET /api/me` — Текущий аккаунт, его разделы панели и доски.
 - `GET /api/me/views` — Сохранённые виды страниц аккаунта.
+- `GET /api/partner-drivers` — Список драйверов партнёрок.
+- `GET /api/partners` — Сети с драйвером партнёрки и балансом.
+- `GET /api/partners/{id}/stats` — Отчёт статистики одной сети у партнёрки.
 - `GET /api/registrars/namecheap` — Настройки аккаунта Namecheap.
 - `GET /api/roles` — Список ролей.
 - `GET /api/roles/{id}` — Одна роль.
@@ -499,6 +502,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 - `PUT /api/me/lang` — Язык панели этого аккаунта.
 - `PUT /api/me/tz` — Часовой пояс статистики этого аккаунта.
 - `PUT /api/me/views` — Сохранение видов страниц аккаунта.
+- `PUT /api/partners/{id}` — Сохранение движка, площадки, флага интеграции и ключа одной сети.
 - `PUT /api/registrars/namecheap` — Сохранение аккаунта Namecheap.
 - `PUT /api/roles/{id}` — Смена имени или доступа роли.
 - `PUT /api/users/{id}` — Смена логина, типа, состояния, настроек, роли или основного раздела аккаунта.

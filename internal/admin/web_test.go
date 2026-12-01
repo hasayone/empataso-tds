@@ -328,7 +328,9 @@ func TestDashboardKPIMoney(t *testing.T) {
 	}
 	must(t, html, ".kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}", "four KPI tiles per row")
 	must(t, html, ".kpi .v{font-size:clamp(15px,1.3vw,19px)", "KPI value fits the page container")
-	mustNot(t, html, ".kpis{display:flex;flex-wrap:nowrap;", "KPI tiles are not one scrolling row")
+	// The single row belongs to the wide screen only: it is inside the 1400px media query, the base rule stays the wrapping grid.
+	must(t, html, "@media(min-width:1400px){.kpis{display:flex;flex-wrap:nowrap;align-items:stretch}.kpis>.kpi{flex:1 1 0;min-width:0}}", "KPI tiles form one equal row from 1400px")
+	mustNot(t, html, "\n  .kpis{display:flex;flex-wrap:nowrap;", "below 1400px KPI tiles are not one row")
 	mustNot(t, html, ".kpis{grid-template-columns:repeat(3,minmax(0,1fr))}", "three-per-row KPI grid")
 	mustNot(t, html, ".kpis{grid-template-columns:repeat(2,minmax(0,1fr))}", "two-per-row KPI grid")
 }

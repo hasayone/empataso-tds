@@ -31,6 +31,7 @@
 - [Журнал конверсий](conversions.md)
 - [Ключевые слова](keywords.md)
 - [Партнёрские сети](affiliate-networks.md)
+- [Партнёрки: драйверы кабинетов и баланс](partners.md)
 - [Сводка](dashboard.md)
 - [Перенос из Keitaro](keitaro.md)
 - [Чекер](checker.md)

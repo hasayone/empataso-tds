@@ -104,6 +104,7 @@ func main() {
 	go app.WatchCertificates(ctx, 0)
 	go app.WatchKeitaroSync(ctx)
 	go app.WatchChecker(ctx)
+	go app.WatchPartners(ctx)
 	go app.WatchAudit(ctx)
 	go app.WatchAssistant(ctx)
 	go app.WatchUpdatePending(ctx)
@@ -249,6 +250,9 @@ func applyDataFiles(cfg *admin.Config, groupsFile string, log *slog.Logger) {
 	cfg.NamecheapURL = config.Env("EMTDS_NAMECHEAP_URL")
 	cfg.NamecheapSandboxURL = config.Env("EMTDS_NAMECHEAP_SANDBOX_URL")
 	cfg.CloudflareFile = getenv("EMTDS_CLOUDFLARE_FILE", filepath.Join(dir, "cloudflare.json"))
+	cfg.PartnersFile = getenv("EMTDS_PARTNERS_FILE", filepath.Join(dir, "partners.json"))
+	cfg.PartnerBalanceFile = getenv("EMTDS_PARTNER_BALANCE_FILE", filepath.Join(dir, "partner-balance.json"))
+	cfg.PartnersInterval = partnersInterval(config.Env("EMTDS_PARTNERS_INTERVAL"), log)
 	cfg.TLSDir = certDir(config.Environment(), config.Env("EMTDS_ACME"), getenv("EMTDS_TLS_DIR", filepath.Join(dir, "tls")))
 	cfg.ACMEDirectory = config.Env("EMTDS_ACME_DIRECTORY")
 	cfg.ACMEEmail = config.Env("EMTDS_ACME_EMAIL")
@@ -302,6 +306,22 @@ func domainWatchInterval(raw string, log *slog.Logger) time.Duration {
 	case d < domainWatchMin:
 		log.Warn("EMTDS_DOMAIN_WATCH is below the minimum, using it", "minimum", domainWatchMin)
 		return domainWatchMin
+	}
+	return d
+}
+
+// partnersInterval reads the balance poll interval of the partners integration.
+// raw is the value of EMTDS_PARTNERS_INTERVAL, a Go duration such as 15m. An empty value gives
+// zero, which the admin package turns into its default and raises a short value to its floor.
+// An invalid value also gives zero, and log receives a warning for it.
+func partnersInterval(raw string, log *slog.Logger) time.Duration {
+	if strings.TrimSpace(raw) == "" {
+		return 0
+	}
+	d, err := time.ParseDuration(strings.TrimSpace(raw))
+	if err != nil || d < 0 {
+		log.Warn("EMTDS_PARTNERS_INTERVAL is not a duration, using the default")
+		return 0
 	}
 	return d
 }

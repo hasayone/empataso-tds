@@ -215,6 +215,14 @@ type Config struct {
 	CloudflareURL  string
 	CloudflareHTTP *http.Client
 
+	// PartnersFile is partners.json, the driver and the secrets of each network; empty disables
+	// saving them and the balance poll. PartnerBalanceFile is the last balance of each network;
+	// empty keeps it in memory. PartnersInterval is the balance poll interval: zero means fifteen
+	// minutes and a value under five minutes is raised to five.
+	PartnersFile       string
+	PartnerBalanceFile string
+	PartnersInterval   time.Duration
+
 	// TLSDir is the certificate directory on the state volume: account.key, state.json and
 	// live/<domain>/fullchain.pem and privkey.pem, which the host update agent mirrors into nginx.
 	// Empty disables ordering certificates; so does an empty PublicIP.
@@ -408,6 +416,10 @@ type Server struct {
 	// campaigns, the queue and the request gate. loadChecker fills it in New.
 	checker checkerState
 
+	// partners is the state of the partners integration: the settings and the last balances
+	// of the networks and the poller wake-up. loadPartners fills it in New.
+	partners partnerState
+
 	// syncBusy is set while a Keitaro log catch-up run is in progress.
 	syncBusy atomic.Bool
 	// syncKick asks the watcher to run catch-up on the next tick.
@@ -562,6 +574,7 @@ func New(cfg Config) (*Server, error) {
 	s.loadNamecheap()
 	s.loadCloudflare()
 	s.loadChecker()
+	s.loadPartners()
 	if cfg.UsersFile != "" {
 		us, err := security.LoadUserSet(cfg.UsersFile)
 		if err != nil {
@@ -747,6 +760,7 @@ func (s *Server) Handler() http.Handler {
 	registerNamecheap(s, mux)
 	registerCloudflare(s, mux)
 	registerChecker(s, mux)
+	registerPartners(s, mux)
 	s.handle(mux, "GET /api/spend", http.HandlerFunc(s.handleSpendList))
 	s.handle(mux, "POST /api/spend", http.HandlerFunc(s.handleSpendCreate))
 	s.handle(mux, "DELETE /api/spend/{id}", http.HandlerFunc(s.handleSpendDelete))

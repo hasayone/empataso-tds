@@ -1,0 +1,140 @@
+package admin
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+)
+
+// partnerGate checks that network id is configured for a partner call.
+// need reports whether the driver capability is enough. On failure it writes the response.
+// It returns false when the handler should stop.
+func (s *Server) partnerGate(w http.ResponseWriter, r *http.Request, id string, need func(DriverSpec) bool) (partnerSettings, Driver, bool) {
+	_, found, err := s.partnerNetwork(r.Context(), id)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "read error")
+		return partnerSettings{}, nil, false
+	}
+	if !found {
+		writeErr(w, http.StatusNotFound, "not found")
+		return partnerSettings{}, nil, false
+	}
+	s.partners.mu.RLock()
+	set := s.partners.settings[id]
+	s.partners.mu.RUnlock()
+	d, ok := driverByID(set.DriverID)
+	if !ok || d == nil || !need(d.Spec()) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no_method", "code": "no_method"})
+		return partnerSettings{}, nil, false
+	}
+	switch {
+	case !set.enabled():
+		writeErr(w, http.StatusConflict, "integration disabled")
+		return partnerSettings{}, nil, false
+	case set.Token == "":
+		writeErr(w, http.StatusConflict, "no token")
+		return partnerSettings{}, nil, false
+	case !siteChosen(d.Spec(), set.Site):
+		writeErr(w, http.StatusConflict, "no site")
+		return partnerSettings{}, nil, false
+	}
+	return set, d, true
+}
+
+// partnerFail writes the usual partner upstream error for err.
+func partnerFail(w http.ResponseWriter, s *Server, id string, set partnerSettings, err error) {
+	s.logWarn("partners: request failed", "network", id, "driver", set.DriverID, "err", partnerErrText(err, set.Token))
+	switch {
+	case errors.Is(err, ErrNoMethod):
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no_method", "code": "no_method"})
+	case errors.Is(err, ErrFormat):
+		writeErr(w, http.StatusBadGateway, "partner format changed")
+	case errors.Is(err, ErrPartnerAuth):
+		writeErr(w, http.StatusBadGateway, "partner refused the key")
+	default:
+		writeErr(w, http.StatusBadGateway, "partner unavailable")
+	}
+}
+
+// handlePartnerConversions returns conversions of one network for a period.
+// Query from and to, YYYY-MM-DD. Answers like handlePartnerStats; no_method when the driver has no report.
+func (s *Server) handlePartnerConversions(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	set, d, ok := s.partnerGate(w, r, id, func(spec DriverSpec) bool { return spec.Conversions })
+	if !ok {
+		return
+	}
+	cd, isConv := d.(ConversionsDriver)
+	if !isConv {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no_method", "code": "no_method"})
+		return
+	}
+	from, to, msg := parsePartnerPeriod(r.URL.Query().Get("from"), r.URL.Query().Get("to"), s.partnerNow())
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), partnersFetchTimeout)
+	defer cancel()
+	rows, err := cd.FetchConversions(ctx, Creds{Token: set.Token, Login: set.Login, Site: set.Site}, from, to)
+	if err != nil {
+		partnerFail(w, s, id, set, err)
+		return
+	}
+	if rows == nil {
+		rows = []ConversionRow{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"network_id": id, "driver_id": set.DriverID,
+		"from": from.Format("2006-01-02"), "to": to.Format("2006-01-02"), "rows": rows,
+	})
+}
+
+// handlePartnerOffers returns the partner offer list of one network.
+func (s *Server) handlePartnerOffers(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	set, d, ok := s.partnerGate(w, r, id, func(spec DriverSpec) bool { return spec.Offers })
+	if !ok {
+		return
+	}
+	od, isOffers := d.(OffersDriver)
+	if !isOffers {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no_method", "code": "no_method"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), partnersFetchTimeout)
+	defer cancel()
+	rows, err := od.FetchOffers(ctx, Creds{Token: set.Token, Login: set.Login, Site: set.Site})
+	if err != nil {
+		partnerFail(w, s, id, set, err)
+		return
+	}
+	if rows == nil {
+		rows = []OfferRow{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"network_id": id, "driver_id": set.DriverID, "rows": rows})
+}
+
+// partnerStatsSlice checks the slice query for a statistics call.
+// An empty slice is getbydate for an engine without several slices.
+// A bad slice for a multi-slice engine returns a message and makes no call.
+func partnerStatsSlice(d Driver, slice string) (string, string) {
+	slice = strings.TrimSpace(slice)
+	spec := d.Spec()
+	sd, multi := d.(StatsSliceDriver)
+	if multi && len(spec.StatsSlices) > 0 {
+		if slice == "" {
+			slice = spec.StatsSlices[0]
+		}
+		if !slices.Contains(sd.StatSlices(), slice) {
+			return "", "unknown statistics slice"
+		}
+		return slice, ""
+	}
+	if slice != "" {
+		return "", "unknown statistics slice"
+	}
+	return "", ""
+}

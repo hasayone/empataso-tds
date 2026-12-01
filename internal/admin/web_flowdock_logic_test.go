@@ -17,7 +17,9 @@ func TestFlowDockPhone(t *testing.T) {
 	must(t, html, ".flowsum .sumi{display:flex;flex-direction:column;gap:1px;min-width:64px}", "wide screen stacks a label over its number")
 	must(t, html, "body.has-flowdock main{padding-bottom:168px}", "wide screen keeps the tall dock clearance")
 	must(t, html, ".kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}", "summary cards stay four per row")
-	mustNot(t, html, ".kpis{display:flex;flex-wrap:nowrap;", "summary cards are not one scrolling row")
+	// One row of cards is allowed only inside the 1400px media query; the base rule and the phone keep the wrapping grid.
+	must(t, html, "@media(min-width:1400px){.kpis{display:flex;flex-wrap:nowrap;", "summary cards form one row only from 1400px")
+	mustNot(t, html, "\n  .kpis{display:flex;flex-wrap:nowrap;", "below 1400px summary cards are not one row")
 	mustNot(t, html, ".kpis{grid-template-columns:repeat(3,minmax(0,1fr))}", "summary cards are not three per row")
 	phone := spaBetween(html, "@media (max-width:760px){", "th .link{font:inherit;")
 	if phone == "" {

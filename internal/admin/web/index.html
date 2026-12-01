@@ -885,6 +885,7 @@ try{var t=localStorage.getItem('emtds-theme');if(t)document.documentElement.setA
 
   /* ---- dashboard ---- */
   .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+  @media(min-width:1400px){.kpis{display:flex;flex-wrap:nowrap;align-items:stretch}.kpis>.kpi{flex:1 1 0;min-width:0}}
   .kpi{padding:10px 12px;min-width:0} .kpi .l{font-size:12px;color:var(--muted);font-weight:550;display:flex;justify-content:space-between;gap:6px;min-width:0} .kpi .l span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .kpi .v{font-size:clamp(15px,1.3vw,19px);font-weight:650;letter-spacing:-.02em;line-height:1.2;margin-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:flex-start;gap:4px;min-width:0}
   .kpi .vn{overflow:hidden;text-overflow:ellipsis}
@@ -1599,10 +1600,10 @@ try{var t=localStorage.getItem('emtds-theme');if(t)document.documentElement.setA
   .chits{position:absolute;z-index:30;left:0;right:0;top:100%;margin-top:4px;max-height:220px;overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);box-shadow:var(--shadow-2)}
   .chits.up{top:auto;bottom:100%;margin-top:0;margin-bottom:4px}
   .chits button{display:flex;width:100%;text-align:left;justify-content:flex-start;height:auto;min-height:28px;min-width:0;overflow:hidden;gap:8px;padding:6px 10px;border:none;background:transparent;box-shadow:none;border-radius:0}
-  .chits button .ell{flex:1;min-width:0}
+  .chits button .ell{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .chits button:hover,.chits button.on{background:var(--surface-2)}
   .chits .cap{padding:6px 10px;color:var(--muted);font-size:12px;line-height:1.35}
-  .chits.flt{position:fixed;z-index:85;left:0;right:auto;width:auto;margin:0}
+  .chits.flt{position:fixed;z-index:85;left:0;right:auto;width:auto;max-width:calc(100vw - 16px);overflow-x:hidden;margin:0}
   .chits.flt mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0}
   .chits button.sel{color:var(--accent);font-weight:600}
   .chits button[aria-disabled=true]{opacity:.5;cursor:default}
@@ -7712,6 +7713,7 @@ function networkSortValue(n, k, m){
   if(k==='id') return n&&n.id!=null?n.id:'';
   if(k==='name') return (n&&n.name)||'';
   if(k==='group') return (n&&n.group)||'';
+  if(PARTNER_COLS.has(k)) return partnerSortValue(n, k);
   return metricSortValue(m, k);
 }
 /**
@@ -8325,6 +8327,7 @@ function networkRowHTML(n, m, acts){
     if(c.id==='id') return `<td class="num">${esc(n.id)}</td>`;
     if(c.id==='name') return `<td>${esc(n.name||'')}</td>${acts||''}`;
     if(c.id==='group') return `<td>${groupBadgeFrom(n,'group','group_color',NETS)}</td>`;
+    if(PARTNER_COLS.has(c.id)) return partnerCell(n, c.id);
     return networkCells(m, c.id);
   }).join('');
 }
@@ -13773,7 +13776,7 @@ en:{
 'dash.pref.title':'Preferences','dash.pref.kpis':'Metrics','dash.pref.blocks':'Blocks','dash.pref.recent':'Recent clicks',
 'kws.by.last':'Last click','kws.by.origin':'Origin','kws.hint.origin':'Origin mode counts only the first click. A conversion uses the keyword and stream of the first click; only campaign, keyword, stream, country, device, OS and browser filters are available.',
 'nav.dashboard':'Dashboard','nav.flows':'Campaigns','nav.offers':'Offers','nav.landings':'Landings','nav.logs':'Click log','nav.conversions':'Conversion log','nav.keywords':'Keywords','nav.lists':'Lists','nav.tools':'Tools','nav.networks':'Affiliate networks','nav.sources':'Sources','nav.domains':'Domains','nav.report':'Report','nav.reports':'Reports','nav.menu':'Menu','nav.more':'More','nav.automation':'Automation','Flow':'Campaign','Flow / stream':'Campaign / stream','open flow':'open campaign','no such flow':'no such campaign','All flows':'All campaigns','Choose a flow…':'Choose a campaign…','Delete flow':'Delete campaign','Delete flows?':'Delete campaigns?','Duplicate flow':'Duplicate campaign','Flow on / off':'Campaign on / off','Move to flow':'Move to campaign','No flows yet':'No campaigns yet','Performance by flow and stream':'Performance by campaign and stream','Send the visitor to flow':'Send the visitor to campaign','There is no flow':'There is no campaign','There is no other flow yet. Create one first.':'There is no other campaign yet. Create one first.','the flow’s':'the campaign’s','Aliases — other IDs that open this flow':'Aliases — other IDs that open this campaign','— choose a flow —':'— choose a campaign —','click a column to sort, a row to open the flow':'click a column to sort, a row to open the campaign','collected per flow and day':'collected per campaign and day','Its streams are tried with the same visitor; the log shows the flow that finally served them.':'Its streams are tried with the same visitor; the log shows the campaign that finally served them.','Statistics of this flow will be deleted from the log. This cannot be undone.':'Statistics of this campaign will be deleted from the log. This cannot be undone.','flows':'campaigns','Another flow':'Another campaign','New flow':'New campaign','Switch flow':'Switch campaign','Flows':'Campaigns','kt.stream.note':'Keitaro: stream #{n}','out.empty':'empty','conv.rejected':'Rejected','land.files.hint':'How many files are uploaded','land.kind.hint':'PHP, HTML or an address','dom.role.hint':'Admin, campaign links, or both','dom.campaigns.hint':'How many campaigns use this domain',
-'menu.settings':'Settings','menu.integrations':'Integrations','int.st.on':'Connected','int.st.off':'Not set up','int.st.err':'Error','int.st.run':'Import running','int.add':'Connect','int.add.title':'Connect an integration','int.added':'Added','int.empty':'Connect your first integration','int.drop':'Remove from list','int.desc.keitaro':'Move campaigns, offers and stats from Keitaro','int.desc.namecheap':'Buy domains and point their DNS','int.desc.cloudflare':'Park domains: zones, DNS and SSL','prof.users':'Users','users.title':'Users','users.new':'Create user','users.login':'Login','users.type':'Type','users.state':'State','users.enabled':'Enabled','users.disabled':'Disabled','users.lang':'Language','users.tz':'Timezone','users.source':'Source','users.created':'Created','users.edit':'Edit','users.access':'Access','users.password':'Password','users.enable':'Enable','users.disable':'Disable','users.delete':'Delete','users.delete.confirm':'Delete user','users.pw.hint':'At least 6 characters','users.saved':'Saved','users.src.env':'Environment','users.src.owner':'Environment owner, full access','users.type.admin':'Administrator','users.type.user':'User','users.src.rights':'Full access','users.src.custom':'Assigned access','users.src.imported':'Imported from Keitaro','users.created.env':'Set at install','users.src.file':'Users file','prof.account':'Account','dash.recent':'Recent clicks','dash.offers':'Offers','dash.recent.all':'All clicks','dash.recent.out':'Destination','prof.account.login':'Login','prof.account.type':'Type','prof.account.source':'Source','acc.title':'Access','acc.mode':'Access mode','acc.sections':'Sections','acc.sec.groups':'Groups','acc.res.campaigns':'Campaigns','acc.res.offers':'Offers','acc.res.landings':'Landings','acc.res.sources':'Sources','acc.res.networks':'Networks','acc.res.domains':'Domains','acc.mode.full':'Full access','acc.mode.read':'Read only','acc.mode.selected':'Selected only','acc.mode.created':'Created and selected','acc.entities':'Entities','acc.labels':'Labels','acc.hidden':'Hidden metrics','acc.hidden.profit':'Profit and revenue','acc.hidden.cost':'Cost and spend','acc.none':'None','kt.users':'Users','kt.users.hint':'Imported users are disabled and have no password','kt.c.users':'Users','int.title':'Integrations','dash.panels':'Panels','company.title':'Company','company.name':'Name','company.logo':'Logo','company.clear':'Remove logo','company.logo.big':'Image only, up to 200 KB','company.hint':'Shown in the header and on the sign-in screen for everyone.','set.sec.access':'Company and access','set.sec.ui':'Interface','set.sec.stats':'Statistics','set.sec.bots':'Bot protection','menu.keitaro':'Keitaro import','kt.title':'Keitaro import','kt.need':'Enter the Keitaro address and the API key below, then press Save.','kt.conn':'Connection','kt.check':'Check connection','kt.ok':'Connected, campaigns:','kt.api':'Admin API v1. Keitaro version is not determined: the tracker gives no signs.','kt.api.ver':'Admin API v1. Keitaro {v}. Signs: {signs}.','kt.api.conflict':'Admin API v1. Keitaro version is not determined: the signs disagree ({signs}).','kt.sig.subid':'SubID format','kt.sig.click_id':'click_id','kt.sig.event_id':'event_id','kt.sig.conversion_id':'conversion_id','kt.sig.event_type':'event_type','kt.sig.rebill':'Rebill type','kt.sig.custom_type':'custom conversion type','kt.what':'What to transfer','kt.domains':'Domains','kt.networks':'Affiliate networks','kt.offers':'Offers','kt.landings':'Landings','kt.sources':'Traffic sources','kt.campaigns':'Campaigns with settings','kt.conversions':'Conversions','kt.clicks':'Clicks','kt.period':'Period','kt.period.global':'Current period','kt.period.custom':'Dates','kt.run':'Transfer','kt.params':'Pull parameters','kt.params.hint':'Fills empty parameter names and tokens on campaigns already imported. Clicks, conversions and streams stay. A parameter that is already filled stays.','kt.one.id':'Keitaro campaign ID','kt.one.run':'Dosync one campaign','kt.one.bad':'Enter a positive Keitaro campaign ID','kt.purge':'Remove imported','kt.purge.confirm':'Remove everything this import created? Your own campaigns and catalogs stay.','kt.result':'Result','kt.removed':'Removed','kt.nolosses':'Everything transferred without losses','kt.c.groups':'Campaigns','kt.c.offers':'Offers','kt.c.landings':'Landings','kt.c.networks':'Affiliate networks','kt.c.sources':'Traffic sources','kt.c.domains':'Domains','kt.c.conversions':'Conversions','kt.c.clicks':'Clicks','kt.kind.disabled':'Disabled','kt.kind.skipped':'Skipped','kt.kind.approximated':'Approximated','kt.kind.changed':'Changed','kt.col.ref':'Object','kt.col.detail':'Detail','kt.busy':'Import is already running','kt.progress':'Progress','kt.stage.idle':'Idle','kt.stage.snapshot':'Reading catalogs','kt.stage.streams':'Reading campaign streams','kt.stage.catalogs':'Saving catalogs','kt.stage.groups':'Saving campaigns','kt.stage.conversions':'Conversions','kt.stage.clicks':'Clicks','kt.stage.done':'Finished','cron.ktsync.title':'Data refresh','cron.ktsync.hint':'Loads clicks and conversions from the last checkpoint with overlap and adds new campaigns. Campaigns already imported from Keitaro are updated too: name, streams, links, notes. Campaigns that did not come from Keitaro are not touched.','cron.ktsync.newcamps':'new campaigns {n}','cron.ktsync.updated':'refreshed {n}','cron.ktsync.gone':'missing in Keitaro {n}','cron.ktsync.camps.gone':'Missing in Keitaro, kept here','cron.ktsync.camps.updfailed':'Not refreshed','cron.ktsync.upd.paused':'Refreshing campaigns paused until {time}: {reason}','cron.ktsync.camps.pending':'New campaigns queued','cron.ktsync.camps.deleted':'Skipped, deleted here','cron.ktsync.camps.failed':'Not imported','cron.ktsync.camps.paused':'New campaigns paused until {time}: {reason}','cron.ktsync.off':'Keitaro is not configured','cron.ktsync.needkt':'Configure Keitaro in {link}.','cron.ktsync.needimport':'Run a full Keitaro import first — {link}.','cron.ktsync.cursor.clicks':'Clicks cursor','cron.ktsync.cursor.convs':'Conversions cursor','cron.ktsync.lag':'Lag','cron.ktsync.last':'Last run','cron.ktsync.timezone':'Tracker time is ahead of the server','cron.ktsync.noconv':'Configure Telegram above to enable conversion alerts.','kt.sync.busy':'Catch-up is already running','kt.sync.requested':'Catch-up requested','kt.stage.failed':'Failed','kt.stage.landing_files':'Saving landing files','kt.stage.lists':'Saving lists','kt.stage.pages':'Saving pages','kt.stage.users':'Saving users','err.network':'No connection to the server. Check your connection and try again.','cf.intro':'Cloudflare account. The token lets the admin read zones and manage DNS records and settings of the domains you connect.','cf.token':'API token','cf.account':'Account ID','cf.ip':'Server public IP','cf.ip.empty':'EMTDS_PUBLIC_IP is not set on the server','cf.ip.local':'Cloudflare integration does not run on a local machine: it needs a server with a public IP','nc.local':'The admin runs on a local machine, so the outgoing IP found here is your own connection, not a server. A server with a public IP is needed for real use.','cf.test':'Check','cf.test.ok':'ok, zones: {n}','cf.test.fail':'Check failed','cf.file.err':'Settings file error','cf.err.load':'Cloudflare settings are unavailable','cf.reg.use':'Connect through Cloudflare — name servers change to Cloudflare, the A record points to {ip}','cf.reg.err':'Cloudflare setup failed','cf.reg.hosterr':'DNS records failed','cf.reg.manual':'Set these name servers at the registrar: {ns}','cf.buy.title':'Buy {domain}?','cf.buy.sum':'Domain: {domain}\nTerm: {years} yr\nPrice: {price}\nDNS: {dns}','cf.dns.cf':'Cloudflare (name servers to Cloudflare, A record to {ip})','cf.dns.ns':'own name servers: {ns}','cf.dns.a':'A record to {ip}','cf.dns.none':'no DNS changes','dom.state.on':'Enabled','dom.state.off':'Disabled','dom.state.pending':'Awaiting payment','dom.elsewhere':'Not pointed: A points to {ips}, needed {ip}','dom.elsewhere.short':'Not pointed: A points to {ips}','dom.cfpending':'Waiting for Cloudflare: NS {ns}','dom.cfpending.short':'Waiting for Cloudflare','dom.tls':'Server certificate rejected','dom.untrusted':'Server certificate is not trusted','dom.err':'Error','dom.dns':'DNS','dom.ssl':'SSL','cf.connecting':'Connecting to Cloudflare…','cf.connect':'Connect through Cloudflare','cf.connect.title':'Connect {host} through Cloudflare?','cf.connect.ask':'A zone is created in Cloudflare and the A record points to the server. Set the Cloudflare name servers at your registrar.','cf.connect.ask.nc':'The name servers of the domain at Namecheap change to Cloudflare and the A record points to the server. Until the zone is active the domain may be unreachable.','cf.connect.done':'Connected to Cloudflare, waiting for the zone to activate','cf.connect.set':'Name servers changed, waiting for Cloudflare to activate the zone','cf.ns.title':'Name servers','cf.ns.hint':'Set these name servers at the registrar of the domain.','cf.ns.copy':'Copy','cf.ns.copied':'Copied','cf.ns.select':'Copy the selected text by hand','dom.conn.title':'Domain connected','dom.conn.title.many':'Domains connected','dom.conn.text':'These domains now reach the server:','dom.conn.ok':'Got it','dom.conn.go':'Go to domains','kt.col.count':'Count','kt.col.refs':'Where','kt.groups.more':'more groups not shown:','page.open':'Open page','page.hint':'Output is stored as a file; edit it via “Open page”.','page.missing':'The file does not exist yet; saving creates it.','kt.c.lists':'IP lists','kt.c.pages':'Pages','menu.logout':'Log out','sig.update':'A newer commit is ready to install','sig.down.title':'A service does not answer','sig.down.text':'Not answering: {list}. Restart the server or this service. The state and the commands are in Settings → {about}.','sig.down.ok':'Close','sig.down.go':'Open {about}','sig.svc.engine':'engine','sig.svc.clickhouse':'ClickHouse','sig.svc.redis':'Redis',
+'menu.settings':'Settings','menu.integrations':'Integrations','int.st.on':'Connected','int.st.off':'Not set up','int.st.err':'Error','int.st.run':'Import running','int.add':'Connect','int.add.title':'Connect an integration','int.added':'Added','int.empty':'Connect your first integration','int.drop':'Remove from list','int.desc.keitaro':'Move campaigns, offers and stats from Keitaro','int.desc.namecheap':'Buy domains and point their DNS','int.desc.cloudflare':'Park domains: zones, DNS and SSL','int.name.partners':'Partners','int.desc.partners':'Partner cabinets: a driver per network and the balance','pt.intro':'For each network with the integration on, pick the engine (and the site where it has several) and enter the API key. The tracker then reads the balance and the statistics of the cabinet. Without a saved engine nothing is requested.','pt.empty':'Add a network first, then switch on its integration.','pt.err.load':'Could not load the partners.','pt.driver':'Engine','pt.pick':'Choose an engine','pt.saved':'Saved engine','pt.none':'not chosen','pt.hint':'Suggested by the network template. Nothing is saved until you press Save.','pt.tab.conn':'Settings','pt.tab.bal':'Balance','pt.tab.stat':'Statistics','pt.tab.conv':'Conversions','pt.tab.off':'Offers','pt.slice':'Slice','pt.slice.getbydate':'By date','pt.slice.getbyhour':'By hour','pt.slice.getbysub':'By sub','pt.slice.custom':'Custom','pt.conv.empty':'No conversions in the period.','pt.off.empty':'No offers.','pt.col.status':'Status','pt.col.title':'Title','pt.col.id':'ID','pt.tab.bal':'Balance','pt.key':'API key','pt.login':'Login / user ID','pt.show':'Show the balance','pt.balance':'Balance','pt.hold':'On hold','pt.available':'Available','pt.age':'Updated {n} min ago','pt.st.no_driver':'No engine','pt.st.no_token':'No key','pt.st.no_method':'No method','pt.st.disabled':'Off','pt.st.ok':'OK','pt.st.auth_error':'Key refused','pt.st.format_changed':'Format changed','pt.st.stale':'Stale','pt.why.no_driver':'Choose an engine to read the balance.','pt.why.no_token':'Enter the API key.','pt.why.no_method':'This engine cannot read a balance.','pt.why.disabled':'The balance is switched off.','pt.why.ok':'The cabinet returned no amounts.','pt.why.auth_error':'The partner refused the key.','pt.why.format_changed':'The partner changed its answer format.','pt.why.stale':'Not read yet, or the cabinet did not answer.','pt.why.none':'No data from the server.','pt.tab.stats':'Statistics','pt.site':'Site','pt.site.pick':'Choose a site','pt.st.no_site':'No site','pt.why.no_site':'Choose a site.','pt.nobal':'This engine has no balance.','pt.nostats':'This engine has no statistics method.','pt.from':'From','pt.to':'To','pt.load':'Show','pt.csv':'Export CSV','pt.col.date':'Date','pt.col.currency':'Currency','pt.col.profit':'Profit','pt.stats.empty':'No rows for this period.','pt.stats.need':'Save the engine, the site and the key first.','pt.card.empty':'No network has the integration on. Tick ‘Integration’ at the bottom of a network form.','net.int':'Integration','net.tab.main':'Network','net.int.hint':'Reads the balance and the statistics from the partner cabinet of this network. Off: no tab and no polling.','col.bal_balance':'Balance (partner)','col.bal_hold':'Hold (partner)','col.bal_available':'Available (partner)','col.partner_driver':'Partner driver','prof.users':'Users','users.title':'Users','users.new':'Create user','users.login':'Login','users.type':'Type','users.state':'State','users.enabled':'Enabled','users.disabled':'Disabled','users.lang':'Language','users.tz':'Timezone','users.source':'Source','users.created':'Created','users.edit':'Edit','users.access':'Access','users.password':'Password','users.enable':'Enable','users.disable':'Disable','users.delete':'Delete','users.delete.confirm':'Delete user','users.pw.hint':'At least 6 characters','users.saved':'Saved','users.src.env':'Environment','users.src.owner':'Environment owner, full access','users.type.admin':'Administrator','users.type.user':'User','users.src.rights':'Full access','users.src.custom':'Assigned access','users.src.imported':'Imported from Keitaro','users.created.env':'Set at install','users.src.file':'Users file','prof.account':'Account','dash.recent':'Recent clicks','dash.offers':'Offers','dash.recent.all':'All clicks','dash.recent.out':'Destination','prof.account.login':'Login','prof.account.type':'Type','prof.account.source':'Source','acc.title':'Access','acc.mode':'Access mode','acc.sections':'Sections','acc.sec.groups':'Groups','acc.res.campaigns':'Campaigns','acc.res.offers':'Offers','acc.res.landings':'Landings','acc.res.sources':'Sources','acc.res.networks':'Networks','acc.res.domains':'Domains','acc.mode.full':'Full access','acc.mode.read':'Read only','acc.mode.selected':'Selected only','acc.mode.created':'Created and selected','acc.entities':'Entities','acc.labels':'Labels','acc.hidden':'Hidden metrics','acc.hidden.profit':'Profit and revenue','acc.hidden.cost':'Cost and spend','acc.none':'None','kt.users':'Users','kt.users.hint':'Imported users are disabled and have no password','kt.c.users':'Users','int.title':'Integrations','dash.panels':'Panels','company.title':'Company','company.name':'Name','company.logo':'Logo','company.clear':'Remove logo','company.logo.big':'Image only, up to 200 KB','company.hint':'Shown in the header and on the sign-in screen for everyone.','set.sec.access':'Company and access','set.sec.ui':'Interface','set.sec.stats':'Statistics','set.sec.bots':'Bot protection','menu.keitaro':'Keitaro import','kt.title':'Keitaro import','kt.need':'Enter the Keitaro address and the API key below, then press Save.','kt.conn':'Connection','kt.check':'Check connection','kt.ok':'Connected, campaigns:','kt.api':'Admin API v1. Keitaro version is not determined: the tracker gives no signs.','kt.api.ver':'Admin API v1. Keitaro {v}. Signs: {signs}.','kt.api.conflict':'Admin API v1. Keitaro version is not determined: the signs disagree ({signs}).','kt.sig.subid':'SubID format','kt.sig.click_id':'click_id','kt.sig.event_id':'event_id','kt.sig.conversion_id':'conversion_id','kt.sig.event_type':'event_type','kt.sig.rebill':'Rebill type','kt.sig.custom_type':'custom conversion type','kt.what':'What to transfer','kt.domains':'Domains','kt.networks':'Affiliate networks','kt.offers':'Offers','kt.landings':'Landings','kt.sources':'Traffic sources','kt.campaigns':'Campaigns with settings','kt.conversions':'Conversions','kt.clicks':'Clicks','kt.period':'Period','kt.period.global':'Current period','kt.period.custom':'Dates','kt.run':'Transfer','kt.params':'Pull parameters','kt.params.hint':'Fills empty parameter names and tokens on campaigns already imported. Clicks, conversions and streams stay. A parameter that is already filled stays.','kt.one.id':'Keitaro campaign ID','kt.one.run':'Dosync one campaign','kt.one.bad':'Enter a positive Keitaro campaign ID','kt.purge':'Remove imported','kt.purge.confirm':'Remove everything this import created? Your own campaigns and catalogs stay.','kt.result':'Result','kt.removed':'Removed','kt.nolosses':'Everything transferred without losses','kt.c.groups':'Campaigns','kt.c.offers':'Offers','kt.c.landings':'Landings','kt.c.networks':'Affiliate networks','kt.c.sources':'Traffic sources','kt.c.domains':'Domains','kt.c.conversions':'Conversions','kt.c.clicks':'Clicks','kt.kind.disabled':'Disabled','kt.kind.skipped':'Skipped','kt.kind.approximated':'Approximated','kt.kind.changed':'Changed','kt.col.ref':'Object','kt.col.detail':'Detail','kt.busy':'Import is already running','kt.progress':'Progress','kt.stage.idle':'Idle','kt.stage.snapshot':'Reading catalogs','kt.stage.streams':'Reading campaign streams','kt.stage.catalogs':'Saving catalogs','kt.stage.groups':'Saving campaigns','kt.stage.conversions':'Conversions','kt.stage.clicks':'Clicks','kt.stage.done':'Finished','cron.ktsync.title':'Data refresh','cron.ktsync.hint':'Loads clicks and conversions from the last checkpoint with overlap and adds new campaigns. Campaigns already imported from Keitaro are updated too: name, streams, links, notes. Campaigns that did not come from Keitaro are not touched.','cron.ktsync.newcamps':'new campaigns {n}','cron.ktsync.updated':'refreshed {n}','cron.ktsync.gone':'missing in Keitaro {n}','cron.ktsync.camps.gone':'Missing in Keitaro, kept here','cron.ktsync.camps.updfailed':'Not refreshed','cron.ktsync.upd.paused':'Refreshing campaigns paused until {time}: {reason}','cron.ktsync.camps.pending':'New campaigns queued','cron.ktsync.camps.deleted':'Skipped, deleted here','cron.ktsync.camps.failed':'Not imported','cron.ktsync.camps.paused':'New campaigns paused until {time}: {reason}','cron.ktsync.off':'Keitaro is not configured','cron.ktsync.needkt':'Configure Keitaro in {link}.','cron.ktsync.needimport':'Run a full Keitaro import first — {link}.','cron.ktsync.cursor.clicks':'Clicks cursor','cron.ktsync.cursor.convs':'Conversions cursor','cron.ktsync.lag':'Lag','cron.ktsync.last':'Last run','cron.ktsync.timezone':'Tracker time is ahead of the server','cron.ktsync.noconv':'Configure Telegram above to enable conversion alerts.','kt.sync.busy':'Catch-up is already running','kt.sync.requested':'Catch-up requested','kt.stage.failed':'Failed','kt.stage.landing_files':'Saving landing files','kt.stage.lists':'Saving lists','kt.stage.pages':'Saving pages','kt.stage.users':'Saving users','err.network':'No connection to the server. Check your connection and try again.','cf.intro':'Cloudflare account. The token lets the admin read zones and manage DNS records and settings of the domains you connect.','cf.token':'API token','cf.account':'Account ID','cf.ip':'Server public IP','cf.ip.empty':'EMTDS_PUBLIC_IP is not set on the server','cf.ip.local':'Cloudflare integration does not run on a local machine: it needs a server with a public IP','nc.local':'The admin runs on a local machine, so the outgoing IP found here is your own connection, not a server. A server with a public IP is needed for real use.','cf.test':'Check','cf.test.ok':'ok, zones: {n}','cf.test.fail':'Check failed','cf.file.err':'Settings file error','cf.err.load':'Cloudflare settings are unavailable','cf.reg.use':'Connect through Cloudflare — name servers change to Cloudflare, the A record points to {ip}','cf.reg.err':'Cloudflare setup failed','cf.reg.hosterr':'DNS records failed','cf.reg.manual':'Set these name servers at the registrar: {ns}','cf.buy.title':'Buy {domain}?','cf.buy.sum':'Domain: {domain}\nTerm: {years} yr\nPrice: {price}\nDNS: {dns}','cf.dns.cf':'Cloudflare (name servers to Cloudflare, A record to {ip})','cf.dns.ns':'own name servers: {ns}','cf.dns.a':'A record to {ip}','cf.dns.none':'no DNS changes','dom.state.on':'Enabled','dom.state.off':'Disabled','dom.state.pending':'Awaiting payment','dom.elsewhere':'Not pointed: A points to {ips}, needed {ip}','dom.elsewhere.short':'Not pointed: A points to {ips}','dom.cfpending':'Waiting for Cloudflare: NS {ns}','dom.cfpending.short':'Waiting for Cloudflare','dom.tls':'Server certificate rejected','dom.untrusted':'Server certificate is not trusted','dom.err':'Error','dom.dns':'DNS','dom.ssl':'SSL','cf.connecting':'Connecting to Cloudflare…','cf.connect':'Connect through Cloudflare','cf.connect.title':'Connect {host} through Cloudflare?','cf.connect.ask':'A zone is created in Cloudflare and the A record points to the server. Set the Cloudflare name servers at your registrar.','cf.connect.ask.nc':'The name servers of the domain at Namecheap change to Cloudflare and the A record points to the server. Until the zone is active the domain may be unreachable.','cf.connect.done':'Connected to Cloudflare, waiting for the zone to activate','cf.connect.set':'Name servers changed, waiting for Cloudflare to activate the zone','cf.ns.title':'Name servers','cf.ns.hint':'Set these name servers at the registrar of the domain.','cf.ns.copy':'Copy','cf.ns.copied':'Copied','cf.ns.select':'Copy the selected text by hand','dom.conn.title':'Domain connected','dom.conn.title.many':'Domains connected','dom.conn.text':'These domains now reach the server:','dom.conn.ok':'Got it','dom.conn.go':'Go to domains','kt.col.count':'Count','kt.col.refs':'Where','kt.groups.more':'more groups not shown:','page.open':'Open page','page.hint':'Output is stored as a file; edit it via “Open page”.','page.missing':'The file does not exist yet; saving creates it.','kt.c.lists':'IP lists','kt.c.pages':'Pages','menu.logout':'Log out','sig.update':'A newer commit is ready to install','sig.down.title':'A service does not answer','sig.down.text':'Not answering: {list}. Restart the server or this service. The state and the commands are in Settings → {about}.','sig.down.ok':'Close','sig.down.go':'Open {about}','sig.svc.engine':'engine','sig.svc.clickhouse':'ClickHouse','sig.svc.redis':'Redis',
 'users.board.main':'Main section «{name}»','users.board.main.hint':'Membership in other sections does not clear this mark.','users.board.all':'All sections: this account sees every section.','users.board.member':'Also by membership: {list}.','users.board.member.none':'No membership in other sections; members are set in Section settings.','users.board.empty':'Without the main section and without membership the user sees no section.','board.none':'You have no access to any section. Ask an administrator to add you to one.','board.people.main':'Membership adds this section to the user. The main section is set in the user card and does not change here.','board.main':'Default','board.switch':'Section','board.sections':'Sections','board.settings':'Section settings','board.create':'New section name','board.import':'Import from Default','board.empty':'Nothing to copy from the default view yet.','board.page.title':'Sections','board.add':'Create section','board.icon':'Icon','board.recent':'Recent','board.all':'All icons','board.colors':'Color','board.name':'Name','board.id':'ID','board.delete':'Delete','board.move':'Move','board.delete.confirm':'Delete this section?','board.inuse':'This section still has records','board.saved':'Saved','board.expand':'Composition and members','board.include':'Section view','board.include_all':'Show contents of all sections','board.collapse':'Hide details','board.compose.title':'Composition','board.compose.folders':'folders','board.compose.partners':'Partner groups','board.compose.save':'Save composition','board.compose.saved':'Composition saved','board.compose.addid':'Add ID','board.compose.add':'Add','board.compose.search':'Search by ID or name','err.csrf':'The session is out of date. Refresh the page.','board.people.title':'Members','board.people.role':'Role','board.people.add':'Add member','board.people.remove':'Remove','board.people.save':'Save members','board.people.saved':'Members saved','board.role.read':'Read','board.role.edit':'Edit','board.role.created':'Created only',
 'period.today':'Today','period.yesterday':'Yesterday','period.week':'This week','period.7d':'Last 7 days','period.month':'This month','period.prevmonth':'Previous month','period.30d':'Last 30 days','period.year':'This year','period.all':'All time','period.dates':'Date range','period.times':'Time range','period.need':'Pick both ends of the range',
 'settings.country':'Country','settings.lang':'Interface language','settings.search':'Find a country','settings.geo':'Default source for a new campaign','settings.geo.cf':'CDN header','settings.geo.db':'Geo database','settings.hint':'Search matches the code and the English, Russian and Ukrainian names at once.','settings.tz':'Statistics timezone','settings.tz.find':'Find a timezone','settings.tz.hint':'Periods and times in reports use this zone. The visitor’s own zone is unchanged.',
@@ -13873,7 +13876,7 @@ ru:{
 'dash.pref.title':'Предпочтения','dash.pref.kpis':'Метрики','dash.pref.blocks':'Блоки','dash.pref.recent':'Последние клики',
 'kws.by.last':'Последний клик','kws.by.origin':'Первоисточник','kws.hint.origin':'Режим первоисточника считает только первый клик. Конверсия получает ключевое слово и поток первого клика; доступны только фильтры кампании, ключевого слова, потока, страны, устройства, ОС и браузера.',
 'nav.dashboard':'Сводка','nav.flows':'Кампании','nav.offers':'Офферы','nav.landings':'Лендинги','nav.logs':'Лог кликов','nav.conversions':'Лог конверсий','nav.keywords':'Ключевые слова','nav.lists':'Списки','nav.tools':'Инструменты','nav.networks':'Партнёрские сети','nav.sources':'Источники','nav.domains':'Домены','nav.report':'Отчёт','nav.reports':'Отчёты','nav.menu':'Меню','nav.more':'Прочее','nav.automation':'Автоматизация','kt.stream.note':'Keitaro: поток #{n}','out.empty':'пусто','conv.rejected':'Отклонён','land.files.hint':'Сколько файлов загружено','land.kind.hint':'PHP, HTML или адрес','dom.role.hint':'Админка, ссылки кампаний или оба','dom.campaigns.hint':'Сколько кампаний используют домен',
-'menu.settings':'Настройки','menu.integrations':'Интеграции','int.st.on':'Подключено','int.st.off':'Не настроено','int.st.err':'Ошибка','int.st.run':'Идёт перенос','int.add':'Подключить','int.add.title':'Подключить интеграцию','int.added':'Добавлено','int.empty':'Подключите первую интеграцию','int.drop':'Убрать из списка','int.desc.keitaro':'Перенос кампаний, офферов и статистики из Keitaro','int.desc.namecheap':'Покупка доменов и их DNS','int.desc.cloudflare':'Парковка доменов: зоны, DNS и SSL','prof.users':'Пользователи','users.title':'Пользователи','users.new':'Создать пользователя','users.login':'Логин','users.type':'Тип','users.state':'Состояние','users.enabled':'Включён','users.disabled':'Выключен','users.lang':'Язык','users.tz':'Пояс','users.source':'Источник','users.created':'Создан','users.edit':'Править','users.access':'Доступ','users.password':'Пароль','users.enable':'Включить','users.disable':'Выключить','users.delete':'Удалить','users.delete.confirm':'Удалить пользователя','users.pw.hint':'Не меньше 6 символов','users.saved':'Сохранено','users.src.env':'Окружение','users.src.owner':'Владелец окружения, полные права','users.type.admin':'Администратор','users.type.user':'Пользователь','users.src.rights':'Полные права','users.src.custom':'Свои права','users.src.imported':'Перенесён из Keitaro','users.created.env':'Задан при установке','users.src.file':'Файл пользователей','prof.account':'Аккаунт','dash.recent':'Последние клики','dash.offers':'Офферы','dash.recent.all':'Все клики','dash.recent.out':'Направление','prof.account.login':'Логин','prof.account.type':'Тип','prof.account.source':'Источник','acc.title':'Доступ','acc.mode':'Режим доступа','acc.sections':'Разделы','acc.sec.groups':'Группы','acc.res.campaigns':'Кампании','acc.res.offers':'Офферы','acc.res.landings':'Лендинги','acc.res.sources':'Источники','acc.res.networks':'Сети','acc.res.domains':'Домены','acc.mode.full':'Полный','acc.mode.read':'Только чтение','acc.mode.selected':'Только выбранные','acc.mode.created':'Созданные и выбранные','acc.entities':'Сущности','acc.labels':'Метки','acc.hidden':'Скрытые метрики','acc.hidden.profit':'Прибыль и доход','acc.hidden.cost':'Расход и cost','acc.none':'Нет','kt.users':'Пользователи','kt.users.hint':'Перенесённые пользователи выключены и без пароля','kt.c.users':'Пользователи','int.title':'Интеграции','dash.panels':'Панели','company.title':'Компания','company.name':'Название','company.logo':'Логотип','company.clear':'Убрать логотип','company.logo.big':'Только картинка до 200 КБ','company.hint':'Видно в шапке и на экране входа у всех.','set.sec.access':'Компания и доступ','set.sec.ui':'Интерфейс','set.sec.stats':'Статистика','set.sec.bots':'Защита от ботов','menu.keitaro':'Перенос из Keitaro','kt.title':'Перенос из Keitaro','kt.need':'Укажите адрес Keitaro и API-токен ниже и нажмите «Сохранить».','kt.conn':'Соединение','kt.check':'Проверить соединение','kt.ok':'Соединение есть, кампаний:','kt.api':'Admin API v1. Версия Keitaro не определена: признаков нет.','kt.api.ver':'Admin API v1. Keitaro {v}. Признаки: {signs}.','kt.api.conflict':'Admin API v1. Версия Keitaro не определена: признаки противоречат ({signs}).','kt.sig.subid':'формат SubID','kt.sig.click_id':'click_id','kt.sig.event_id':'event_id','kt.sig.conversion_id':'conversion_id','kt.sig.event_type':'event_type','kt.sig.rebill':'тип Rebill','kt.sig.custom_type':'свой тип конверсии','kt.what':'Что переносим','kt.domains':'Домены','kt.networks':'Партнёрские сети','kt.offers':'Офферы','kt.landings':'Лендинги','kt.sources':'Источники','kt.campaigns':'Кампании с настройками','kt.conversions':'Конверсии','kt.clicks':'Клики','kt.period':'Период','kt.period.global':'Текущий период','kt.period.custom':'Даты','kt.run':'Перенести','kt.params':'Добрать параметры','kt.params.hint':'Заполняет пустые имена и токены параметров у уже перенесённых кампаний. Клики, конверсии и потоки не трогает. Параметр, который уже заполнен, остаётся.','kt.one.id':'Keitaro ID кампании','kt.one.run':'Досинк одной кампании','kt.one.bad':'Укажите положительный Keitaro ID кампании','kt.purge':'Удалить импортированное','kt.purge.confirm':'Удалить всё, что создал перенос? Свои кампании и каталоги останутся.','kt.result':'Результат','kt.removed':'Удалено','kt.nolosses':'Всё перенесено без потерь','kt.c.groups':'Кампании','kt.c.offers':'Офферы','kt.c.landings':'Лендинги','kt.c.networks':'Партнёрские сети','kt.c.sources':'Источники','kt.c.domains':'Домены','kt.c.conversions':'Конверсии','kt.c.clicks':'Клики','kt.kind.disabled':'Выключено','kt.kind.skipped':'Пропущено','kt.kind.approximated':'Приближено','kt.kind.changed':'Изменено','kt.col.ref':'Объект','kt.col.detail':'Подробность','kt.busy':'Перенос уже идёт','kt.progress':'Ход переноса','kt.stage.idle':'Ожидание','kt.stage.snapshot':'Чтение каталогов','kt.stage.streams':'Чтение потоков кампаний','kt.stage.catalogs':'Запись каталогов','kt.stage.groups':'Запись кампаний','kt.stage.conversions':'Конверсии','kt.stage.clicks':'Клики','kt.stage.done':'Готово','kt.stage.failed':'Ошибка','cron.ktsync.title':'Актуализация данных','cron.ktsync.hint':'Догружает клики и конверсии с последнего курсора с запасом назад и добавляет новые кампании. Уже перенесённые кампании Keitaro тоже обновляются: название, потоки, ссылки, заметки. Чужие кампании, не из Keitaro, не трогаются.','cron.ktsync.newcamps':'новых кампаний {n}','cron.ktsync.updated':'обновлено {n}','cron.ktsync.gone':'нет в Keitaro {n}','cron.ktsync.camps.gone':'Нет в Keitaro, оставлены у нас','cron.ktsync.camps.updfailed':'Не обновлены','cron.ktsync.upd.paused':'Обновление кампаний на паузе до {time}: {reason}','cron.ktsync.camps.pending':'Новых кампаний в очереди','cron.ktsync.camps.deleted':'Пропущено, удалены у нас','cron.ktsync.camps.failed':'Не перенесены','cron.ktsync.camps.paused':'Новые кампании на паузе до {time}: {reason}','cron.ktsync.off':'Keitaro не настроен','cron.ktsync.needkt':'Настройте Keitaro в {link}.','cron.ktsync.needimport':'Сначала нужен полный импорт Keitaro — {link}.','cron.ktsync.cursor.clicks':'Курсор кликов','cron.ktsync.cursor.convs':'Курсор конверсий','cron.ktsync.lag':'Отставание','cron.ktsync.last':'Последний прогон','cron.ktsync.timezone':'Время трекера опережает сервер','cron.ktsync.noconv':'Настройте Telegram выше, чтобы включить оповещения о конверсиях.','kt.sync.busy':'Уже идёт актуализация','kt.sync.requested':'Актуализация запрошена','kt.stage.landing_files':'Запись файлов лендингов','kt.stage.lists':'Запись списков','kt.stage.pages':'Запись страниц','kt.stage.users':'Запись пользователей','err.network':'Нет связи с сервером. Проверьте соединение и повторите.','cf.intro':'Аккаунт Cloudflare. Токен позволяет админке читать зоны и управлять DNS-записями и настройками подключаемых доменов.','cf.token':'API-токен','cf.account':'Account ID','cf.ip':'Публичный IP сервера','cf.ip.empty':'EMTDS_PUBLIC_IP не задан на сервере','cf.ip.local':'Интеграция с Cloudflare не запускается на локальной машине: нужен сервер с публичным IP','nc.local':'Админка запущена на локальной машине: найденный исходящий IP — это ваше подключение, а не сервер. Для работы нужен сервер с публичным IP.','cf.test':'Проверить','cf.test.ok':'ок, зон: {n}','cf.test.fail':'Проверка не прошла','cf.file.err':'Ошибка файла настроек','cf.err.load':'Настройки Cloudflare недоступны','cf.reg.use':'Подключить через Cloudflare — NS сменятся на Cloudflare, A-запись на {ip}','cf.reg.err':'Не удалось настроить Cloudflare','cf.reg.hosterr':'Не удалось записать DNS-записи','cf.reg.manual':'Укажите эти NS у регистратора: {ns}','cf.buy.title':'Купить {domain}?','cf.buy.sum':'Домен: {domain}\nСрок: {years} г.\nЦена: {price}\nDNS: {dns}','cf.dns.cf':'Cloudflare (NS на Cloudflare, A-запись на {ip})','cf.dns.ns':'свои NS: {ns}','cf.dns.a':'A-запись на {ip}','cf.dns.none':'DNS не меняется','dom.state.on':'Включён','dom.state.off':'Выключен','dom.state.pending':'Ожидает оплаты','dom.elsewhere':'Не направлен: A указывает на {ips}, нужен {ip}','dom.elsewhere.short':'Не направлен: A указывает на {ips}','dom.cfpending':'Ждём Cloudflare: NS {ns}','dom.cfpending.short':'Ждём Cloudflare','dom.tls':'Сертификат сервера отклонён','dom.untrusted':'Сертификат сервера не доверенный','dom.err':'Ошибка','dom.dns':'DNS','dom.ssl':'SSL','cf.connecting':'Подключение к Cloudflare…','cf.connect':'Подключить через Cloudflare','cf.connect.title':'Подключить {host} через Cloudflare?','cf.connect.ask':'В Cloudflare создаётся зона, A-запись указывает на сервер. NS Cloudflare нужно будет указать у регистратора.','cf.connect.ask.nc':'NS домена в Namecheap сменятся на Cloudflare, A-запись будет указывать на сервер. Пока зона не активна, домен может быть недоступен.','cf.connect.done':'Подключено к Cloudflare, ждём активации зоны','cf.connect.set':'NS сменены, ждём активации зоны в Cloudflare','cf.ns.title':'Серверы имён','cf.ns.hint':'Укажите эти NS у регистратора домена.','cf.ns.copy':'Копировать','cf.ns.copied':'Скопировано','cf.ns.select':'Скопируйте выделенный текст вручную','dom.conn.title':'Домен подключён','dom.conn.title.many':'Домены подключены','dom.conn.text':'Эти домены теперь доходят до сервера:','dom.conn.ok':'Понятно','dom.conn.go':'Перейти к доменам','kt.col.count':'Сколько','kt.col.refs':'Где','kt.groups.more':'ещё групп не показано:','page.open':'Открыть страницу','page.hint':'Вывод хранится файлом; правите его через «Открыть страницу».','page.missing':'Файла ещё нет; сохранение создаст его.','kt.c.lists':'IP-списки','kt.c.pages':'Страницы','menu.logout':'Выйти','sig.update':'Готов более новый коммит для установки','sig.down.title':'Служба не отвечает','sig.down.text':'Не отвечает: {list}. Перезапустите сервер или эту службу. Состояние и команды — в «Настройки → {about}».','sig.down.ok':'Закрыть','sig.down.go':'Открыть «{about}»','sig.svc.engine':'движок','sig.svc.clickhouse':'ClickHouse','sig.svc.redis':'Redis',
+'menu.settings':'Настройки','menu.integrations':'Интеграции','int.st.on':'Подключено','int.st.off':'Не настроено','int.st.err':'Ошибка','int.st.run':'Идёт перенос','int.add':'Подключить','int.add.title':'Подключить интеграцию','int.added':'Добавлено','int.empty':'Подключите первую интеграцию','int.drop':'Убрать из списка','int.desc.keitaro':'Перенос кампаний, офферов и статистики из Keitaro','int.desc.namecheap':'Покупка доменов и их DNS','int.desc.cloudflare':'Парковка доменов: зоны, DNS и SSL','int.name.partners':'Партнёрки','int.desc.partners':'Кабинеты партнёрок: драйвер на сеть и баланс','pt.intro':'Для каждой сети с включённой интеграцией выберите движок (и площадку, если их несколько) и введите API-ключ. Тогда трекер читает баланс и статистику кабинета. Без сохранённого движка ничего не запрашивается.','pt.empty':'Сначала добавьте сеть, потом включите её интеграцию.','pt.err.load':'Не удалось загрузить партнёрки.','pt.driver':'Движок','pt.pick':'Выберите движок','pt.saved':'Сохранённый движок','pt.none':'не выбран','pt.hint':'Предложено по шаблону сети. Ничего не сохраняется, пока вы не нажмёте «Сохранить».','pt.tab.conn':'Настройки','pt.tab.bal':'Баланс','pt.tab.stat':'Статистика','pt.tab.conv':'Конверсии','pt.tab.off':'Офферы','pt.slice':'Срез','pt.slice.getbydate':'По дате','pt.slice.getbyhour':'По часу','pt.slice.getbysub':'По sub','pt.slice.custom':'Custom','pt.conv.empty':'Нет конверсий за период.','pt.off.empty':'Нет офферов.','pt.col.status':'Статус','pt.col.title':'Название','pt.col.id':'ID','pt.tab.bal':'Баланс','pt.key':'API-ключ','pt.login':'Логин / user ID','pt.show':'Показывать баланс','pt.balance':'Баланс','pt.hold':'В холде','pt.available':'Доступно','pt.age':'Обновлено {n} мин назад','pt.st.no_driver':'Нет движка','pt.st.no_token':'Нет ключа','pt.st.no_method':'Нет метода','pt.st.disabled':'Выключено','pt.st.ok':'ОК','pt.st.auth_error':'Ключ отклонён','pt.st.format_changed':'Формат изменился','pt.st.stale':'Устарело','pt.why.no_driver':'Выберите движок, чтобы читать баланс.','pt.why.no_token':'Введите API-ключ.','pt.why.no_method':'Этот движок не умеет читать баланс.','pt.why.disabled':'Баланс выключен.','pt.why.ok':'Кабинет не вернул сумм.','pt.why.auth_error':'Партнёр отклонил ключ.','pt.why.format_changed':'Партнёр изменил формат ответа.','pt.why.stale':'Ещё не прочитан или кабинет не ответил.','pt.why.none':'Сервер не дал данных.','pt.tab.stats':'Статистика','pt.site':'Площадка','pt.site.pick':'Выберите площадку','pt.st.no_site':'Нет площадки','pt.why.no_site':'Выберите площадку.','pt.nobal':'У этого движка нет баланса.','pt.nostats':'У этого движка нет метода статистики.','pt.from':'От','pt.to':'До','pt.load':'Показать','pt.csv':'Выгрузить CSV','pt.col.date':'Дата','pt.col.currency':'Валюта','pt.col.profit':'Доход','pt.stats.empty':'За этот период строк нет.','pt.stats.need':'Сначала сохраните движок, площадку и ключ.','pt.card.empty':'Ни у одной сети интеграция не включена. Отметьте «Интеграция» внизу формы сети.','net.int':'Интеграция','net.tab.main':'Сеть','net.int.hint':'Читает баланс и статистику из кабинета партнёрки этой сети. Выключено: таба и опроса нет.','col.bal_balance':'Баланс (партнёрка)','col.bal_hold':'Холд (партнёрка)','col.bal_available':'Доступно (партнёрка)','col.partner_driver':'Драйвер партнёрки','prof.users':'Пользователи','users.title':'Пользователи','users.new':'Создать пользователя','users.login':'Логин','users.type':'Тип','users.state':'Состояние','users.enabled':'Включён','users.disabled':'Выключен','users.lang':'Язык','users.tz':'Пояс','users.source':'Источник','users.created':'Создан','users.edit':'Править','users.access':'Доступ','users.password':'Пароль','users.enable':'Включить','users.disable':'Выключить','users.delete':'Удалить','users.delete.confirm':'Удалить пользователя','users.pw.hint':'Не меньше 6 символов','users.saved':'Сохранено','users.src.env':'Окружение','users.src.owner':'Владелец окружения, полные права','users.type.admin':'Администратор','users.type.user':'Пользователь','users.src.rights':'Полные права','users.src.custom':'Свои права','users.src.imported':'Перенесён из Keitaro','users.created.env':'Задан при установке','users.src.file':'Файл пользователей','prof.account':'Аккаунт','dash.recent':'Последние клики','dash.offers':'Офферы','dash.recent.all':'Все клики','dash.recent.out':'Направление','prof.account.login':'Логин','prof.account.type':'Тип','prof.account.source':'Источник','acc.title':'Доступ','acc.mode':'Режим доступа','acc.sections':'Разделы','acc.sec.groups':'Группы','acc.res.campaigns':'Кампании','acc.res.offers':'Офферы','acc.res.landings':'Лендинги','acc.res.sources':'Источники','acc.res.networks':'Сети','acc.res.domains':'Домены','acc.mode.full':'Полный','acc.mode.read':'Только чтение','acc.mode.selected':'Только выбранные','acc.mode.created':'Созданные и выбранные','acc.entities':'Сущности','acc.labels':'Метки','acc.hidden':'Скрытые метрики','acc.hidden.profit':'Прибыль и доход','acc.hidden.cost':'Расход и cost','acc.none':'Нет','kt.users':'Пользователи','kt.users.hint':'Перенесённые пользователи выключены и без пароля','kt.c.users':'Пользователи','int.title':'Интеграции','dash.panels':'Панели','company.title':'Компания','company.name':'Название','company.logo':'Логотип','company.clear':'Убрать логотип','company.logo.big':'Только картинка до 200 КБ','company.hint':'Видно в шапке и на экране входа у всех.','set.sec.access':'Компания и доступ','set.sec.ui':'Интерфейс','set.sec.stats':'Статистика','set.sec.bots':'Защита от ботов','menu.keitaro':'Перенос из Keitaro','kt.title':'Перенос из Keitaro','kt.need':'Укажите адрес Keitaro и API-токен ниже и нажмите «Сохранить».','kt.conn':'Соединение','kt.check':'Проверить соединение','kt.ok':'Соединение есть, кампаний:','kt.api':'Admin API v1. Версия Keitaro не определена: признаков нет.','kt.api.ver':'Admin API v1. Keitaro {v}. Признаки: {signs}.','kt.api.conflict':'Admin API v1. Версия Keitaro не определена: признаки противоречат ({signs}).','kt.sig.subid':'формат SubID','kt.sig.click_id':'click_id','kt.sig.event_id':'event_id','kt.sig.conversion_id':'conversion_id','kt.sig.event_type':'event_type','kt.sig.rebill':'тип Rebill','kt.sig.custom_type':'свой тип конверсии','kt.what':'Что переносим','kt.domains':'Домены','kt.networks':'Партнёрские сети','kt.offers':'Офферы','kt.landings':'Лендинги','kt.sources':'Источники','kt.campaigns':'Кампании с настройками','kt.conversions':'Конверсии','kt.clicks':'Клики','kt.period':'Период','kt.period.global':'Текущий период','kt.period.custom':'Даты','kt.run':'Перенести','kt.params':'Добрать параметры','kt.params.hint':'Заполняет пустые имена и токены параметров у уже перенесённых кампаний. Клики, конверсии и потоки не трогает. Параметр, который уже заполнен, остаётся.','kt.one.id':'Keitaro ID кампании','kt.one.run':'Досинк одной кампании','kt.one.bad':'Укажите положительный Keitaro ID кампании','kt.purge':'Удалить импортированное','kt.purge.confirm':'Удалить всё, что создал перенос? Свои кампании и каталоги останутся.','kt.result':'Результат','kt.removed':'Удалено','kt.nolosses':'Всё перенесено без потерь','kt.c.groups':'Кампании','kt.c.offers':'Офферы','kt.c.landings':'Лендинги','kt.c.networks':'Партнёрские сети','kt.c.sources':'Источники','kt.c.domains':'Домены','kt.c.conversions':'Конверсии','kt.c.clicks':'Клики','kt.kind.disabled':'Выключено','kt.kind.skipped':'Пропущено','kt.kind.approximated':'Приближено','kt.kind.changed':'Изменено','kt.col.ref':'Объект','kt.col.detail':'Подробность','kt.busy':'Перенос уже идёт','kt.progress':'Ход переноса','kt.stage.idle':'Ожидание','kt.stage.snapshot':'Чтение каталогов','kt.stage.streams':'Чтение потоков кампаний','kt.stage.catalogs':'Запись каталогов','kt.stage.groups':'Запись кампаний','kt.stage.conversions':'Конверсии','kt.stage.clicks':'Клики','kt.stage.done':'Готово','kt.stage.failed':'Ошибка','cron.ktsync.title':'Актуализация данных','cron.ktsync.hint':'Догружает клики и конверсии с последнего курсора с запасом назад и добавляет новые кампании. Уже перенесённые кампании Keitaro тоже обновляются: название, потоки, ссылки, заметки. Чужие кампании, не из Keitaro, не трогаются.','cron.ktsync.newcamps':'новых кампаний {n}','cron.ktsync.updated':'обновлено {n}','cron.ktsync.gone':'нет в Keitaro {n}','cron.ktsync.camps.gone':'Нет в Keitaro, оставлены у нас','cron.ktsync.camps.updfailed':'Не обновлены','cron.ktsync.upd.paused':'Обновление кампаний на паузе до {time}: {reason}','cron.ktsync.camps.pending':'Новых кампаний в очереди','cron.ktsync.camps.deleted':'Пропущено, удалены у нас','cron.ktsync.camps.failed':'Не перенесены','cron.ktsync.camps.paused':'Новые кампании на паузе до {time}: {reason}','cron.ktsync.off':'Keitaro не настроен','cron.ktsync.needkt':'Настройте Keitaro в {link}.','cron.ktsync.needimport':'Сначала нужен полный импорт Keitaro — {link}.','cron.ktsync.cursor.clicks':'Курсор кликов','cron.ktsync.cursor.convs':'Курсор конверсий','cron.ktsync.lag':'Отставание','cron.ktsync.last':'Последний прогон','cron.ktsync.timezone':'Время трекера опережает сервер','cron.ktsync.noconv':'Настройте Telegram выше, чтобы включить оповещения о конверсиях.','kt.sync.busy':'Уже идёт актуализация','kt.sync.requested':'Актуализация запрошена','kt.stage.landing_files':'Запись файлов лендингов','kt.stage.lists':'Запись списков','kt.stage.pages':'Запись страниц','kt.stage.users':'Запись пользователей','err.network':'Нет связи с сервером. Проверьте соединение и повторите.','cf.intro':'Аккаунт Cloudflare. Токен позволяет админке читать зоны и управлять DNS-записями и настройками подключаемых доменов.','cf.token':'API-токен','cf.account':'Account ID','cf.ip':'Публичный IP сервера','cf.ip.empty':'EMTDS_PUBLIC_IP не задан на сервере','cf.ip.local':'Интеграция с Cloudflare не запускается на локальной машине: нужен сервер с публичным IP','nc.local':'Админка запущена на локальной машине: найденный исходящий IP — это ваше подключение, а не сервер. Для работы нужен сервер с публичным IP.','cf.test':'Проверить','cf.test.ok':'ок, зон: {n}','cf.test.fail':'Проверка не прошла','cf.file.err':'Ошибка файла настроек','cf.err.load':'Настройки Cloudflare недоступны','cf.reg.use':'Подключить через Cloudflare — NS сменятся на Cloudflare, A-запись на {ip}','cf.reg.err':'Не удалось настроить Cloudflare','cf.reg.hosterr':'Не удалось записать DNS-записи','cf.reg.manual':'Укажите эти NS у регистратора: {ns}','cf.buy.title':'Купить {domain}?','cf.buy.sum':'Домен: {domain}\nСрок: {years} г.\nЦена: {price}\nDNS: {dns}','cf.dns.cf':'Cloudflare (NS на Cloudflare, A-запись на {ip})','cf.dns.ns':'свои NS: {ns}','cf.dns.a':'A-запись на {ip}','cf.dns.none':'DNS не меняется','dom.state.on':'Включён','dom.state.off':'Выключен','dom.state.pending':'Ожидает оплаты','dom.elsewhere':'Не направлен: A указывает на {ips}, нужен {ip}','dom.elsewhere.short':'Не направлен: A указывает на {ips}','dom.cfpending':'Ждём Cloudflare: NS {ns}','dom.cfpending.short':'Ждём Cloudflare','dom.tls':'Сертификат сервера отклонён','dom.untrusted':'Сертификат сервера не доверенный','dom.err':'Ошибка','dom.dns':'DNS','dom.ssl':'SSL','cf.connecting':'Подключение к Cloudflare…','cf.connect':'Подключить через Cloudflare','cf.connect.title':'Подключить {host} через Cloudflare?','cf.connect.ask':'В Cloudflare создаётся зона, A-запись указывает на сервер. NS Cloudflare нужно будет указать у регистратора.','cf.connect.ask.nc':'NS домена в Namecheap сменятся на Cloudflare, A-запись будет указывать на сервер. Пока зона не активна, домен может быть недоступен.','cf.connect.done':'Подключено к Cloudflare, ждём активации зоны','cf.connect.set':'NS сменены, ждём активации зоны в Cloudflare','cf.ns.title':'Серверы имён','cf.ns.hint':'Укажите эти NS у регистратора домена.','cf.ns.copy':'Копировать','cf.ns.copied':'Скопировано','cf.ns.select':'Скопируйте выделенный текст вручную','dom.conn.title':'Домен подключён','dom.conn.title.many':'Домены подключены','dom.conn.text':'Эти домены теперь доходят до сервера:','dom.conn.ok':'Понятно','dom.conn.go':'Перейти к доменам','kt.col.count':'Сколько','kt.col.refs':'Где','kt.groups.more':'ещё групп не показано:','page.open':'Открыть страницу','page.hint':'Вывод хранится файлом; правите его через «Открыть страницу».','page.missing':'Файла ещё нет; сохранение создаст его.','kt.c.lists':'IP-списки','kt.c.pages':'Страницы','menu.logout':'Выйти','sig.update':'Готов более новый коммит для установки','sig.down.title':'Служба не отвечает','sig.down.text':'Не отвечает: {list}. Перезапустите сервер или эту службу. Состояние и команды — в «Настройки → {about}».','sig.down.ok':'Закрыть','sig.down.go':'Открыть «{about}»','sig.svc.engine':'движок','sig.svc.clickhouse':'ClickHouse','sig.svc.redis':'Redis',
 'users.board.main':'Основной раздел «{name}»','users.board.main.hint':'Участие в других разделах эту отметку не снимает.','users.board.all':'Все разделы: аккаунт видит каждый раздел.','users.board.member':'Также по участию: {list}.','users.board.member.none':'Нет участия в других разделах; участников задают в настройках разделов.','users.board.empty':'Без основного раздела и без участия пользователь не увидит ни одного раздела.','board.none':'У вас нет доступа ни к одному разделу. Попросите администратора добавить вас в раздел.','board.people.main':'Участие добавляет пользователю этот раздел. Основной раздел задаётся в карточке пользователя и здесь не меняется.','board.main':'По умолчанию','board.switch':'Раздел','board.sections':'Разделы','board.settings':'Настройки разделов','board.create':'Имя нового раздела','board.import':'Импорт из вида по умолчанию','board.empty':'В виде по умолчанию пока нечего копировать.','board.page.title':'Разделы','board.add':'Создать раздел','board.icon':'Иконка','board.recent':'Недавние','board.all':'Все иконки','board.colors':'Цвет','board.name':'Имя','board.id':'ID','board.delete':'Удалить','board.move':'Переместить','board.delete.confirm':'Удалить этот раздел?','board.inuse':'В разделе есть записи','board.saved':'Сохранено','board.expand':'Состав и участники','board.include':'Вид раздела','board.include_all':'Отображать содержимое всех разделов','board.collapse':'Свернуть','board.compose.title':'Состав','board.compose.folders':'папки','board.compose.partners':'Группы партнёров','board.compose.save':'Сохранить состав','board.compose.saved':'Состав сохранён','board.compose.addid':'Добавить id','board.compose.add':'Добавить','board.compose.search':'Поиск по id или имени','err.csrf':'Сессия устарела. Обновите страницу.','board.people.title':'Участники','board.people.role':'Роль','board.people.add':'Добавить участника','board.people.remove':'Убрать','board.people.save':'Сохранить участников','board.people.saved':'Участники сохранены','board.role.read':'Чтение','board.role.edit':'Редактирование','board.role.created':'Только свои',
 'period.today':'Сегодня','period.yesterday':'Вчера','period.week':'Текущая неделя','period.7d':'Последние 7 дней','period.month':'Текущий месяц','period.prevmonth':'Предыдущий месяц','period.30d':'Последние 30 дней','period.year':'Текущий год','period.all':'За всё время','period.dates':'Интервал дат','period.times':'Интервал времени','period.need':'Укажите оба края интервала',
 'settings.country':'Страна','settings.lang':'Язык интерфейса','settings.search':'Найти страну','settings.geo':'Источник страны для новой кампании','settings.geo.cf':'Заголовок CDN','settings.geo.db':'Гео-база','settings.hint':'Поиск сразу по коду и по английскому, русскому и украинскому имени.','settings.tz':'Часовой пояс статистики','settings.tz.find':'Найти часовой пояс','settings.tz.hint':'Периоды и время в отчётах считаются в этом поясе. Пояс самого посетителя не меняется.',
@@ -13973,7 +13976,7 @@ uk:{
 'dash.pref.title':'Уподобання','dash.pref.kpis':'Метрики','dash.pref.blocks':'Блоки','dash.pref.recent':'Останні кліки',
 'kws.by.last':'Останній клік','kws.by.origin':'Першоджерело','kws.hint.origin':'Режим першоджерела враховує лише перший клік. Конверсія отримує ключове слово й потік першого кліку; доступні лише фільтри кампанії, ключового слова, потоку, країни, пристрою, ОС і браузера.',
 'nav.dashboard':'Зведення','nav.flows':'Кампанії','nav.offers':'Офери','nav.landings':'Лендінги','nav.logs':'Лог кліків','nav.conversions':'Лог конверсій','nav.keywords':'Ключові слова','nav.lists':'Списки','nav.tools':'Інструменти','nav.networks':'Партнерські мережі','nav.sources':'Джерела','nav.domains':'Домени','nav.report':'Звіт','nav.reports':'Звіти','nav.menu':'Меню','nav.more':'Інше','nav.automation':'Автоматизація','kt.stream.note':'Keitaro: потік #{n}','out.empty':'порожньо','conv.rejected':'Відхилено','land.files.hint':'Скільки файлів завантажено','land.kind.hint':'PHP, HTML або адреса','dom.role.hint':'Адмінка, посилання кампаній або обидва','dom.campaigns.hint':'Скільки кампаній використовують домен',
-'menu.settings':'Налаштування','menu.integrations':'Інтеграції','int.st.on':'Підключено','int.st.off':'Не налаштовано','int.st.err':'Помилка','int.st.run':'Іде перенесення','int.add':'Підключити','int.add.title':'Підключити інтеграцію','int.added':'Додано','int.empty':'Підключіть першу інтеграцію','int.drop':'Прибрати зі списку','int.desc.keitaro':'Перенесення кампаній, офферів і статистики з Keitaro','int.desc.namecheap':'Купівля доменів та їхній DNS','int.desc.cloudflare':'Паркування доменів: зони, DNS і SSL','prof.users':'Користувачі','users.title':'Користувачі','users.new':'Створити користувача','users.login':'Логін','users.type':'Тип','users.state':'Стан','users.enabled':'Увімкнено','users.disabled':'Вимкнено','users.lang':'Мова','users.tz':'Пояс','users.source':'Джерело','users.created':'Створено','users.edit':'Правити','users.access':'Доступ','users.password':'Пароль','users.enable':'Увімкнути','users.disable':'Вимкнути','users.delete':'Видалити','users.delete.confirm':'Видалити користувача','users.pw.hint':'Не менше 6 символів','users.saved':'Збережено','users.src.env':'Оточення','users.src.owner':'Власник оточення, повні права','users.type.admin':'Адміністратор','users.type.user':'Користувач','users.src.rights':'Повні права','users.src.custom':'Свої права','users.src.imported':'Перенесено з Keitaro','users.created.env':'Задано під час встановлення','users.src.file':'Файл користувачів','prof.account':'Обліковий запис','dash.recent':'Останні кліки','dash.offers':'Офери','dash.recent.all':'Усі кліки','dash.recent.out':'Напрямок','prof.account.login':'Логін','prof.account.type':'Тип','prof.account.source':'Джерело','acc.title':'Доступ','acc.mode':'Режим доступу','acc.sections':'Розділи','acc.sec.groups':'Групи','acc.res.campaigns':'Кампанії','acc.res.offers':'Офери','acc.res.landings':'Лендінги','acc.res.sources':'Джерела','acc.res.networks':'Мережі','acc.res.domains':'Домени','acc.mode.full':'Повний','acc.mode.read':'Лише читання','acc.mode.selected':'Лише обрані','acc.mode.created':'Створені й обрані','acc.entities':'Сутності','acc.labels':'Мітки','acc.hidden':'Приховані метрики','acc.hidden.profit':'Прибуток і дохід','acc.hidden.cost':'Витрата і cost','acc.none':'Немає','kt.users':'Користувачі','kt.users.hint':'Перенесені користувачі вимкнені і без пароля','kt.c.users':'Користувачі','int.title':'Інтеграції','dash.panels':'Панелі','company.title':'Компанія','company.name':'Назва','company.logo':'Логотип','company.clear':'Прибрати логотип','company.logo.big':'Лише зображення до 200 КБ','company.hint':'Видно в шапці та на екрані входу в усіх.','set.sec.access':'Компанія і доступ','set.sec.ui':'Інтерфейс','set.sec.stats':'Статистика','set.sec.bots':'Захист від ботів','menu.keitaro':'Перенесення з Keitaro','kt.title':'Перенесення з Keitaro','kt.need':'Вкажіть адресу Keitaro й API-токен нижче та натисніть «Зберегти».','kt.conn':'З’єднання','kt.check':'Перевірити з’єднання','kt.ok':'З’єднання є, кампаній:','kt.api':'Admin API v1. Версію Keitaro не визначено: ознак немає.','kt.api.ver':'Admin API v1. Keitaro {v}. Ознаки: {signs}.','kt.api.conflict':'Admin API v1. Версію Keitaro не визначено: ознаки суперечать ({signs}).','kt.sig.subid':'формат SubID','kt.sig.click_id':'click_id','kt.sig.event_id':'event_id','kt.sig.conversion_id':'conversion_id','kt.sig.event_type':'event_type','kt.sig.rebill':'тип Rebill','kt.sig.custom_type':'власний тип конверсії','kt.what':'Що переносимо','kt.domains':'Домени','kt.networks':'Партнерські мережі','kt.offers':'Офери','kt.landings':'Лендінги','kt.sources':'Джерела','kt.campaigns':'Кампанії з налаштуваннями','kt.conversions':'Конверсії','kt.clicks':'Кліки','kt.period':'Період','kt.period.global':'Поточний період','kt.period.custom':'Дати','kt.run':'Перенести','kt.params':'Добрати параметри','kt.params.hint':'Заповнює порожні імена й токени параметрів у вже перенесених кампаній. Кліки, конверсії й потоки не чіпає. Параметр, який уже заповнений, лишається.','kt.one.id':'Keitaro ID кампанії','kt.one.run':'Досинк однієї кампанії','kt.one.bad':'Вкажіть додатний Keitaro ID кампанії','kt.purge':'Видалити імпортоване','kt.purge.confirm':'Видалити все, що створив перенос? Свої кампанії і каталоги залишаться.','kt.result':'Результат','kt.removed':'Видалено','kt.nolosses':'Усе перенесено без втрат','kt.c.groups':'Кампанії','kt.c.offers':'Офери','kt.c.landings':'Лендінги','kt.c.networks':'Партнерські мережі','kt.c.sources':'Джерела','kt.c.domains':'Домени','kt.c.conversions':'Конверсії','kt.c.clicks':'Кліки','kt.kind.disabled':'Вимкнено','kt.kind.skipped':'Пропущено','kt.kind.approximated':'Наближено','kt.kind.changed':'Змінено','kt.col.ref':'Об’єкт','kt.col.detail':'Подробиця','kt.busy':'Перенесення вже триває','kt.progress':'Перебіг','kt.stage.idle':'Очікування','kt.stage.snapshot':'Читання каталогів','kt.stage.streams':'Читання потоків кампаній','kt.stage.catalogs':'Запис каталогів','kt.stage.groups':'Запис кампаній','kt.stage.conversions':'Конверсії','kt.stage.clicks':'Кліки','kt.stage.done':'Готово','cron.ktsync.title':'Актуалізація даних','cron.ktsync.hint':'Довантажує кліки та конверсії з останнього курсора із запасом назад і додає нові кампанії. Уже перенесені кампанії Keitaro теж оновлюються: назва, потоки, посилання, нотатки. Чужі кампанії, не з Keitaro, не чіпаються.','cron.ktsync.newcamps':'нових кампаній {n}','cron.ktsync.updated':'оновлено {n}','cron.ktsync.gone':'немає в Keitaro {n}','cron.ktsync.camps.gone':'Немає в Keitaro, лишені у нас','cron.ktsync.camps.updfailed':'Не оновлені','cron.ktsync.upd.paused':'Оновлення кампаній на паузі до {time}: {reason}','cron.ktsync.camps.pending':'Нових кампаній у черзі','cron.ktsync.camps.deleted':'Пропущено, видалені у нас','cron.ktsync.camps.failed':'Не перенесені','cron.ktsync.camps.paused':'Нові кампанії на паузі до {time}: {reason}','cron.ktsync.off':'Keitaro не налаштовано','cron.ktsync.needkt':'Налаштуйте Keitaro в {link}.','cron.ktsync.needimport':'Спочатку потрібен повний імпорт Keitaro — {link}.','cron.ktsync.cursor.clicks':'Курсор кліків','cron.ktsync.cursor.convs':'Курсор конверсій','cron.ktsync.lag':'Відставання','cron.ktsync.last':'Останній прогін','cron.ktsync.timezone':'Час трекера випереджає сервер','cron.ktsync.noconv':'Налаштуйте Telegram вище, щоб увімкнути сповіщення про конверсії.','kt.sync.busy':'Вже йде актуалізація','kt.sync.requested':'Актуалізацію запрошено','kt.stage.failed':'Помилка','kt.stage.landing_files':'Запис файлів лендінгів','kt.stage.lists':'Запис списків','kt.stage.pages':'Запис сторінок','kt.stage.users':'Запис користувачів','err.network':'Немає зв’язку із сервером. Перевірте з’єднання і повторіть.','cf.intro':'Акаунт Cloudflare. Токен дозволяє адмінці читати зони та керувати DNS-записами і налаштуваннями доменів, що підключаються.','cf.token':'API-токен','cf.account':'Account ID','cf.ip':'Публічна IP-адреса сервера','cf.ip.empty':'EMTDS_PUBLIC_IP не задано на сервері','cf.ip.local':'Інтеграція з Cloudflare не запускається на локальній машині: потрібен сервер із публічною IP-адресою','nc.local':'Адмінка запущена на локальній машині: знайдена вихідна IP — це ваше підключення, а не сервер. Для роботи потрібен сервер із публічною IP-адресою.','cf.test':'Перевірити','cf.test.ok':'ок, зон: {n}','cf.test.fail':'Перевірка не пройшла','cf.file.err':'Помилка файлу налаштувань','cf.err.load':'Налаштування Cloudflare недоступні','cf.reg.use':'Підключити через Cloudflare — NS зміняться на Cloudflare, A-запис на {ip}','cf.reg.err':'Не вдалося налаштувати Cloudflare','cf.reg.hosterr':'Не вдалося записати DNS-записи','cf.reg.manual':'Вкажіть ці NS у реєстратора: {ns}','cf.buy.title':'Купити {domain}?','cf.buy.sum':'Домен: {domain}\nТермін: {years} р.\nЦіна: {price}\nDNS: {dns}','cf.dns.cf':'Cloudflare (NS на Cloudflare, A-запис на {ip})','cf.dns.ns':'власні NS: {ns}','cf.dns.a':'A-запис на {ip}','cf.dns.none':'DNS не змінюється','dom.state.on':'Увімкнено','dom.state.off':'Вимкнено','dom.state.pending':'Очікує оплати','dom.elsewhere':'Не спрямовано: A вказує на {ips}, потрібен {ip}','dom.elsewhere.short':'Не спрямовано: A вказує на {ips}','dom.cfpending':'Чекаємо Cloudflare: NS {ns}','dom.cfpending.short':'Чекаємо Cloudflare','dom.tls':'Сертифікат сервера відхилено','dom.untrusted':'Сертифікат сервера не довірений','dom.err':'Помилка','dom.dns':'DNS','dom.ssl':'SSL','cf.connecting':'Підключення до Cloudflare…','cf.connect':'Підключити через Cloudflare','cf.connect.title':'Підключити {host} через Cloudflare?','cf.connect.ask':'У Cloudflare створюється зона, A-запис вказує на сервер. NS Cloudflare потрібно буде вказати у реєстратора.','cf.connect.ask.nc':'NS домену в Namecheap зміняться на Cloudflare, A-запис вказуватиме на сервер. Поки зона не активна, домен може бути недоступним.','cf.connect.done':'Підключено до Cloudflare, чекаємо активації зони','cf.connect.set':'NS змінено, чекаємо активації зони в Cloudflare','cf.ns.title':'Сервери імен','cf.ns.hint':'Вкажіть ці NS у реєстратора домену.','cf.ns.copy':'Копіювати','cf.ns.copied':'Скопійовано','cf.ns.select':'Скопіюйте виділений текст вручну','dom.conn.title':'Домен підключено','dom.conn.title.many':'Домени підключено','dom.conn.text':'Ці домени тепер доходять до сервера:','dom.conn.ok':'Зрозуміло','dom.conn.go':'Перейти до доменів','kt.col.count':'Скільки','kt.col.refs':'Де','kt.groups.more':'ще груп не показано:','page.open':'Відкрити сторінку','page.hint':'Вивід зберігається файлом; редагуйте його через «Відкрити сторінку».','page.missing':'Файлу ще немає; збереження створить його.','kt.c.lists':'IP-списки','kt.c.pages':'Сторінки','menu.logout':'Вийти','sig.update':'Готовий новіший коміт для встановлення','sig.down.title':'Служба не відповідає','sig.down.text':'Не відповідає: {list}. Перезапустіть сервер або цю службу. Стан і команди — у «Налаштування → {about}».','sig.down.ok':'Закрити','sig.down.go':'Відкрити «{about}»','sig.svc.engine':'рушій','sig.svc.clickhouse':'ClickHouse','sig.svc.redis':'Redis',
+'menu.settings':'Налаштування','menu.integrations':'Інтеграції','int.st.on':'Підключено','int.st.off':'Не налаштовано','int.st.err':'Помилка','int.st.run':'Іде перенесення','int.add':'Підключити','int.add.title':'Підключити інтеграцію','int.added':'Додано','int.empty':'Підключіть першу інтеграцію','int.drop':'Прибрати зі списку','int.desc.keitaro':'Перенесення кампаній, офферів і статистики з Keitaro','int.desc.namecheap':'Купівля доменів та їхній DNS','int.desc.cloudflare':'Паркування доменів: зони, DNS і SSL','int.name.partners':'Партнерки','int.desc.partners':'Кабінети партнерок: драйвер на мережу та баланс','pt.intro':'Для кожної мережі з увімкненою інтеграцією виберіть рушій (і майданчик, якщо їх кілька) та введіть API-ключ. Тоді трекер читає баланс і статистику кабінету. Без збереженого рушія нічого не запитується.','pt.empty':'Спершу додайте мережу, потім увімкніть її інтеграцію.','pt.err.load':'Не вдалося завантажити партнерки.','pt.driver':'Рушій','pt.pick':'Виберіть рушій','pt.saved':'Збережений рушій','pt.none':'не вибрано','pt.hint':'Запропоновано за шаблоном мережі. Нічого не зберігається, доки ви не натиснете «Зберегти».','pt.tab.conn':'Налаштування','pt.tab.bal':'Баланс','pt.tab.stat':'Статистика','pt.tab.conv':'Конверсії','pt.tab.off':'Офери','pt.slice':'Зріз','pt.slice.getbydate':'За датою','pt.slice.getbyhour':'За годиною','pt.slice.getbysub':'За sub','pt.slice.custom':'Custom','pt.conv.empty':'Немає конверсій за період.','pt.off.empty':'Немає оферів.','pt.col.status':'Статус','pt.col.title':'Назва','pt.col.id':'ID','pt.tab.bal':'Баланс','pt.key':'API-ключ','pt.login':'Логін / user ID','pt.show':'Показувати баланс','pt.balance':'Баланс','pt.hold':'У холді','pt.available':'Доступно','pt.age':'Оновлено {n} хв тому','pt.st.no_driver':'Немає рушія','pt.st.no_token':'Немає ключа','pt.st.no_method':'Немає методу','pt.st.disabled':'Вимкнено','pt.st.ok':'ОК','pt.st.auth_error':'Ключ відхилено','pt.st.format_changed':'Формат змінився','pt.st.stale':'Застаріло','pt.why.no_driver':'Виберіть рушій, щоб читати баланс.','pt.why.no_token':'Введіть API-ключ.','pt.why.no_method':'Цей рушій не вміє читати баланс.','pt.why.disabled':'Баланс вимкнено.','pt.why.ok':'Кабінет не повернув сум.','pt.why.auth_error':'Партнер відхилив ключ.','pt.why.format_changed':'Партнер змінив формат відповіді.','pt.why.stale':'Ще не прочитано або кабінет не відповів.','pt.why.none':'Сервер не дав даних.','pt.tab.stats':'Статистика','pt.site':'Майданчик','pt.site.pick':'Виберіть майданчик','pt.st.no_site':'Немає майданчика','pt.why.no_site':'Виберіть майданчик.','pt.nobal':'У цього рушія немає балансу.','pt.nostats':'У цього рушія немає методу статистики.','pt.from':'Від','pt.to':'До','pt.load':'Показати','pt.csv':'Вивантажити CSV','pt.col.date':'Дата','pt.col.currency':'Валюта','pt.col.profit':'Дохід','pt.stats.empty':'За цей період рядків немає.','pt.stats.need':'Спершу збережіть рушій, майданчик і ключ.','pt.card.empty':'Жодна мережа не має увімкненої інтеграції. Позначте «Інтеграція» внизу форми мережі.','net.int':'Інтеграція','net.tab.main':'Мережа','net.int.hint':'Читає баланс і статистику з кабінету партнерки цієї мережі. Вимкнено: вкладки й опитування немає.','col.bal_balance':'Баланс (партнерка)','col.bal_hold':'Холд (партнерка)','col.bal_available':'Доступно (партнерка)','col.partner_driver':'Драйвер партнерки','prof.users':'Користувачі','users.title':'Користувачі','users.new':'Створити користувача','users.login':'Логін','users.type':'Тип','users.state':'Стан','users.enabled':'Увімкнено','users.disabled':'Вимкнено','users.lang':'Мова','users.tz':'Пояс','users.source':'Джерело','users.created':'Створено','users.edit':'Правити','users.access':'Доступ','users.password':'Пароль','users.enable':'Увімкнути','users.disable':'Вимкнути','users.delete':'Видалити','users.delete.confirm':'Видалити користувача','users.pw.hint':'Не менше 6 символів','users.saved':'Збережено','users.src.env':'Оточення','users.src.owner':'Власник оточення, повні права','users.type.admin':'Адміністратор','users.type.user':'Користувач','users.src.rights':'Повні права','users.src.custom':'Свої права','users.src.imported':'Перенесено з Keitaro','users.created.env':'Задано під час встановлення','users.src.file':'Файл користувачів','prof.account':'Обліковий запис','dash.recent':'Останні кліки','dash.offers':'Офери','dash.recent.all':'Усі кліки','dash.recent.out':'Напрямок','prof.account.login':'Логін','prof.account.type':'Тип','prof.account.source':'Джерело','acc.title':'Доступ','acc.mode':'Режим доступу','acc.sections':'Розділи','acc.sec.groups':'Групи','acc.res.campaigns':'Кампанії','acc.res.offers':'Офери','acc.res.landings':'Лендінги','acc.res.sources':'Джерела','acc.res.networks':'Мережі','acc.res.domains':'Домени','acc.mode.full':'Повний','acc.mode.read':'Лише читання','acc.mode.selected':'Лише обрані','acc.mode.created':'Створені й обрані','acc.entities':'Сутності','acc.labels':'Мітки','acc.hidden':'Приховані метрики','acc.hidden.profit':'Прибуток і дохід','acc.hidden.cost':'Витрата і cost','acc.none':'Немає','kt.users':'Користувачі','kt.users.hint':'Перенесені користувачі вимкнені і без пароля','kt.c.users':'Користувачі','int.title':'Інтеграції','dash.panels':'Панелі','company.title':'Компанія','company.name':'Назва','company.logo':'Логотип','company.clear':'Прибрати логотип','company.logo.big':'Лише зображення до 200 КБ','company.hint':'Видно в шапці та на екрані входу в усіх.','set.sec.access':'Компанія і доступ','set.sec.ui':'Інтерфейс','set.sec.stats':'Статистика','set.sec.bots':'Захист від ботів','menu.keitaro':'Перенесення з Keitaro','kt.title':'Перенесення з Keitaro','kt.need':'Вкажіть адресу Keitaro й API-токен нижче та натисніть «Зберегти».','kt.conn':'З’єднання','kt.check':'Перевірити з’єднання','kt.ok':'З’єднання є, кампаній:','kt.api':'Admin API v1. Версію Keitaro не визначено: ознак немає.','kt.api.ver':'Admin API v1. Keitaro {v}. Ознаки: {signs}.','kt.api.conflict':'Admin API v1. Версію Keitaro не визначено: ознаки суперечать ({signs}).','kt.sig.subid':'формат SubID','kt.sig.click_id':'click_id','kt.sig.event_id':'event_id','kt.sig.conversion_id':'conversion_id','kt.sig.event_type':'event_type','kt.sig.rebill':'тип Rebill','kt.sig.custom_type':'власний тип конверсії','kt.what':'Що переносимо','kt.domains':'Домени','kt.networks':'Партнерські мережі','kt.offers':'Офери','kt.landings':'Лендінги','kt.sources':'Джерела','kt.campaigns':'Кампанії з налаштуваннями','kt.conversions':'Конверсії','kt.clicks':'Кліки','kt.period':'Період','kt.period.global':'Поточний період','kt.period.custom':'Дати','kt.run':'Перенести','kt.params':'Добрати параметри','kt.params.hint':'Заповнює порожні імена й токени параметрів у вже перенесених кампаній. Кліки, конверсії й потоки не чіпає. Параметр, який уже заповнений, лишається.','kt.one.id':'Keitaro ID кампанії','kt.one.run':'Досинк однієї кампанії','kt.one.bad':'Вкажіть додатний Keitaro ID кампанії','kt.purge':'Видалити імпортоване','kt.purge.confirm':'Видалити все, що створив перенос? Свої кампанії і каталоги залишаться.','kt.result':'Результат','kt.removed':'Видалено','kt.nolosses':'Усе перенесено без втрат','kt.c.groups':'Кампанії','kt.c.offers':'Офери','kt.c.landings':'Лендінги','kt.c.networks':'Партнерські мережі','kt.c.sources':'Джерела','kt.c.domains':'Домени','kt.c.conversions':'Конверсії','kt.c.clicks':'Кліки','kt.kind.disabled':'Вимкнено','kt.kind.skipped':'Пропущено','kt.kind.approximated':'Наближено','kt.kind.changed':'Змінено','kt.col.ref':'Об’єкт','kt.col.detail':'Подробиця','kt.busy':'Перенесення вже триває','kt.progress':'Перебіг','kt.stage.idle':'Очікування','kt.stage.snapshot':'Читання каталогів','kt.stage.streams':'Читання потоків кампаній','kt.stage.catalogs':'Запис каталогів','kt.stage.groups':'Запис кампаній','kt.stage.conversions':'Конверсії','kt.stage.clicks':'Кліки','kt.stage.done':'Готово','cron.ktsync.title':'Актуалізація даних','cron.ktsync.hint':'Довантажує кліки та конверсії з останнього курсора із запасом назад і додає нові кампанії. Уже перенесені кампанії Keitaro теж оновлюються: назва, потоки, посилання, нотатки. Чужі кампанії, не з Keitaro, не чіпаються.','cron.ktsync.newcamps':'нових кампаній {n}','cron.ktsync.updated':'оновлено {n}','cron.ktsync.gone':'немає в Keitaro {n}','cron.ktsync.camps.gone':'Немає в Keitaro, лишені у нас','cron.ktsync.camps.updfailed':'Не оновлені','cron.ktsync.upd.paused':'Оновлення кампаній на паузі до {time}: {reason}','cron.ktsync.camps.pending':'Нових кампаній у черзі','cron.ktsync.camps.deleted':'Пропущено, видалені у нас','cron.ktsync.camps.failed':'Не перенесені','cron.ktsync.camps.paused':'Нові кампанії на паузі до {time}: {reason}','cron.ktsync.off':'Keitaro не налаштовано','cron.ktsync.needkt':'Налаштуйте Keitaro в {link}.','cron.ktsync.needimport':'Спочатку потрібен повний імпорт Keitaro — {link}.','cron.ktsync.cursor.clicks':'Курсор кліків','cron.ktsync.cursor.convs':'Курсор конверсій','cron.ktsync.lag':'Відставання','cron.ktsync.last':'Останній прогін','cron.ktsync.timezone':'Час трекера випереджає сервер','cron.ktsync.noconv':'Налаштуйте Telegram вище, щоб увімкнути сповіщення про конверсії.','kt.sync.busy':'Вже йде актуалізація','kt.sync.requested':'Актуалізацію запрошено','kt.stage.failed':'Помилка','kt.stage.landing_files':'Запис файлів лендінгів','kt.stage.lists':'Запис списків','kt.stage.pages':'Запис сторінок','kt.stage.users':'Запис користувачів','err.network':'Немає зв’язку із сервером. Перевірте з’єднання і повторіть.','cf.intro':'Акаунт Cloudflare. Токен дозволяє адмінці читати зони та керувати DNS-записами і налаштуваннями доменів, що підключаються.','cf.token':'API-токен','cf.account':'Account ID','cf.ip':'Публічна IP-адреса сервера','cf.ip.empty':'EMTDS_PUBLIC_IP не задано на сервері','cf.ip.local':'Інтеграція з Cloudflare не запускається на локальній машині: потрібен сервер із публічною IP-адресою','nc.local':'Адмінка запущена на локальній машині: знайдена вихідна IP — це ваше підключення, а не сервер. Для роботи потрібен сервер із публічною IP-адресою.','cf.test':'Перевірити','cf.test.ok':'ок, зон: {n}','cf.test.fail':'Перевірка не пройшла','cf.file.err':'Помилка файлу налаштувань','cf.err.load':'Налаштування Cloudflare недоступні','cf.reg.use':'Підключити через Cloudflare — NS зміняться на Cloudflare, A-запис на {ip}','cf.reg.err':'Не вдалося налаштувати Cloudflare','cf.reg.hosterr':'Не вдалося записати DNS-записи','cf.reg.manual':'Вкажіть ці NS у реєстратора: {ns}','cf.buy.title':'Купити {domain}?','cf.buy.sum':'Домен: {domain}\nТермін: {years} р.\nЦіна: {price}\nDNS: {dns}','cf.dns.cf':'Cloudflare (NS на Cloudflare, A-запис на {ip})','cf.dns.ns':'власні NS: {ns}','cf.dns.a':'A-запис на {ip}','cf.dns.none':'DNS не змінюється','dom.state.on':'Увімкнено','dom.state.off':'Вимкнено','dom.state.pending':'Очікує оплати','dom.elsewhere':'Не спрямовано: A вказує на {ips}, потрібен {ip}','dom.elsewhere.short':'Не спрямовано: A вказує на {ips}','dom.cfpending':'Чекаємо Cloudflare: NS {ns}','dom.cfpending.short':'Чекаємо Cloudflare','dom.tls':'Сертифікат сервера відхилено','dom.untrusted':'Сертифікат сервера не довірений','dom.err':'Помилка','dom.dns':'DNS','dom.ssl':'SSL','cf.connecting':'Підключення до Cloudflare…','cf.connect':'Підключити через Cloudflare','cf.connect.title':'Підключити {host} через Cloudflare?','cf.connect.ask':'У Cloudflare створюється зона, A-запис вказує на сервер. NS Cloudflare потрібно буде вказати у реєстратора.','cf.connect.ask.nc':'NS домену в Namecheap зміняться на Cloudflare, A-запис вказуватиме на сервер. Поки зона не активна, домен може бути недоступним.','cf.connect.done':'Підключено до Cloudflare, чекаємо активації зони','cf.connect.set':'NS змінено, чекаємо активації зони в Cloudflare','cf.ns.title':'Сервери імен','cf.ns.hint':'Вкажіть ці NS у реєстратора домену.','cf.ns.copy':'Копіювати','cf.ns.copied':'Скопійовано','cf.ns.select':'Скопіюйте виділений текст вручну','dom.conn.title':'Домен підключено','dom.conn.title.many':'Домени підключено','dom.conn.text':'Ці домени тепер доходять до сервера:','dom.conn.ok':'Зрозуміло','dom.conn.go':'Перейти до доменів','kt.col.count':'Скільки','kt.col.refs':'Де','kt.groups.more':'ще груп не показано:','page.open':'Відкрити сторінку','page.hint':'Вивід зберігається файлом; редагуйте його через «Відкрити сторінку».','page.missing':'Файлу ще немає; збереження створить його.','kt.c.lists':'IP-списки','kt.c.pages':'Сторінки','menu.logout':'Вийти','sig.update':'Готовий новіший коміт для встановлення','sig.down.title':'Служба не відповідає','sig.down.text':'Не відповідає: {list}. Перезапустіть сервер або цю службу. Стан і команди — у «Налаштування → {about}».','sig.down.ok':'Закрити','sig.down.go':'Відкрити «{about}»','sig.svc.engine':'рушій','sig.svc.clickhouse':'ClickHouse','sig.svc.redis':'Redis',
 'users.board.main':'Основний розділ «{name}»','users.board.main.hint':'Участь в інших розділах цю позначку не знімає.','users.board.all':'Усі розділи: акаунт бачить кожен розділ.','users.board.member':'Також за участю: {list}.','users.board.member.none':'Немає участі в інших розділах; учасників задають у налаштуваннях розділів.','users.board.empty':'Без основного розділу і без участі користувач не побачить жодного розділу.','board.none':'У вас немає доступу до жодного розділу. Попросіть адміністратора додати вас до розділу.','board.people.main':'Участь додає користувачу цей розділ. Основний розділ задається в картці користувача і тут не змінюється.','board.main':'За замовчуванням','board.switch':'Розділ','board.sections':'Розділи','board.settings':'Налаштування розділів','board.create':'Назва нового розділу','board.import':'Імпорт із виду за замовчуванням','board.empty':'У виді за замовчуванням поки нічого копіювати.','board.page.title':'Розділи','board.add':'Створити розділ','board.icon':'Іконка','board.recent':'Нещодавні','board.all':'Усі іконки','board.colors':'Колір','board.name':'Назва','board.id':'ID','board.delete':'Видалити','board.move':'Перемістити','board.delete.confirm':'Видалити цей розділ?','board.inuse':'У розділі є записи','board.saved':'Збережено','board.expand':'Склад і учасники','board.include':'Вид розділу','board.include_all':'Показувати вміст усіх розділів','board.collapse':'Згорнути','board.compose.title':'Склад','board.compose.folders':'папки','board.compose.partners':'Групи партнерів','board.compose.save':'Зберегти склад','board.compose.saved':'Склад збережено','board.compose.addid':'Додати id','board.compose.add':'Додати','board.compose.search':'Пошук за id або імʼям','err.csrf':'Сесія застаріла. Оновіть сторінку.','board.people.title':'Учасники','board.people.role':'Роль','board.people.add':'Додати учасника','board.people.remove':'Прибрати','board.people.save':'Зберегти учасників','board.people.saved':'Учасників збережено','board.role.read':'Читання','board.role.edit':'Редагування','board.role.created':'Лише свої',
 'period.today':'Сьогодні','period.yesterday':'Вчора','period.week':'Поточний тиждень','period.7d':'Останні 7 днів','period.month':'Поточний місяць','period.prevmonth':'Попередній місяць','period.30d':'Останні 30 днів','period.year':'Поточний рік','period.all':'За весь час','period.dates':'Інтервал дат','period.times':'Інтервал часу','period.need':'Вкажіть обидва краї інтервалу',
 'settings.country':'Країна','settings.lang':'Мова інтерфейсу','settings.search':'Знайти країну','settings.geo':'Джерело країни для нової кампанії','settings.geo.cf':'Заголовок CDN','settings.geo.db':'Гео-база','settings.hint':'Пошук одразу за кодом і за англійською, російською та українською назвою.','settings.tz':'Часовий пояс статистики','settings.tz.find':'Знайти часовий пояс','settings.tz.hint':'Періоди й час у звітах рахуються в цьому поясі. Пояс самого відвідувача не змінюється.',
@@ -16986,12 +16989,13 @@ function exportNetworks(asHTML){
     if(!matchesGroup(n, CAT_GROUP.networks)) return false;
     return textMatch(CAT_Q.networks, [n.id, n.name, n.group, n.postback_url, n.offer_query]);
   });
-  const textIds={text:['group'], name:['name']};
+  const textIds={text:['group','partner_driver'], name:['name']};
   list=applySort(list, NET_SORT, (n,k)=>networkSortValue(n,k,networkMetrics(n.id)), textIds);
   exportCatalogTable('networks', asHTML, list, n=>networkMetrics(n.id), (n,id)=>{
     if(id==='id') return String(n.id??'');
     if(id==='name') return n.name||'';
     if(id==='group') return n.group||'';
+    if(PARTNER_COLS.has(id)) return partnerCellText(n, id);
     return null;
   });
 }
@@ -20772,6 +20776,7 @@ function colCatalog(kind){
     ['cr','col.cr',1],['epc','col.epc',1],['cpc','col.cpc',1],
     ['revenue','col.revenue',1],['cost','col.cost',1],['profit','col.profit',1],['roi','col.roi',1],
     ['uniq','col.uniq',0],['uepc','col.uepc',0],['crok','col.crok',0],['crrej','col.crrej',0],
+    ['bal_balance','col.bal_balance',0],['bal_hold','col.bal_hold',0],['bal_available','col.bal_available',0],['partner_driver','col.partner_driver',0],
     ...EXTRA_COLS,DEP_COL
   ];
   if(kind==='landings') return [
@@ -21698,6 +21703,7 @@ function bindGroupCombo(inp, rows, onPick){
   bindPickCombo(inp, {
     useGroups:false,
     limit:FLT_VALUE_LIMIT,
+    minWidth:1,
     getItems:()=>labels().map(n=>({key:n, label:n})),
     extraItems:q=>{
       const cr=groupCreateOption(q, labels(), n=>trFill('cat.group.create', {name:n}));
@@ -27068,7 +27074,7 @@ async function networks(arg,live){
     const v=view();
     if(v){document.body.classList.add('has-flowdock'); v.innerHTML=networksListWait()}
   }
-  const [rows,offers,tplRows]=await Promise.all([get('/api/affiliate-networks',[]), get('/api/offers',[]), get('/api/affiliate-network-templates',[]), loadMoney()]);
+  const [rows,offers,tplRows]=await Promise.all([get('/api/affiliate-networks',[]), get('/api/offers',[]), get('/api/affiliate-network-templates',[]), loadMoney(), partnerLoad()]);
   if(!live()) return;
   NETS=Array.isArray(rows)?rows:[];
   let tpls=[], tplById=new Map();
@@ -27078,7 +27084,30 @@ async function networks(arg,live){
   const tplOptions=()=>`<option value="">${esc(tr('net.tpl.ph'))}</option>${tpls.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}`;
   document.body.classList.add('has-flowdock');
   let edit=null;
-  const netForm=(cur, preGroup)=>`<div class="fld"><label>${tr('net.template')}</label><div class="net-tpl-row"><select id="ntpl" data-pick>${tplOptions()}</select>${tplWrite?`<button type="button" class="icon" id="ntpl-edit" disabled title="${esc(tr('net.tpl.edit'))}" aria-label="${esc(tr('net.tpl.edit'))}">${icon('edit')}</button><button type="button" class="icon" id="ntpl-add" title="${esc(tr('net.tpl.add'))}" aria-label="${esc(tr('net.tpl.add'))}">${icon('plus')}</button>`:''}</div></div>
+  /**
+   * netIntegration says whether the integration part of the dialog exists and whether the saved integration of the network is on.
+   * The part exists only for an account that reads the partners rows.
+   * @param {object|null} cur network being edited, null for a new one
+   * @returns {{ui:boolean,on:boolean}} ui is true when the checkbox is shown, on when the saved integration is on
+   */
+  const netIntegration=(cur)=>{
+    const r=cur?partnerOf(cur):null;
+    return {ui:pageAllowed(ME,'integrations'), on:!!(r&&r.enabled)};
+  };
+  /**
+   * netForm is the body of the network dialog: the tab strip (shown while the integration is on for a saved network),
+   * the network fields with the Integration checkbox at the bottom, and the empty integration panel.
+   * @param {object|null} cur network being edited, null for a new one
+   * @param {string} preGroup group a new network starts in
+   * @returns {string} markup
+   */
+  const netForm=(cur, preGroup)=>{
+    const intg=netIntegration(cur);
+    const tabs=intg.ui?`<div class="vseg intabs" id="net-tabs" role="tablist" style="margin-bottom:12px"${intg.on?'':' hidden'}><button type="button" role="tab" data-nettab="main" class="on" aria-selected="true">${tr('net.tab.main')}</button><button type="button" role="tab" data-nettab="int" aria-selected="false">${tr('net.int')}</button></div>`:'';
+    const flag=intg.ui?`<div class="swrow" style="margin-top:14px"><label class="sw"><input type="checkbox" id="nint" role="switch"${intg.on?' checked':''}><i></i></label><label for="nint">${tr('net.int')}</label></div><p class="hint">${tr('net.int.hint')}</p>`:'';
+    return `${tabs}<div data-netpanel="main">${netMainForm(cur, preGroup)}${flag}</div><div data-netpanel="int" hidden></div>`;
+  };
+  const netMainForm=(cur, preGroup)=>`<div class="fld"><label>${tr('net.template')}</label><div class="net-tpl-row"><select id="ntpl" data-pick>${tplOptions()}</select>${tplWrite?`<button type="button" class="icon" id="ntpl-edit" disabled title="${esc(tr('net.tpl.edit'))}" aria-label="${esc(tr('net.tpl.edit'))}">${icon('edit')}</button><button type="button" class="icon" id="ntpl-add" title="${esc(tr('net.tpl.add'))}" aria-label="${esc(tr('net.tpl.add'))}">${icon('plus')}</button>`:''}</div></div>
     <div class="net-tpl-edit" id="ntpl-ed" hidden></div>
     <p class="hint" id="ntpl-info" hidden></p>
     <div class="g2"><div class="fld"><label>${tr('net.label')}</label><input id="nname" value="${esc(cur?cur.name:'')}" autocomplete="off"></div>
@@ -27211,19 +27240,101 @@ async function networks(arg,live){
       });
     };
   };
+  /**
+   * saveNetIntegration writes the Integration checkbox of the dialog when it differs from the saved flag.
+   * It does nothing without the checkbox or the network id, and keeps the partners rows in step with the answer.
+   * @param {Element} box dialog element
+   * @param {string} netId id of the saved network
+   * @returns {Promise<void>} a refused request throws, the dialog then stays open
+   */
+  const saveNetIntegration=async(box, netId)=>{
+    const flag=q('#nint',box);
+    if(!flag||!netId) return;
+    const saved=partnerOf({id:netId});
+    if(!!(saved&&saved.enabled)===flag.checked) return;
+    const row=await call('PUT','/api/partners/'+encodeURIComponent(netId), {enabled:flag.checked});
+    if(PARTNERS) PARTNERS.set(String(netId), row);
+  };
+  /**
+   * bindNetIntegration wires the Integration checkbox and the tab it shows. The tab appears for a saved network while the
+   * box is ticked; a new network gets it the next time it is opened. The panel is drawn on the first visit of the tab
+   * with the engine, site, key and statistics of the network, and follows the template picked in the dialog while no engine is saved.
+   * @param {Element} box dialog element
+   * @param {object|null} cur network being edited, null for a new one
+   * @returns {void}
+   */
+  const bindNetIntegration=(box, cur)=>{
+    const flag=q('#nint',box);
+    if(!flag) return;
+    const tabs=q('#net-tabs',box), main=q('[data-netpanel="main"]',box), panel=q('[data-netpanel="int"]',box), tpl=q('#ntpl',box);
+    let built=false;
+    /** slug is the template picked in the dialog, the hint for an engine not saved yet. */
+    const slug=()=>tpl?tpl.value:'';
+    const build=async()=>{
+      built=true;
+      panel.innerHTML=`<p class="hint">${esc(tr('Loading…'))}</p>`;
+      const drivers=await get('/api/partner-drivers',null);
+      if(!box.isConnected) return;
+      if(!Array.isArray(drivers)){ panel.innerHTML=calloutHTML('err',tr('pt.err.load')); built=false; return }
+      let row=cur?partnerOf(cur):null;
+      if(!row){
+        const netId=cur&&cur.id?String(cur.id):'';
+        row={
+          network_id:netId,
+          name:(cur&&cur.name)||'',
+          enabled:!!flag.checked,
+          status:'no_driver',
+          driver_id:'',
+          site:'',
+          show_balance:true,
+          caps:{}
+        };
+      }
+      const opts={slug:slug()};
+      const ix=row.network_id?('n'+row.network_id):'new';
+      panel.innerHTML=partnerBlockHTML(row, ix, drivers, opts);
+      partnerBind(panel.firstElementChild, row, drivers, opts);
+    };
+    const show=name=>{
+      qa('[data-nettab]',box).forEach(b=>{
+        const on=b.dataset.nettab===name;
+        b.classList.toggle('on',on);
+        b.setAttribute('aria-selected',on?'true':'false');
+      });
+      main.hidden=name!=='main';
+      panel.hidden=name!=='int';
+      if(name==='int'&&!built) build();
+    };
+    qa('[data-nettab]',box).forEach(b=>b.onclick=()=>show(b.dataset.nettab));
+    flag.onchange=()=>{
+      if(!tabs) return;
+      tabs.hidden=!flag.checked;
+      if(!flag.checked){ built=false; panel.innerHTML=''; show('main') }
+    };
+    if(tpl) tpl.addEventListener('change',()=>{
+      const el=panel.firstElementChild;
+      if(el&&el.ptRehint) el.ptRehint(slug());
+    });
+  };
   const openNet=(id)=>{
     const cur=id?(rows||[]).find(n=>n.id===id):null;
     const preGroup=!cur&&CAT_NEW_GROUP.networks?CAT_NEW_GROUP.networks:'';
     if(preGroup) CAT_NEW_GROUP.networks='';
+    let savedId=id;
     const m=formModal(tr('nav.networks'), netForm(cur, preGroup), async(box)=>{
       const prev=id?(rows||[]).find(n=>n.id===id):null;
       const body={name:q('#nname',box).value.trim(), group:resolveGroupName(groupInputValue(q('#ngroup',box)), rows), status:prev?!!prev.status:true, postback_url:q('#nurl',box).value.trim(), offer_query:q('#nparam',box).value.trim(), offer_param:prev?prev.offer_param||'':''};
       stampGroupColor(body, (rows||[]).filter(n=>n!==prev), prev);
-      if(id) await call('PUT','/api/affiliate-networks/'+encodeURIComponent(id), Object.assign({id}, body));
-      else await call('POST','/api/affiliate-networks', body);
+      if(savedId) await call('PUT','/api/affiliate-networks/'+encodeURIComponent(savedId), Object.assign({id:savedId}, body));
+      else{
+        const made=await call('POST','/api/affiliate-networks', body);
+        savedId=made&&made.id!=null?String(made.id):'';
+      }
+      await saveNetIntegration(box, savedId);
       toast(tr('Saved'));
     });
     const ng=q('#ngroup',m); if(ng){ bindGroupCombo(ng, rows, ()=>{}); bindGroupInlineCreate(m, 'ngroup', rows); }
+    bindNetIntegration(m, cur);
     bindMacroOverlay(q('#nurl',m));
     const filled={nname:'', nparam:'', nurl:''};
     q('#ntpl',m).onchange=()=>applyTpl(m, filled);
@@ -27285,7 +27396,7 @@ async function networks(arg,live){
     const cols=loadCols('networks');
     const ncols=cols.filter(c=>c.on).length+1;
     const ocols=Math.max(loadCols('offers').filter(c=>c.on).length,1);
-    const textIds={text:['group'], name:['name']};
+    const textIds={text:['group','partner_driver'], name:['name']};
     const offMeta={text:['name','group','network','payout_kind'], name:['name']};
     const metrics=new Map();
     (rows||[]).forEach(n=>metrics.set(n.id, networkMetrics(n.id)));
@@ -29351,6 +29462,13 @@ const INTEGRATIONS=[
     const cur=await get('/api/cloudflare',null);
     return cur?(cur.error?'err':(cur.configured?'on':'off')):'';
   }},
+  {id:'partners', title:'Partners', panel:partnersPanel, allowed:me=>pageAllowed(me,'integrations'), name:'int.name.partners', status:async()=>{
+    const rows=await get('/api/partners',null);
+    if(!Array.isArray(rows)) return '';
+    const live=rows.filter(r=>r.enabled);
+    if(live.some(r=>r.status==='auth_error'||r.status==='format_changed')) return 'err';
+    return live.some(r=>r.driver_id)?'on':'off';
+  }},
   {id:'checker', title:'Checker', panel:checkerPanel, allowed:me=>pageAllowed(me,'integrations'), name:'int.name.checker', status:async()=>{
     const cur=await get('/api/checker/settings',null);
     return cur?(cur.error?'err':(cur.enabled?'on':'off')):'';
@@ -29599,6 +29717,508 @@ async function cloudflarePanel(host,live){
       await cloudflarePanel(host,live);
     }catch(err){show(errText(err),true); btn.disabled=false}
   };
+}
+/* ---------- Partners: a driver per network and its balance ---------- */
+/** PARTNERS maps a network id to its row of GET /api/partners. It is null until the networks page or the card reads it, and for an account without the integrations section. */
+let PARTNERS=null;
+/** PARTNER_COLS are the ids of the networks table columns that come from the partners rows. */
+const PARTNER_COLS=new Set(['bal_balance','bal_hold','bal_available','partner_driver']);
+/** PARTNER_KEYS maps a balance column id to the field of the row that holds its amounts by currency. */
+const PARTNER_KEYS={bal_balance:'balance',bal_hold:'hold',bal_available:'available'};
+/** PARTNER_HINTS maps the slug of a network template to the engine and site the card selects in advance; the choice is saved only by Save. */
+const PARTNER_HINTS={'q3-network':{driver:'affise',site:'q3'},'3snet-co':{driver:'affise',site:'3snet'}};
+/** PARTNER_TONES maps a status of a row to the tone of its pill. */
+const PARTNER_TONES={ok:'ok',auth_error:'bad',format_changed:'bad',stale:'warn',no_token:'warn',no_site:'warn',no_method:'warn'};
+/**
+ * partnerRead keeps the rows of GET /api/partners in PARTNERS.
+ * @param {*} list the answer; anything but an array leaves PARTNERS null
+ * @returns {void}
+ */
+function partnerRead(list){
+  PARTNERS=Array.isArray(list)?new Map(list.map(r=>[String(r.network_id),r])):null;
+}
+/**
+ * partnerLoad reads the partners rows for the networks table. An account without the integrations section does not ask.
+ * @returns {Promise<void>}
+ */
+async function partnerLoad(){
+  if(!pageAllowed(ME,'integrations')){PARTNERS=null; return}
+  partnerRead(await get('/api/partners',null));
+}
+/**
+ * partnerOf returns the partners row of a network.
+ * @param {{id:string}} n network
+ * @returns {object|null} the row, null when the rows are not known
+ */
+function partnerOf(n){
+  return PARTNERS&&n?PARTNERS.get(String(n.id))||null:null;
+}
+/**
+ * partnerAmounts returns the amounts of one list of a row.
+ * @param {object|null} r partners row
+ * @param {string} key balance, hold or available
+ * @returns {Object<string,number>|null} currency code to amount; null when the row has no data
+ */
+function partnerAmounts(r,key){
+  const m=r&&r[key];
+  return m&&typeof m==='object'&&!Array.isArray(m)?m:null;
+}
+/**
+ * partnerAmountList lists amounts by currency code, sorted by code.
+ * @param {Object<string,number>|null} m amounts
+ * @returns {string[]} one "1,250.50 USD" per currency; empty when there is none
+ */
+function partnerAmountList(m){
+  return Object.entries(m||{}).sort((a,b)=>a[0]<b[0]?-1:1).map(([c,v])=>(+v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+c);
+}
+/**
+ * partnerWhy is the reason a row shows no amounts, in the interface language.
+ * @param {object|null} r partners row; null when the server gave none
+ * @returns {string} the sentence
+ */
+function partnerWhy(r){
+  return r?tr('pt.why.'+(r.status||'stale')):tr('pt.why.none');
+}
+/**
+ * partnerDriverText is the driver name of a network for the table and the export.
+ * @param {{id:string}} n network
+ * @returns {string} the driver title, "not chosen" when none is saved, a dash when the rows are not known
+ */
+function partnerDriverText(n){
+  if(!PARTNERS) return '—';
+  const r=partnerOf(n);
+  return (r&&(r.driver_title||r.driver_id))||tr('pt.none');
+}
+/**
+ * partnerCell draws one partner cell of the networks table. Money cells show a dash and the reason as a hint when there
+ * is no data; a missing value is never drawn as zero, and the three lists are never added together.
+ * @param {{id:string}} n network
+ * @param {string} id column id from PARTNER_COLS
+ * @returns {string} the td element
+ */
+function partnerCell(n,id){
+  if(id==='partner_driver'){
+    const own=partnerOf(n);
+    return `<td>${esc(partnerDriverText(n))}${own&&own.site_title?` <span class="sub">${esc(own.site_title)}</span>`:''}</td>`;
+  }
+  const r=partnerOf(n), list=partnerAmountList(partnerAmounts(r,PARTNER_KEYS[id]));
+  if(!list.length) return `<td class="num" title="${esc(partnerWhy(r))}">—</td>`;
+  return `<td class="num"${r&&r.status!=='ok'?` title="${esc(partnerWhy(r))}"`:''}>${list.map(esc).join('<br>')}</td>`;
+}
+/**
+ * partnerCellText is a partner cell as plain text for the export.
+ * @param {{id:string}} n network
+ * @param {string} id column id from PARTNER_COLS
+ * @returns {string} the driver name or the amounts, a dash when there is no data
+ */
+function partnerCellText(n,id){
+  if(id==='partner_driver') return partnerDriverText(n);
+  const list=partnerAmountList(partnerAmounts(partnerOf(n),PARTNER_KEYS[id]));
+  return list.length?list.join(', '):'—';
+}
+/**
+ * partnerSortValue is the key a partner column sorts by. A money column sorts by the USD amount, else by the first
+ * currency; a row without data sorts below every amount. Currencies are not converted or summed.
+ * @param {{id:string}} n network
+ * @param {string} k column id from PARTNER_COLS
+ * @returns {number|string} the title for the driver column, an amount, or minus infinity
+ */
+function partnerSortValue(n,k){
+  if(k==='partner_driver') return PARTNERS?partnerDriverText(n):'';
+  const m=partnerAmounts(partnerOf(n),PARTNER_KEYS[k]);
+  const e=Object.entries(m||{}).sort((a,b)=>a[0]<b[0]?-1:1);
+  if(!e.length) return -Infinity;
+  return +(e.find(x=>x[0]==='USD')||e[0])[1];
+}
+/**
+ * partnerHint returns the engine and site the card selects in advance for a network without a saved engine.
+ * @param {object} r partners row
+ * @param {Array<object>} drivers specs of the registered engines
+ * @param {string} [slug] template slug to read the hint from; the slug of the row by default
+ * @returns {{driver:string,site:string}|null} the hint; null when there is none, an engine is already saved or the engine or site is not registered
+ */
+function partnerHint(r,drivers,slug){
+  const h=PARTNER_HINTS[slug||r.template_slug||''];
+  if(!h||r.driver_id) return null;
+  const d=drivers.find(x=>x.id===h.driver);
+  return d&&(!h.site||(d.sites||[]).some(s=>s.id===h.site))?h:null;
+}
+/**
+ * partnerSiteOptions draws the options of the site select.
+ * @param {object|null} spec the chosen engine, null when none
+ * @param {string} site site id to mark as selected
+ * @returns {string} option elements; an engine without sites gives only the empty one
+ */
+function partnerSiteOptions(spec,site){
+  const list=(spec&&spec.sites)||[];
+  return `<option value=""${site?'':' selected'}>${esc(tr('pt.site.pick'))}</option>`+list.map(s=>`<option value="${esc(s.id)}"${s.id===site?' selected':''}>${esc(s.title)}</option>`).join('');
+}
+/**
+ * partnerBalanceHTML draws the balance part of one network: the status, the age and the three lists of amounts.
+ * An engine without a balance shows a plaque instead of amounts, never zeros.
+ * @param {object} r partners row
+ * @returns {string} markup; a list without data shows a dash and the reason
+ */
+function partnerBalanceHTML(r,drivers,slug,pickDrv,pickSite){
+  drivers=drivers||[];
+  const h=partnerHint(r,drivers,slug);
+  const drv=(pickDrv!=null&&pickDrv!=='')?pickDrv:(r.driver_id||(h?h.driver:''));
+  if(!drv) return `<p class="hint">${esc(partnerWhy(r))}</p>`;
+  const caps=partnerEffectiveCaps(r,drivers,slug,pickDrv||drv);
+  if(!caps.balance) return `<p class="hint"><span class="pill warn">${esc(tr('pt.st.no_method'))}</span> ${esc(tr('pt.nobal'))}</p>`;
+  if(!r.driver_id){
+    const spec=drivers.find(d=>d.id===drv);
+    const siteVal=(pickSite!=null&&pickSite!=='')?pickSite:(h&&h.driver===drv?h.site:'');
+    if(spec&&(spec.sites||[]).length&&!siteVal) return `<p class="hint">${esc(tr('pt.why.no_site'))}</p>`;
+    if(!r.has_token) return `<p class="hint">${esc(tr('pt.why.no_token'))}</p>`;
+    return `<p class="hint">${esc(tr('pt.why.stale'))}</p>`;
+  }
+  const tone=PARTNER_TONES[r.status]||'';
+  const note=r.status==='ok'&&r.age!=null?trFill('pt.age',{n:Math.floor(r.age/60)}):'';
+  const lists=[['balance','pt.balance'],['hold','pt.hold'],['available','pt.available']].map(([key,label])=>{
+    const list=partnerAmountList(partnerAmounts(r,key));
+    const body=list.length?list.map(x=>`<div class="mono">${esc(x)}</div>`).join(''):`<div class="mono">—</div><div class="hint">${esc(partnerWhy(r))}</div>`;
+    return `<div class="fld"><label>${esc(tr(label))}</label>${body}</div>`;
+  }).join('');
+  return `<p class="hint"><span class="pill${tone?' '+tone:''}">${esc(tr('pt.st.'+r.status))}</span> ${esc(note)}</p>${r.error&&r.status!=='ok'?`<p class="hint">${esc(r.error)}</p>`:''}<div class="g2">${lists}</div>`;
+}
+/**
+ * partnerStatsSheet turns report rows into a header line and cell lines: date, currency, profit, then every extra column by name.
+ * @param {Array<{date:string,currency:string,profit:string,extra?:Object<string,string>}>} rows report rows
+ * @returns {{heads:string[],lines:string[][]}} headers and one array of cells per row; a missing cell is empty text
+ */
+function partnerStatsSheet(rows){
+  const keys=[...new Set(rows.flatMap(r=>Object.keys(r.extra||{})))].sort();
+  return {
+    heads:[tr('pt.col.date'),tr('pt.col.currency'),tr('pt.col.profit'),...keys],
+    lines:rows.map(r=>[r.date||'',r.currency||'',r.profit||'',...keys.map(k=>(r.extra&&r.extra[k])||'')])
+  };
+}
+/**
+ * partnerStatsTable draws the statistics report of one network.
+ * @param {Array<object>} rows report rows from GET /api/partners/{id}/stats
+ * @returns {string} the table, or a hint when the period has no rows
+ */
+function partnerStatsTable(rows){
+  if(!rows.length) return `<p class="hint">${esc(tr('pt.stats.empty'))}</p>`;
+  const sheet=partnerStatsSheet(rows);
+  return `<div class="tw"><table><thead><tr>${sheet.heads.map((h,i)=>`<th${i>1?' class="num"':''}>${esc(h)}</th>`).join('')}</tr></thead><tbody>${
+    sheet.lines.map(line=>`<tr>${line.map((c,i)=>`<td${i>1?' class="num"':''}>${esc(c)}</td>`).join('')}</tr>`).join('')
+  }</tbody></table></div>`;
+}
+/**
+ * partnerStatsHTML draws the statistics controls of one network: the period, the show and CSV buttons and the result box.
+ * An engine without a statistics method, or a network without an engine, gets a plaque and no controls, so nothing is requested.
+ * @param {object} r partners row
+ * @returns {string} markup
+ */
+/** partnerEffectiveCaps returns caps for the panel from the engine picked in the form or the saved row. */
+function partnerEffectiveCaps(r,drivers,slug,pickDrv){
+  const h=partnerHint(r,drivers,slug);
+  const id=(pickDrv!=null&&pickDrv!=='')?pickDrv:(r.driver_id||(h?h.driver:''));
+  const spec=(drivers||[]).find(d=>d.id===id);
+  if(spec) return {balance:!!spec.balance,stats:!!spec.stats,conversions:!!spec.conversions,offers:!!spec.offers,stats_slices:spec.stats_slices||[]};
+  if(r.caps&&(r.driver_id||r.caps.stats||r.caps.balance||r.caps.conversions||r.caps.offers)) return r.caps;
+  return r.caps||{};
+}
+/** partnerEngineChosen tells whether an engine is picked in the form, saved on the row, or hinted by the template. */
+function partnerEngineChosen(r,drivers,slug,pickDrv){
+  if(pickDrv) return true;
+  if(r.driver_id) return true;
+  return !!partnerHint(r,drivers,slug);
+}
+/** partnerTabDefs lists integration sub-tabs for one partners row from its caps. */
+function partnerTabDefs(r,drivers,slug,pickDrv){
+  const c=partnerEffectiveCaps(r,drivers,slug,pickDrv), tabs=[{id:'conn',label:tr('pt.tab.conn')}];
+  if(c.balance) tabs.push({id:'bal',label:tr('pt.tab.bal')});
+  if(c.stats) tabs.push({id:'stat',label:tr('pt.tab.stat')});
+  if(c.conversions) tabs.push({id:'conv',label:tr('pt.tab.conv')});
+  if(c.offers) tabs.push({id:'off',label:tr('pt.tab.off')});
+  return tabs;
+}
+/** ptSliceLabel returns a caption for an Affise statistics slice id. */
+function ptSliceLabel(id){
+  const k='pt.slice.'+id, t=tr(k);
+  return t===k?id:t;
+}
+function partnerStatsHTML(r,drivers,slug,pickDrv){
+  const caps=partnerEffectiveCaps(r,drivers,slug,pickDrv);
+  if(!partnerEngineChosen(r,drivers,slug,pickDrv)) return '';
+  if(!caps.stats) return `<p class="hint"><span class="pill warn">${esc(tr('pt.st.no_method'))}</span> ${esc(tr('pt.nostats'))}</p>`;
+  const day=new Date(), to=day.toISOString().slice(0,10), from=new Date(day.getTime()-6*864e5).toISOString().slice(0,10);
+  const slices=caps.stats_slices||[];
+  const sliceSel=slices.length>1?`<div class="fld"><label>${esc(tr('pt.slice'))}</label><select data-pt-slice data-chip>${slices.map((s,i)=>`<option value="${esc(s)}"${i?'':' selected'}>${esc(ptSliceLabel(s))}</option>`).join('')}</select></div>`:'';
+  return `${sliceSel}<div class="g2"><div class="fld"><label>${esc(tr('pt.from'))}</label><input type="date" data-pt-from data-chip value="${from}"></div><div class="fld"><label>${esc(tr('pt.to'))}</label><input type="date" data-pt-to data-chip value="${to}"></div></div>
+    <div class="row wrap"><button type="button" class="primary" data-pt-load-stat>${esc(tr('pt.load'))}</button><button type="button" data-pt-csv-stat disabled>${esc(tr('pt.csv'))}</button></div>
+    <div data-pt-result-stat style="margin-top:10px"></div>`;
+}
+function partnerConvSheet(rows){
+  const heads=[tr('pt.col.id'),tr('pt.col.status'),'created_at',tr('pt.col.currency'),'payouts','offer_id','offer_title','country','clickid'];
+  const lines=rows.map(r=>[r.id||'',r.status||'',r.created_at||'',r.currency||'',r.payouts||'',r.offer_id||'',r.offer_title||'',r.country||'',r.clickid||'']);
+  return {heads,lines};
+}
+function partnerConvTable(rows){
+  if(!rows.length) return `<p class="hint">${esc(tr('pt.conv.empty'))}</p>`;
+  const sheet=partnerConvSheet(rows);
+  return `<div class="tw"><table><thead><tr>${sheet.heads.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${sheet.lines.map(line=>`<tr>${line.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function partnerConversionsHTML(r,drivers,slug,pickDrv){
+  const caps=partnerEffectiveCaps(r,drivers,slug,pickDrv);
+  if(!partnerEngineChosen(r,drivers,slug,pickDrv)) return '';
+  if(!caps.conversions) return `<p class="hint"><span class="pill warn">${esc(tr('pt.st.no_method'))}</span> ${esc(tr('pt.nostats'))}</p>`;
+  const day=new Date(), to=day.toISOString().slice(0,10), from=new Date(day.getTime()-6*864e5).toISOString().slice(0,10);
+  return `<div class="g2"><div class="fld"><label>${esc(tr('pt.from'))}</label><input type="date" data-pt-from-conv data-chip value="${from}"></div><div class="fld"><label>${esc(tr('pt.to'))}</label><input type="date" data-pt-to-conv data-chip value="${to}"></div></div>
+    <div class="row wrap"><button type="button" class="primary" data-pt-load-conv>${esc(tr('pt.load'))}</button><button type="button" data-pt-csv-conv disabled>${esc(tr('pt.csv'))}</button></div>
+    <div data-pt-result-conv style="margin-top:10px"></div>`;
+}
+function partnerOffTable(rows){
+  if(!rows.length) return `<p class="hint">${esc(tr('pt.off.empty'))}</p>`;
+  const heads=[tr('pt.col.id'),tr('pt.col.title'),tr('pt.col.status')];
+  return `<div class="tw"><table><thead><tr>${heads.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><td class="num">${esc(String(r.id))}</td><td>${esc(r.title||'')}</td><td>${esc(r.status||'')}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function partnerOffersHTML(r,drivers,slug,pickDrv){
+  const caps=partnerEffectiveCaps(r,drivers,slug,pickDrv);
+  if(!partnerEngineChosen(r,drivers,slug,pickDrv)) return '';
+  if(!caps.offers) return `<p class="hint"><span class="pill warn">${esc(tr('pt.st.no_method'))}</span> ${esc(tr('pt.nostats'))}</p>`;
+  return `<div class="row wrap"><button type="button" class="primary" data-pt-load-off>${esc(tr('pt.load'))}</button><button type="button" data-pt-csv-off disabled>${esc(tr('pt.csv'))}</button></div>
+    <div data-pt-result-off style="margin-top:10px"></div>`;
+}
+/** partnerPanelBody returns markup for one integration sub-tab other than Settings. */
+function partnerPanelBody(tab,r,drivers,slug,pickDrv,pickSite){
+  if(tab==='bal') return partnerBalanceHTML(r,drivers,slug,pickDrv,pickSite);
+  if(tab==='stat') return partnerStatsHTML(r,drivers,slug,pickDrv);
+  if(tab==='conv') return partnerConversionsHTML(r,drivers,slug,pickDrv);
+  return partnerOffersHTML(r,drivers,slug,pickDrv);
+}
+/** partnerSyncTabs rebuilds the tab strip and the non-settings panels when the chosen engine changes in the form. */
+function partnerSyncTabs(el,r,drivers,opt){
+  const o=opt||{}, pickDrv=q('[data-pt-drv]',el).value, siteBox=q('[data-pt-sitebox]',el);
+  const pickSite=siteBox.hidden?'':q('[data-pt-site]',el).value;
+  const tabs=partnerTabDefs(r,drivers,o.slug,pickDrv);
+  const prev=(qa('[data-pttab].on',el)[0]||{}).dataset?.pttab||'conn';
+  const active=tabs.some(t=>t.id===prev)?prev:'conn';
+  const bar=q('.vseg.intabs',el);
+  if(bar) bar.innerHTML=tabs.map(t=>`<button type="button" role="tab" data-pttab="${esc(t.id)}" class="${t.id===active?'on':''}" aria-selected="${t.id===active?'true':'false'}">${esc(t.label)}</button>`).join('');
+  qa('[data-ptpanel]',el).forEach(p=>{ if(p.dataset.ptpanel!=='conn') p.remove() });
+  const conn=q('[data-ptpanel="conn"]',el);
+  if(conn){
+    tabs.filter(t=>t.id!=='conn').forEach(t=>{
+      const div=document.createElement('div');
+      div.dataset.ptpanel=t.id;
+      div.hidden=t.id!==active;
+      div.innerHTML=partnerPanelBody(t.id,r,drivers,o.slug,pickDrv,pickSite);
+      conn.insertAdjacentElement('afterend',div);
+    });
+  }
+  qa('[data-ptpanel]',el).forEach(p=>{ p.hidden=p.dataset.ptpanel!==active });
+  if(typeof el.ptWireTabs==='function') el.ptWireTabs();
+  if(typeof el.ptWireLoads==='function') el.ptWireLoads();
+}
+/**
+ * partnerBlockHTML draws the integration of one network: the Settings and Statistics tabs.
+ * The select has no chosen engine while none is saved, unless the template hints one; the hint is shown, not saved.
+ * @param {object} r partners row
+ * @param {string|number} k key of the block for the element ids
+ * @param {Array<object>} drivers specs of the registered engines
+ * @param {{head?:boolean,slug?:string}} [o] head adds the network name line (the card of the integrations page); slug is the template picked in the network dialog
+ * @returns {string} markup of one section
+ */
+function partnerBlockHTML(r,k,drivers,o){
+  const opt=o||{}, id='pt'+k, hint=partnerHint(r,drivers,opt.slug);
+  const sel=r.driver_id||(hint?hint.driver:''), site=r.driver_id?r.site||'':(hint&&hint.site)||'';
+  const engines=`<option value=""${sel?'':' selected'}>${esc(tr('pt.pick'))}</option>`+drivers.map(d=>`<option value="${esc(d.id)}"${d.id===sel?' selected':''}>${esc(d.title)}</option>`).join('');
+  const saved=r.driver_title?r.driver_title+(r.site_title?' · '+r.site_title:''):tr('pt.none');
+  const head=opt.head?`<div class="row wrap"><b>${esc(r.name||'')}</b><span class="sub">${esc(r.network_id)}</span><div class="spacer"></div><span class="hint">${esc(tr('pt.saved'))}:</span><span class="pill${r.driver_id?' ok':''}" data-pt-saved>${esc(saved)}</span></div>`:'';
+  const tabs=partnerTabDefs(r,drivers,opt.slug,sel);
+  const tabBar=tabs.map((t,i)=>`<button type="button" role="tab" data-pttab="${esc(t.id)}" class="${i?'':'on'}" aria-selected="${i?'false':'true'}">${esc(t.label)}</button>`).join('');
+  return `<section class="pt-net" data-ptnet="${esc(r.network_id)}" data-ptix="${esc(String(k))}"${opt.head?' style="padding:14px 0;border-top:1px solid var(--line,rgba(128,128,128,.25))"':''}>
+    ${head}
+    <div class="vseg intabs" role="tablist">${tabBar}</div>
+    <div data-ptpanel="conn"${tabs[0].id==='conn'?'':' hidden'}>
+      <div class="g2">
+        <div class="fld"><label for="${id}-drv">${esc(tr('pt.driver'))}</label><select id="${id}-drv" data-pt-drv>${engines}</select></div>
+        <div class="fld" data-pt-sitebox hidden><label for="${id}-site">${esc(tr('pt.site'))}</label><select id="${id}-site" data-pt-site>${partnerSiteOptions(drivers.find(d=>d.id===sel),site)}</select></div>
+      </div>
+      <p class="hint" data-pt-hint${hint?'':' hidden'}>${esc(tr('pt.hint'))}</p>
+      <div class="g2">
+        <div class="fld"><label for="${id}-key">${esc(tr('pt.key'))}</label><input id="${id}-key" data-pt-key data-chip class="mono" type="password" value="" placeholder="${esc(r.has_token?tr('kt.key.saved'):'')}" autocomplete="new-password" spellcheck="false"></div>
+        <div class="fld" data-pt-loginbox hidden><label for="${id}-login">${esc(tr('pt.login'))}</label><input id="${id}-login" data-pt-login data-chip class="mono" value="" placeholder="${esc(r.has_login?tr('kt.key.saved'):'')}" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <div class="swrow"><label class="sw"><input type="checkbox" id="${id}-show" data-pt-show role="switch"${r.show_balance?' checked':''}><i></i></label><label for="${id}-show">${esc(tr('pt.show'))}</label></div>
+      <div class="row wrap"><button type="button" class="primary" data-pt-save>${esc(tr('Save'))}</button></div>
+      ${calloutHTML('info','',{id:id+'-st',hidden:true,cls:'mt'})}
+    </div>
+    ${tabs.filter(t=>t.id!=='conn').map(t=>{
+      return `<div data-ptpanel="${esc(t.id)}" hidden>${partnerPanelBody(t.id,r,drivers,opt.slug,sel,site)}</div>`;
+    }).join('')}
+  </section>`;
+}
+/**
+ * partnerBind wires one integration section: tabs, the site and login fields that follow the chosen engine, Save, and the
+ * statistics period with its CSV export. Save sends the engine, the site and the show switch, with the integration on; the
+ * key only when typed, the login only when edited. The saved row replaces the section and the row in PARTNERS.
+ * The section gets ptRehint(slug), which re-reads the template hint while no engine is saved and the person has not chosen one.
+ * @param {Element} el section made by partnerBlockHTML
+ * @param {object} r the partners row the section was drawn from
+ * @param {Array<object>} drivers specs of the registered engines
+ * @param {{head?:boolean,slug?:string,onSaved?:function(object):void}} [o] the options given to partnerBlockHTML; onSaved gets the saved row
+ * @returns {void}
+ */
+function partnerBind(el,r,drivers,o){
+  const opt=o||{}, id=el.dataset.ptnet, k=el.dataset.ptix;
+  const sel=q('[data-pt-drv]',el), site=q('[data-pt-site]',el), show=q('[data-pt-show]',el), key=q('[data-pt-key]',el), login=q('[data-pt-login]',el);
+  const status=q('#pt'+k+'-st',el);
+  let loginEdited=false, chosen=false;
+  login.oninput=()=>{loginEdited=true};
+  [key,login].forEach(inp=>{inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault(); q('[data-pt-save]',el).click()}}});
+  const spec=()=>drivers.find(d=>d.id===sel.value)||null;
+  /** paint shows the site select when the chosen engine has sites and the login field when it needs one. */
+  const paint=()=>{
+    const s=spec();
+    q('[data-pt-loginbox]',el).hidden=!(s&&s.needs_login);
+    q('[data-pt-sitebox]',el).hidden=!(s&&(s.sites||[]).length);
+  };
+  const sync=()=>partnerSyncTabs(el,r,drivers,opt);
+  sel.onchange=()=>{chosen=true; site.innerHTML=partnerSiteOptions(spec(),''); q('[data-pt-hint]',el).hidden=true; paint(); sync()};
+  site.onchange=()=>{paint(); sync()};
+  paint();
+  sync();
+  el.ptRehint=slug=>{
+    if(chosen||r.driver_id) return;
+    const h=partnerHint(r,drivers,slug);
+    sel.value=h?h.driver:'';
+    site.innerHTML=partnerSiteOptions(spec(),h&&h.site||'');
+    q('[data-pt-hint]',el).hidden=!h;
+    paint(); sync();
+  };
+  el.ptWireTabs=()=>{
+    qa('[data-pttab]',el).forEach(b=>b.onclick=()=>{
+      qa('[data-pttab]',el).forEach(x=>{
+        const on=x===b;
+        x.classList.toggle('on',on);
+        x.setAttribute('aria-selected',on?'true':'false');
+      });
+      qa('[data-ptpanel]',el).forEach(p=>{p.hidden=p.dataset.ptpanel!==b.dataset.pttab});
+    });
+  };
+  el.ptWireTabs();
+  const saveBtn=q('[data-pt-save]',el);
+  if(!id) saveBtn.disabled=true;
+  q('[data-pt-save]',el).onclick=async e=>{
+    const btn=e.currentTarget;
+    if(!id){ calloutSet(status,tr('pt.stats.need'),'err'); return }
+    const body={driver_id:sel.value, site:q('[data-pt-sitebox]',el).hidden?'':site.value, show_balance:show.checked, enabled:true};
+    if(key.value.trim()) body.token=key.value.trim();
+    if(loginEdited&&!q('[data-pt-loginbox]',el).hidden){body.login=login.value.trim(); body.login_set=true}
+    calloutSet(status,'');
+    btn.disabled=true;
+    try{
+      const row=await call('PUT','/api/partners/'+encodeURIComponent(id),body);
+      if(PARTNERS) PARTNERS.set(String(id),row);
+      const box=document.createElement('div');
+      box.innerHTML=partnerBlockHTML(row,k,drivers,opt);
+      const fresh=box.firstElementChild;
+      el.replaceWith(fresh);
+      partnerBind(fresh,row,drivers,opt);
+      if(typeof opt.onSaved==='function') opt.onSaved(row);
+      toast(tr('Saved'));
+    }catch(err){calloutSet(status,errText(err),'err'); btn.disabled=false}
+  };
+  const shownStat={v:null}, shownConv={v:null}, shownOff={v:null};
+  el.ptWireLoads=()=>{
+    const loadStat=q('[data-pt-load-stat]',el), csvStat=q('[data-pt-csv-stat]',el), outStat=q('[data-pt-result-stat]',el);
+    if(loadStat){
+      shownStat.v=null;
+      loadStat.onclick=async()=>{
+        const from=q('[data-pt-from]',el).value, to=q('[data-pt-to]',el).value;
+        const sliceEl=q('[data-pt-slice]',el), slice=sliceEl?sliceEl.value:'';
+        loadStat.disabled=true; if(csvStat) csvStat.disabled=true; shownStat.v=null;
+        outStat.innerHTML=`<p class="hint">${esc(tr('Loading…'))}</p>`;
+        try{
+          let url='/api/partners/'+encodeURIComponent(id)+'/stats?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to);
+          if(slice) url+='&slice='+encodeURIComponent(slice);
+          const d=await call('GET',url);
+          shownStat.v={rows:Array.isArray(d&&d.rows)?d.rows:[], from:(d&&d.from)||from, to:(d&&d.to)||to, slice:(d&&d.slice)||slice};
+          outStat.innerHTML=partnerStatsTable(shownStat.v.rows);
+          if(csvStat) csvStat.disabled=!shownStat.v.rows.length;
+        }catch(err){
+          outStat.innerHTML=calloutHTML('err',err&&err.status===409?tr('pt.stats.need'):errText(err));
+        }finally{loadStat.disabled=false}
+      };
+      if(csvStat) csvStat.onclick=()=>{
+        const s=shownStat.v;
+        if(!s||!s.rows.length) return;
+        const sheet=partnerStatsSheet(s.rows);
+        const tag=s.slice?'-'+s.slice:'';
+        download('partner-'+id+'-stats'+tag+'-'+s.from+'_'+s.to+'.csv', csvTable(sheet.heads,sheet.lines), 'text/csv');
+      };
+    }
+    const loadConv=q('[data-pt-load-conv]',el), csvConv=q('[data-pt-csv-conv]',el), outConv=q('[data-pt-result-conv]',el);
+    if(loadConv){
+      shownConv.v=null;
+      loadConv.onclick=async()=>{
+        const from=q('[data-pt-from-conv]',el).value, to=q('[data-pt-to-conv]',el).value;
+        loadConv.disabled=true; if(csvConv) csvConv.disabled=true; shownConv.v=null;
+        outConv.innerHTML=`<p class="hint">${esc(tr('Loading…'))}</p>`;
+        try{
+          const d=await call('GET','/api/partners/'+encodeURIComponent(id)+'/conversions?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));
+          shownConv.v={rows:Array.isArray(d&&d.rows)?d.rows:[], from:(d&&d.from)||from, to:(d&&d.to)||to};
+          outConv.innerHTML=partnerConvTable(shownConv.v.rows);
+          if(csvConv) csvConv.disabled=!shownConv.v.rows.length;
+        }catch(err){
+          outConv.innerHTML=calloutHTML('err',err&&err.status===409?tr('pt.stats.need'):errText(err));
+        }finally{loadConv.disabled=false}
+      };
+      if(csvConv) csvConv.onclick=()=>{
+        const s=shownConv.v;
+        if(!s||!s.rows.length) return;
+        const sheet=partnerConvSheet(s.rows);
+        download('partner-'+id+'-conversions-'+s.from+'_'+s.to+'.csv', csvTable(sheet.heads,sheet.lines), 'text/csv');
+      };
+    }
+    const loadOff=q('[data-pt-load-off]',el), csvOff=q('[data-pt-csv-off]',el), outOff=q('[data-pt-result-off]',el);
+    if(loadOff){
+      shownOff.v=null;
+      loadOff.onclick=async()=>{
+        loadOff.disabled=true; if(csvOff) csvOff.disabled=true; shownOff.v=null;
+        outOff.innerHTML=`<p class="hint">${esc(tr('Loading…'))}</p>`;
+        try{
+          const d=await call('GET','/api/partners/'+encodeURIComponent(id)+'/offers');
+          shownOff.v={rows:Array.isArray(d&&d.rows)?d.rows:[]};
+          outOff.innerHTML=partnerOffTable(shownOff.v.rows);
+          if(csvOff) csvOff.disabled=!shownOff.v.rows.length;
+        }catch(err){
+          outOff.innerHTML=calloutHTML('err',err&&err.status===409?tr('pt.stats.need'):errText(err));
+        }finally{loadOff.disabled=false}
+      };
+      if(csvOff) csvOff.onclick=()=>{
+        const s=shownOff.v;
+        if(!s||!s.rows.length) return;
+        const heads=[tr('pt.col.id'),tr('pt.col.title'),tr('pt.col.status')];
+        const lines=s.rows.map(x=>[String(x.id),x.title||'',x.status||'']);
+        download('partner-'+id+'-offers.csv', csvTable(heads,lines), 'text/csv');
+      };
+    }
+  };
+  el.ptWireLoads();
+}
+/**
+ * partnersPanel draws the Partners card of the integrations page: the networks whose integration is on, each with its
+ * Settings and Statistics tabs. The integration is switched on in the network form.
+ * @param {Element} host container for the card
+ * @param {function(): boolean} live false once this render is no longer current
+ * @returns {Promise<void>} a failed request shows a message inside the card
+ */
+async function partnersPanel(host,live){
+  if(!host) return;
+  const [drivers,rows]=await Promise.all([get('/api/partner-drivers',null), get('/api/partners',null)]);
+  if(!live()) return;
+  if(!Array.isArray(drivers)||!Array.isArray(rows)){host.innerHTML=calloutHTML('err',tr('pt.err.load')); return}
+  partnerRead(rows);
+  const on=rows.filter(r=>r.enabled);
+  if(!on.length){host.innerHTML=calloutHTML('info',tr(rows.length?'pt.card.empty':'pt.empty')); return}
+  host.innerHTML=`${calloutHTML('info',tr('pt.intro'))}<div id="pt-list">${on.map((r,i)=>partnerBlockHTML(r,i,drivers,{head:true})).join('')}</div>`;
+  qa('[data-ptnet]',host).forEach((el,i)=>partnerBind(el,on[i],drivers,{head:true}));
 }
 /* ---------- Checker: settings panel and the app block of a campaign ---------- */
 /** CHK_STATUSES maps each app status of the checker to the tone of its pill; an empty tone is the plain pill. */

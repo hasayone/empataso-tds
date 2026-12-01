@@ -105,6 +105,8 @@ var cookieRoutes = append([]string{
 	"GET /api/checker/status", "GET /api/checker/consoles",
 	"GET /api/checker/apps/{group}", "PUT /api/checker/apps/{group}",
 	"POST /api/checker/apps/{group}/create", "POST /api/checker/apps/{group}/refresh",
+	"GET /api/partner-drivers", "GET /api/partners", "PUT /api/partners/{id}",
+	"GET /api/partners/{id}/stats", "GET /api/partners/{id}/conversions", "GET /api/partners/{id}/offers",
 	"GET /api/docs/settings", "PUT /api/docs/settings",
 	"POST /api/affiliate-network-templates", "PUT /api/affiliate-network-templates/{id}",
 	"DELETE /api/affiliate-network-templates/{id}",
@@ -294,6 +296,12 @@ func addCatalogRoutes(m map[string]routeRule, rule func(section) routeRule, addC
 	m["GET /api/docs/settings"] = rule(secIntegrations)
 	m["PUT /api/docs/settings"] = rule(secIntegrations)
 	m["POST /api/cloudflare/test"] = rule(secIntegrations)
+	m["GET /api/partner-drivers"] = rule(secIntegrations)
+	m["GET /api/partners"] = rule(secIntegrations)
+	m["PUT /api/partners/{id}"] = rule(secIntegrations)
+	m["GET /api/partners/{id}/stats"] = rule(secIntegrations)
+	m["GET /api/partners/{id}/conversions"] = rule(secIntegrations)
+	m["GET /api/partners/{id}/offers"] = rule(secIntegrations)
 	m["GET /api/checker/settings"] = rule(secIntegrations)
 	m["PUT /api/checker/settings"] = rule(secIntegrations)
 	m["POST /api/checker/test"] = rule(secIntegrations)
