@@ -607,7 +607,7 @@ func (s *Server) handle(mux *http.ServeMux, pattern string, h http.Handler) {
 // A true value marks a sign-in route: it belongs to the browser session flow and an
 // API key has no use for it. None of them reads the Api-Key header.
 var publicRoutes = map[string]bool{
-	"GET /api/health": false, "GET /healthz": false, "GET /api/brand": false, "GET /api/brand/hover": false,
+	"GET /api/health": false, "GET /healthz": false, "GET /api/brand": false, "GET /api/brand/hover": false, "GET /api/brand/favicon": false,
 	"GET /docs": false, "GET /api/docs/openapi.json": false, "GET /api/docs/postman.json": false, "GET /api/docs.md": false, "GET /llms.txt": false,
 	"GET /api/setup": true, "POST /api/setup": true, "POST /api/login": true, "POST /api/recover": true,
 }

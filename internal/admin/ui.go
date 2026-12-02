@@ -21,6 +21,10 @@ const (
 	hoverFrameScaleMax = 16
 )
 
+// uiPutMaxBody — потолок тела PUT /api/ui.
+// Влезают data-URL логотипа, файл hover и файл фавикона вместе.
+const uiPutMaxBody = 3 << 20
+
 var uiMu sync.Mutex
 
 var (
@@ -47,6 +51,10 @@ type uiCompany struct {
 	HoverFrameX       *float64 `json:"hover_frame_x,omitempty"`
 	HoverFrameY       *float64 `json:"hover_frame_y,omitempty"`
 	HoverFrameScale   *float64 `json:"hover_frame_scale,omitempty"`
+	FaviconMode       string   `json:"favicon_mode,omitempty"`
+	HasFavicon        bool     `json:"has_favicon,omitempty"`
+	Favicon           *string  `json:"favicon,omitempty"`
+	ClearFavicon      *bool    `json:"clear_favicon,omitempty"`
 }
 
 type uiPrefs struct {
@@ -70,17 +78,17 @@ func defaultUIPrefs() uiPrefs {
 // A missing or empty file yields defaults. Invalid JSON returns an error.
 func readUI(path string) (uiPrefs, error) {
 	if path == "" {
-		return defaultUIPrefs(), nil
+		return presentedUI(defaultUIPrefs(), ""), nil
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return defaultUIPrefs(), nil
+			return presentedUI(defaultUIPrefs(), path), nil
 		}
 		return uiPrefs{}, err
 	}
 	if len(strings.TrimSpace(string(b))) == 0 {
-		return defaultUIPrefs(), nil
+		return presentedUI(defaultUIPrefs(), path), nil
 	}
 	var p uiPrefs
 	if err := json.Unmarshal(b, &p); err != nil {
@@ -93,14 +101,12 @@ func readUI(path string) (uiPrefs, error) {
 	if p.Company.Name == "" {
 		p.Company.Name = defaultCompanyName
 	}
-	if path != "" {
-		p.Company.HasLogoHover = companyHoverStored(path)
-	}
+	p.Company = presentCompany(p.Company, path)
 	return p, nil
 }
 
 func companyForDisk(c uiCompany) uiCompany {
-	out := uiCompany{Name: c.Name, Logo: c.Logo}
+	out := uiCompany{Name: c.Name, Logo: c.Logo, FaviconMode: c.FaviconMode}
 	if c.HoverFrameX != nil || c.HoverFrameY != nil || c.HoverFrameScale != nil {
 		x, y, s := float64(0), float64(0), float64(1)
 		if c.HoverFrameX != nil {
@@ -196,7 +202,33 @@ func normalizeUI(p *uiPrefs) error {
 			return errors.New("invalid hover frame y")
 		}
 	}
+	switch p.Company.FaviconMode {
+	case "", faviconModeLogo, faviconModeFile, faviconModeOriginal:
+	default:
+		return errors.New("invalid favicon mode")
+	}
 	return nil
+}
+
+// presentCompany fills derived brand fields and drops write-only favicon inputs.
+// c is the company read from disk or from a request. uiPath is the settings file; empty skips the file stat.
+// The returned value is safe to send to the client. The favicon bytes stay beside ui.json.
+func presentCompany(c uiCompany, uiPath string) uiCompany {
+	if uiPath != "" {
+		c.HasLogoHover = companyHoverStored(uiPath)
+		c.HasFavicon = companyFaviconStored(uiPath)
+	}
+	c.FaviconMode = storedFaviconMode(c.FaviconMode, c.Logo, c.HasFavicon)
+	c.LogoHover = nil
+	c.ClearLogoHover = nil
+	c.Favicon = nil
+	c.ClearFavicon = nil
+	return c
+}
+
+func presentedUI(p uiPrefs, path string) uiPrefs {
+	p.Company = presentCompany(p.Company, path)
+	return p
 }
 
 func writeUI(path string, p uiPrefs) error {
@@ -214,7 +246,7 @@ func writeUI(path string, p uiPrefs) error {
 
 func (s *Server) handleUIGet(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.UIPath == "" {
-		writeJSON(w, http.StatusOK, defaultUIPrefs())
+		writeJSON(w, http.StatusOK, presentedUI(defaultUIPrefs(), ""))
 		return
 	}
 	p, err := readUI(s.cfg.UIPath)
@@ -231,15 +263,24 @@ func (s *Server) handleUIPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var p uiPrefs
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&p); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, uiPutMaxBody)).Decode(&p); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad json")
 		return
 	}
 	hoverIn := p.Company.LogoHover
 	clearHover := p.Company.ClearLogoHover
+	faviconIn := p.Company.Favicon
+	clearFavicon := p.Company.ClearFavicon
+	modeIn := p.Company.FaviconMode
 	p.Company.LogoHover = nil
 	p.Company.ClearLogoHover = nil
+	p.Company.Favicon = nil
+	p.Company.ClearFavicon = nil
 	if err := normalizeUI(&p); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := validateCompanyFaviconPut(faviconIn); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -249,11 +290,16 @@ func (s *Server) handleUIPut(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if err := applyCompanyFaviconPut(s.cfg.UIPath, faviconIn, clearFavicon); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	p.Company.FaviconMode = effectiveFaviconMode(modeIn, p.Company.Logo, companyFaviconStored(s.cfg.UIPath))
 	if err := writeUI(s.cfg.UIPath, p); err != nil {
 		writeErr(w, http.StatusInternalServerError, "save error")
 		return
 	}
-	p.Company.HasLogoHover = companyHoverStored(s.cfg.UIPath)
+	p.Company = presentCompany(p.Company, s.cfg.UIPath)
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -262,17 +308,13 @@ func (s *Server) handleBrandGet(w http.ResponseWriter, r *http.Request) {
 	var company uiCompany
 	if s.cfg.UIPath == "" {
 		company = defaultUIPrefs().Company
-		writeJSON(w, http.StatusOK, company)
-		return
-	}
-	p, err := readUI(s.cfg.UIPath)
-	if err != nil {
-		company = defaultUIPrefs().Company
 	} else {
-		company = p.Company
+		p, err := readUI(s.cfg.UIPath)
+		if err != nil {
+			company = defaultUIPrefs().Company
+		} else {
+			company = p.Company
+		}
 	}
-	company.HasLogoHover = companyHoverStored(s.cfg.UIPath)
-	company.LogoHover = nil
-	company.ClearLogoHover = nil
-	writeJSON(w, http.StatusOK, company)
+	writeJSON(w, http.StatusOK, presentCompany(company, s.cfg.UIPath))
 }

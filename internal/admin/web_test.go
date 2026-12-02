@@ -228,8 +228,21 @@ func TestDashboardUIFiltersBrand(t *testing.T) {
 	if logoAt, hoverAt, favAt := strings.Index(set, `id="co-logo"`), strings.Index(set, `id="co-hover-wrap"`), strings.Index(set, `id="co-favicon-wrap"`); logoAt < 0 || hoverAt < logoAt || favAt < hoverAt {
 		t.Fatal("company card order is logo, hover, favicon")
 	}
-	must(t, html, "function applyBrandFavicon(", "favicon from company logo")
+	must(t, set, `id="co-fav-logo"`, "favicon from the logo")
+	must(t, set, `id="co-fav-file"`, "favicon own file")
+	must(t, set, `id="co-fav-original"`, "favicon original")
+	must(t, set, `type="checkbox" id="co-fav-logo"`, "favicon choices are checkboxes")
+	must(t, set, `type="checkbox" id="co-fav-file"`, "own file is a checkbox")
+	must(t, set, `type="checkbox" id="co-fav-original"`, "original is a checkbox")
+	if strings.Count(set, `id="co-fav-`) != 3 {
+		t.Fatal("favicon block has three modes")
+	}
+	must(t, set, "box.checked=true", "one favicon mode stays on")
+	must(t, html, "function applyBrandFavicon(", "favicon from company brand")
 	must(t, html, "function brandFaviconSquare(", "favicon keeps the logo aspect")
+	must(t, spaFunctionLine(html, "applyBrandFavicon"), "favicon_mode", "tab icon follows the favicon mode")
+	must(t, spaFunctionLine(html, "applyBrandFavicon"), "DEFAULT_FAVICON", "original mode restores the product icon")
+	must(t, spaFunctionLine(html, "applyBrandFavicon"), "/api/brand/favicon", "own file is the tab icon")
 	fav := spaFunctionLine(html, "brandFaviconSquare")
 	must(t, fav, "Math.max(w,h)", "favicon canvas is the long side")
 	must(t, fav, "ctx.drawImage(img,(side-w)/2,(side-h)/2,w,h)", "logo stays centered at its own size")
