@@ -328,6 +328,15 @@ func TestDashboardUIFiltersBrand(t *testing.T) {
 	must(t, set, "id=\"co-logo-rm\"", "company logo clear control")
 	must(t, html, "defaultCompany", "default company helper")
 	must(t, html, `let BRAND={name:''`, "BRAND defaults to an empty name")
+	must(t, html, "clear_image:true", "removing the profile picture deletes the stored file")
+	must(t, html, "viewW:ICON_VIEW,viewH:ICON_VIEW,round:true,guide:false", "profile frame uses the avatar slot without the logo eye")
+	must(t, html, `id="pi-image-rm"`, "profile picture remove control")
+	must(t, html, `id="pi-image-frame"`, "profile picture frame control")
+	must(t, html, `id="pi-image-still" alt="" draggable="false"`, "profile preview is the logo-sized image")
+	must(t, html, "#pi-image-wrap .filepick.on,#pi-image-wrap .filepick.on .filepick-prev{width:auto;max-width:100%}", "profile preview is not the 360px file row")
+	must(t, spaFunctionLine(html, "avatarHTML"), `class="avatar pi-av"`, "header image can take a frame")
+	must(t, spaFunctionLine(html, "applyHoverFrameToMedia"), "objectFit='contain'", "frame keeps the aspect")
+	mustNot(t, spaFunctionLine(html, "applyBrandFavicon"), "/api/me/icon", "profile image does not set the favicon")
 }
 
 // TestDashboardRecentClicks — the filter button is gone and the recent-clicks card reads the click log only with access.

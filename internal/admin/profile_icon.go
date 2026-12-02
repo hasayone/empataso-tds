@@ -33,17 +33,23 @@ var (
 var profileIconMu sync.Mutex
 
 type profileIconMeta struct {
-	Kind      string `json:"kind"`
-	Text      string `json:"text,omitempty"`
-	Mime      string `json:"mime,omitempty"`
-	HasGif    bool   `json:"has_gif"`
-	HoverMime string `json:"hover_mime,omitempty"`
+	Kind       string  `json:"kind"`
+	Text       string  `json:"text,omitempty"`
+	Mime       string  `json:"mime,omitempty"`
+	HasGif     bool    `json:"has_gif"`
+	HoverMime  string  `json:"hover_mime,omitempty"`
+	FrameX     float64 `json:"frame_x,omitempty"`
+	FrameY     float64 `json:"frame_y,omitempty"`
+	FrameScale float64 `json:"frame_scale,omitempty"`
 }
 
 type profileIconJSON struct {
-	Kind   string `json:"kind"`
-	Text   string `json:"text,omitempty"`
-	HasGif bool   `json:"has_gif"`
+	Kind       string  `json:"kind"`
+	Text       string  `json:"text,omitempty"`
+	HasGif     bool    `json:"has_gif"`
+	FrameX     float64 `json:"frame_x,omitempty"`
+	FrameY     float64 `json:"frame_y,omitempty"`
+	FrameScale float64 `json:"frame_scale,omitempty"`
 }
 
 // profileIconsDir returns the directory for per-user profile icons.
@@ -97,7 +103,20 @@ func profileIconSummary(dir, owner string) (profileIconJSON, error) {
 	if m.Kind == "" {
 		return profileIconJSON{}, nil
 	}
-	return profileIconJSON{Kind: m.Kind, Text: m.Text, HasGif: m.HasGif}, nil
+	return profileIconJSONFrom(m), nil
+}
+
+// profileIconJSONFrom copies stored icon metadata into the API shape.
+// m is the meta file. Frame fields are filled only when the icon is an image.
+// A zero frame is omitted by encoding, and the client treats a missing scale as 1.
+func profileIconJSONFrom(m profileIconMeta) profileIconJSON {
+	out := profileIconJSON{Kind: m.Kind, Text: m.Text, HasGif: m.HasGif}
+	if m.Kind == "image" {
+		out.FrameX = m.FrameX
+		out.FrameY = m.FrameY
+		out.FrameScale = m.FrameScale
+	}
+	return out
 }
 
 func decodeProfileDataURL(re *regexp.Regexp, raw string, maxURL, maxBytes int) (mime string, data []byte, err error) {
@@ -242,11 +261,68 @@ func (s *Server) profileIconConfigured() bool {
 }
 
 type iconPutBody struct {
-	Kind     *string `json:"kind"`
-	Text     *string `json:"text"`
-	Image    *string `json:"image"`
-	Gif      *string `json:"gif"`
-	ClearGif *bool   `json:"clear_gif"`
+	Kind       *string  `json:"kind"`
+	Text       *string  `json:"text"`
+	Image      *string  `json:"image"`
+	Gif        *string  `json:"gif"`
+	ClearGif   *bool    `json:"clear_gif"`
+	ClearImage *bool    `json:"clear_image"`
+	FrameX     *float64 `json:"frame_x"`
+	FrameY     *float64 `json:"frame_y"`
+	FrameScale *float64 `json:"frame_scale"`
+}
+
+// iconBodyClearsImage reports a request that drops the stored picture and does not replace it.
+// body is the PUT payload. A new image, or a switch to letter or emoji, is not a clear.
+func iconBodyClearsImage(body iconPutBody) bool {
+	if body.ClearImage == nil || !*body.ClearImage {
+		return false
+	}
+	if body.Image != nil && strings.TrimSpace(*body.Image) != "" {
+		return false
+	}
+	if body.Kind != nil {
+		kind := strings.TrimSpace(*body.Kind)
+		if kind != "" && kind != "image" {
+			return false
+		}
+	}
+	return true
+}
+
+// dropProfileImageFile removes the picture file for this user.
+// ud is the user directory. cur is the meta read before the request.
+// An image icon, or an empty one, takes the directory with it so a later save cannot restore the file.
+// A letter or emoji icon stays; only a leftover picture file is removed.
+// The JSON is the icon to return. An error is an OS failure.
+func dropProfileImageFile(ud string, cur profileIconMeta) (profileIconJSON, error) {
+	if cur.Kind == "image" || cur.Kind == "" {
+		if err := os.RemoveAll(ud); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return profileIconJSON{}, err
+		}
+		return profileIconJSON{}, nil
+	}
+	if err := os.Remove(filepath.Join(ud, "icon.bin")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return profileIconJSON{}, err
+	}
+	return profileIconJSONFrom(cur), nil
+}
+
+// storeProfileIconFrame copies a sent frame onto an image icon.
+// next is the meta about to be written. body is the PUT payload.
+// A letter, an emoji and a request without frame fields are left unchanged.
+func storeProfileIconFrame(next *profileIconMeta, body iconPutBody) {
+	if next == nil || next.Kind != "image" {
+		return
+	}
+	if body.FrameX == nil && body.FrameY == nil && body.FrameScale == nil {
+		return
+	}
+	x, y, s, ok := hoverFrameTriple(body.FrameX, body.FrameY, body.FrameScale)
+	if !ok {
+		return
+	}
+	next.FrameX, next.FrameY, next.FrameScale = *x, *y, *s
 }
 
 func (s *Server) handleMeIconGet(w http.ResponseWriter, r *http.Request) {
@@ -293,6 +369,19 @@ func (s *Server) handleMeIconPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next := cur
+	if iconBodyClearsImage(body) {
+		out, err := dropProfileImageFile(ud, cur)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "save error")
+			return
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	if err := rejectHoverFrame(body.FrameX, body.FrameY, body.FrameScale); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if body.Kind != nil {
 		kind := strings.TrimSpace(*body.Kind)
 		switch kind {
@@ -390,11 +479,12 @@ func (s *Server) handleMeIconPut(w http.ResponseWriter, r *http.Request) {
 			next.HoverMime = mime
 		}
 	}
+	storeProfileIconFrame(&next, body)
 	if err := writeProfileIconMeta(ud, next); err != nil {
 		writeErr(w, http.StatusInternalServerError, "save error")
 		return
 	}
-	writeJSON(w, http.StatusOK, profileIconJSON{Kind: next.Kind, Text: next.Text, HasGif: next.HasGif})
+	writeJSON(w, http.StatusOK, profileIconJSONFrom(next))
 }
 
 func (s *Server) handleMeIconImage(w http.ResponseWriter, r *http.Request) {

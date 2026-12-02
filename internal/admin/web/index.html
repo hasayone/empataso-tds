@@ -667,6 +667,11 @@ try{var t=localStorage.getItem('emtds-theme');if(t)document.documentElement.setA
   .hover-frame-handle:active{transform:none}
   .hover-frame-handle[data-corner="nw"],.hover-frame-handle[data-corner="se"]{cursor:nwse-resize}
   .hover-frame-handle[data-corner="ne"],.hover-frame-handle[data-corner="sw"]{cursor:nesw-resize}
+  #pi-image-wrap .filepick.on,#pi-image-wrap .filepick.on .filepick-prev{width:auto;max-width:100%}
+  #pi-image-wrap .filepick-prev{align-items:center}
+  .hover-frame-viewport.pi-icon-still{width:28px;height:28px;border-radius:50%}
+  .hover-frame-viewport.pi-icon-still .hover-media{height:28px}
+  .hover-frame-pop .pi-icon-pop{border-radius:50%}
   .co-favicon{width:32px;height:32px;display:block;object-fit:contain;background:transparent}
   #co-favicon-modes{margin-bottom:8px}
   .brand:hover{text-decoration:none}
@@ -694,6 +699,8 @@ try{var t=localStorage.getItem('emtds-theme');if(t)document.documentElement.setA
   #userbtn{position:relative;overflow:visible} .sigdot{position:absolute;top:3px;left:25px;box-shadow:0 0 0 2px var(--surface)} .ic.sig-bad{color:var(--bad)} .ic.sig-warn{color:var(--warn)}
   .avatar{width:28px;height:28px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:12px;text-transform:uppercase}
   #userbtn .avatar img{width:28px;height:28px;border-radius:50%;object-fit:cover;display:block;background:transparent}
+  #userbtn .avatar.pi-av{position:relative;overflow:hidden;display:block}
+  #userbtn .avatar.pi-av img{position:absolute;left:50%;top:50%;width:auto;height:28px;max-width:none;border-radius:0;object-fit:contain;background:transparent}
   .avatar-hover-gif{position:absolute;bottom:calc(100% + 2px);left:50%;transform:translateX(-50%);height:72px;width:auto;max-width:min(160px,40vw);max-height:96px;object-fit:contain;border-radius:8px;pointer-events:none;z-index:90;box-shadow:0 4px 16px color-mix(in srgb,var(--fg) 25%,transparent)}
   main{max-width:var(--main-w);margin:0 auto;padding:24px var(--main-pad) 96px}
   .ph{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap;min-height:34px}
@@ -2318,7 +2325,7 @@ function profileLetter(raw){
 function avatarHTML(me){
   const user=me&&me.user;
   const k=me&&me.icon_kind;
-  if(k==='image') return `<img class="avatar" alt="" src="/api/me/icon/image">`;
+  if(k==='image') return `<span class="avatar pi-av"><img alt="" draggable="false" src="/api/me/icon/image?t=${encodeURIComponent(me.icon_rev||0)}"></span>`;
   if(k==='emoji') return `<span class="avatar">${esc(me.icon_text||(user||'a')[0])}</span>`;
   if(k==='letter') return `<span class="avatar">${esc(profileLetter(me&&me.icon_text)||(user||'a')[0])}</span>`;
   return `<span class="avatar">${esc((user||'a')[0])}</span>`;
@@ -2331,6 +2338,7 @@ const PROFILE_HOVER_TYPE=/^image\/(gif|png|jpeg|webp|svg\+xml)$/i;
 const PROFILE_EMOJIS='😀😃😄😁😊🙂😉😍🤩😎🤔😮🚀⭐🔥💎🎯💰📈🎉❤️👍🏆🌟✨🍀🎲🐱🐶🦊🐼🦄🌈☀️🌙⚡️💡🔔🎁🏅🛡️🎮🎵🎬📱💻🌍🔑🍕☕️🌸🍀'.split('');
 const LOGO_VIEW_H=26;
 const LOGO_VIEW_W=120;
+const ICON_VIEW=28;
 const HOVER_SCALE_MIN=0.05;
 const HOVER_SCALE_MAX=16;
 const HOVER_HANDLE=16;
@@ -2380,19 +2388,36 @@ function hoverDarkFrameBody(frame){
   const f=normHoverFrame(frame);
   return {hover_dark_frame_x:f.x,hover_dark_frame_y:f.y,hover_dark_frame_scale:f.s};
 }
+/** iconFrameFromME reads the saved profile-image frame. A missing scale becomes 1.
+ * @param {object|null} me session payload
+ * @returns {{x:number,y:number,s:number}} offsets in the avatar slot */
+function iconFrameFromME(me){
+  me=me&&typeof me==='object'?me:{};
+  if(me.icon_frame&&typeof me.icon_frame==='object') return normHoverFrame(me.icon_frame);
+  return normHoverFrame({x:me.icon_frame_x,y:me.icon_frame_y,s:me.icon_frame_scale});
+}
+/** iconFrameBody builds PUT /api/me/icon frame fields.
+ * @param {{x?:number,y?:number,s?:number}|null|undefined} frame avatar slot offsets
+ * @returns {{frame_x:number,frame_y:number,frame_scale:number}} */
+function iconFrameBody(frame){
+  const f=normHoverFrame(frame);
+  return {frame_x:f.x,frame_y:f.y,frame_scale:f.s};
+}
 /** applyHoverFrameToMedia positions animated hover media inside the logo viewport.
  * @param {HTMLImageElement|null} im hover img or object
  * @param {{x?:number,y?:number,s?:number}|null|undefined} frame offsets in header pixels
  * @param {number} [scale] editor scale; 1 matches the header slot
+ * @param {number} [viewH] slot height in header pixels; the logo slot is used when omitted
  * @returns {void} */
-function applyHoverFrameToMedia(im,frame,scale){
+function applyHoverFrameToMedia(im,frame,scale,viewH){
   if(!im) return;
   const f=normHoverFrame(frame);
   const k=scale>0?scale:1;
+  const slot=viewH>0?viewH:LOGO_VIEW_H;
   im.style.position='absolute';
   im.style.left='50%';
   im.style.top='50%';
-  im.style.height=(LOGO_VIEW_H*k)+'px';
+  im.style.height=(slot*k)+'px';
   im.style.width='auto';
   im.style.maxWidth='none';
   im.style.objectFit='contain';
@@ -2476,21 +2501,29 @@ function bindHoverFrameEditor(vp,media,frame,onChange,scale){
     onChange();
   },{passive:false});
 }
-/** openHoverFrameDialog pans and zooms the hover animation in a window.
+/** openHoverFrameDialog pans and zooms media in the hover window.
  * Stored offsets stay in header pixels. scale only enlarges the editor.
- * @param {{frame:{x:number,y:number,s:number},src:string,logo:string}} opts live frame, media URL and logo underlay
+ * opts.guide false omits the logo underlay eye. opts.viewW and opts.viewH are the header slot; the logo slot is the default.
+ * @param {{frame:{x:number,y:number,s:number},src:string,logo?:string,guide?:boolean,viewW?:number,viewH?:number,round?:boolean,title?:string,onApply?:function}} opts live frame and media
  * @returns {void} */
 function openHoverFrameDialog(opts){
   if(!opts||!opts.frame||q('.hover-frame-pop')) return;
   const frame=opts.frame;
   const draft=normHoverFrame(frame);
-  const k=Math.max(2,Math.min(6,(Math.min(720,(window.innerWidth||800)*0.86))/LOGO_VIEW_W));
-  const w=Math.round(LOGO_VIEW_W*k), h=Math.round(LOGO_VIEW_H*k);
+  const viewW=opts.viewW>0?opts.viewW:LOGO_VIEW_W;
+  const viewH=opts.viewH>0?opts.viewH:LOGO_VIEW_H;
+  let k=Math.max(2,Math.min(6,(Math.min(720,(window.innerWidth||800)*0.86))/viewW));
+  if(viewW<LOGO_VIEW_W && viewW*k<280) k=Math.min(12, 280/viewW);
+  const w=Math.round(viewW*k), h=Math.round(viewH*k);
+  const showGuide=opts.guide!==false;
   const handleBtns=['nw','ne','sw','se'].map(c=>`<button type="button" class="hover-frame-handle" data-corner="${c}" aria-label="${esc(tr('company.hover.resize'))}" title="${esc(tr('company.hover.resize'))}"></button>`).join('');
+  const underHTML=showGuide?'<img class="logo hover-under" id="co-hover-under" alt="" hidden>':'';
+  const eyeHTML=showGuide?`<button type="button" class="icon sm ghost" id="co-hover-guide" title="${esc(tr('company.hover.guide'))}" aria-label="${esc(tr('company.hover.guide'))}" aria-pressed="false">${icon('eye')}</button>`:'';
+  const vpClass='hover-frame-viewport'+(opts.round?' pi-icon-pop':'');
   const sc=$('<div class="scrim" style="z-index:74"></div>');
-  const m=$(`<div class="modal hover-frame-pop" role="dialog" style="width:min(780px,92vw)"><h3>${esc(tr('company.hover.frame'))}</h3>
-    <div class="hover-frame-stage" id="co-hover-stage" style="width:${w}px;height:${h}px"><div class="hover-frame-viewport" id="co-hover-viewport" style="width:${w}px;height:${h}px"><img class="logo hover-under" id="co-hover-under" alt="" hidden><img class="hover-media" id="co-hover-media" alt="" draggable="false"></div>${handleBtns}</div>
-    <div class="row" style="margin-top:10px"><button type="button" class="icon sm ghost" id="co-hover-guide" title="${esc(tr('company.hover.guide'))}" aria-label="${esc(tr('company.hover.guide'))}" aria-pressed="false">${icon('eye')}</button><div class="spacer"></div><button type="button" data-no>${tr('Cancel')}</button><button type="button" class="primary" data-yes>${esc(tr('company.hover.apply'))}</button></div></div>`);
+  const m=$(`<div class="modal hover-frame-pop" role="dialog" style="width:min(780px,92vw)"><h3>${esc(opts.title||tr('company.hover.frame'))}</h3>
+    <div class="hover-frame-stage" id="co-hover-stage" style="width:${w}px;height:${h}px"><div class="${vpClass}" id="co-hover-viewport" style="width:${w}px;height:${h}px">${underHTML}<img class="hover-media" id="co-hover-media" alt="" draggable="false"></div>${handleBtns}</div>
+    <div class="row" style="margin-top:10px">${eyeHTML}<div class="spacer"></div><button type="button" data-no>${tr('Cancel')}</button><button type="button" class="primary" data-yes>${esc(tr('company.hover.apply'))}</button></div></div>`);
   let dead=false, guide=false;
   const done=()=>{if(dead)return; dead=true; window.removeEventListener('hashchange',onHash); sc.remove(); m.remove(); document.removeEventListener('keydown',key,true)};
   const onHash=()=>done();
@@ -2499,12 +2532,12 @@ function openHoverFrameDialog(opts){
   const paint=()=>{
     if(media){
       if(media.getAttribute('src')!==(opts.src||'')) media.src=opts.src||'';
-      applyHoverFrameToMedia(media,draft,k);
+      applyHoverFrameToMedia(media,draft,k,viewH);
       placeHoverFrameHandles(stage,media);
     }
     if(under){
-      under.style.height=(LOGO_VIEW_H*k)+'px';
-      under.style.maxWidth=(LOGO_VIEW_W*k)+'px';
+      under.style.height=(viewH*k)+'px';
+      under.style.maxWidth=(viewW*k)+'px';
       under.style.width='auto';
       if(opts.logo) under.src=opts.logo; else under.removeAttribute('src');
       under.hidden=!guide||!opts.logo;
@@ -2609,6 +2642,8 @@ function paintUserChrome(){
   const sig=q('#sigdot',btn);
   const sigOpen=sig&&!sig.hidden;
   btn.innerHTML=`${avatarHTML(ME)}<span class="dot sigdot" id="sigdot"${sigOpen?'':' hidden'}></span>${icon('down')}`;
+  const av=q('.pi-av img',btn);
+  if(av) applyHoverFrameToMedia(av, iconFrameFromME(ME), 1, ICON_VIEW);
   btn.onclick=e=>{e.stopPropagation(); menu(e.currentTarget, userMenuItems(USER))};
   if(typeof sigPaint==='function') sigPaint();
 }
@@ -26851,20 +26886,88 @@ function settings(){
     const preview=q('#pi-preview',card), textIn=q('#pi-text',card), imgFile=q('#pi-image',card);
     const imgPick=q('#pi-image-pick',card), imgPrev=q('#pi-image-prev',card), imgName=q('#pi-image-name',card);
     const emojiPick=q('#pi-emoji-pick',card);
-    let imgDraft='';
+    let imgDraft='', imgCleared=false, dropToken=0;
+    let piFrame=iconFrameFromME(ME);
   const paintEmojiPick=()=>{
       if(!emojiPick) return;
       const cur=(textIn&&textIn.value||'').trim();
       emojiPick.innerHTML=PROFILE_EMOJIS.map(e=>`<button type="button" class="emoji-btn${cur===e?' on':''}">${e}</button>`).join('');
       qa('.emoji-btn',emojiPick).forEach(btn=>{btn.onclick=()=>{if(textIn) textIn.value=btn.textContent||''; paintEmojiPick(); syncFields();};});
     };
+    const imageSrc=()=>imgDraft||(!imgCleared&&ME&&ME.icon_kind==='image'?'/api/me/icon/image?t='+(ME.icon_rev||0):'');
+    const openPiFrame=()=>{
+      const src=imageSrc();
+      if(!src) return;
+      openHoverFrameDialog({frame:piFrame,src,viewW:ICON_VIEW,viewH:ICON_VIEW,round:true,guide:false,onApply:paintImgPrev});
+    };
+    const dropImage=async()=>{
+      const token=++dropToken;
+      const had=!!(ME&&ME.icon_kind==='image');
+      const snap=had?{kind:ME.icon_kind,text:ME.icon_text||'',gif:!!ME.has_icon_gif,x:ME.icon_frame_x,y:ME.icon_frame_y,s:ME.icon_frame_scale,rev:ME.icon_rev||0}:null;
+      imgDraft='';
+      imgCleared=true;
+      piFrame=normHoverFrame(null);
+      if(imgFile) imgFile.value='';
+      if(imgName) imgName.textContent=tr('land.nofile');
+      if(had&&ME){
+        ME.icon_kind='';
+        ME.icon_text='';
+        ME.has_icon_gif=false;
+        ME.icon_frame_x=0;
+        ME.icon_frame_y=0;
+        ME.icon_frame_scale=1;
+        paintUserChrome();
+      }
+      paintImgPrev();
+      if(!had) return;
+      try{
+        const saved=await call('PUT','/api/me/icon',{clear_image:true});
+        if(token!==dropToken||!imgCleared) return;
+        ME.icon_kind=saved&&saved.kind||'';
+        ME.icon_text=saved&&saved.text||'';
+        ME.has_icon_gif=!!(saved&&saved.has_gif);
+        ME.icon_frame_x=0;
+        ME.icon_frame_y=0;
+        ME.icon_frame_scale=1;
+        ME.icon_rev=(ME.icon_rev||0)+1;
+        paintUserChrome();
+      }catch(e){
+        if(token!==dropToken) return;
+        imgCleared=false;
+        if(snap&&ME){
+          ME.icon_kind=snap.kind;
+          ME.icon_text=snap.text;
+          ME.has_icon_gif=snap.gif;
+          ME.icon_frame_x=snap.x;
+          ME.icon_frame_y=snap.y;
+          ME.icon_frame_scale=snap.s;
+          ME.icon_rev=snap.rev;
+          piFrame=iconFrameFromME(ME);
+        }
+        paintImgPrev();
+        paintUserChrome();
+        toast(apiErrText(e),true);
+      }
+    };
     const paintImgPrev=()=>{
       if(!imgPrev) return;
-      const src=imgDraft||(ME&&ME.icon_kind==='image'?'/api/me/icon/image':'');
-      imgPrev.innerHTML=src?`<img class="avatar" alt="" src="${esc(src)}"><button type="button" class="icon sm ghost" id="pi-image-rm" title="${esc(tr('Remove'))}" aria-label="${esc(tr('Remove'))}">${icon('x')}</button>`:'';
-      syncFilePickState(imgPick, !!src);
-      const rm=q('#pi-image-rm',imgPrev);
-      if(rm) rm.onclick=()=>{imgDraft=''; if(imgFile) imgFile.value=''; if(imgName) imgName.textContent=tr('land.nofile'); paintImgPrev(); syncFields();};
+      const src=imageSrc();
+      if(!src){
+        imgPrev.classList.remove('has-hover-frame');
+        imgPrev.innerHTML='';
+        syncFilePickState(imgPick, false);
+        return;
+      }
+      imgPrev.classList.add('has-hover-frame');
+      imgPrev.innerHTML=`<div class="hover-frame-row"><img class="logo" id="pi-image-still" alt="" draggable="false" title="${esc(tr('company.hover.frame'))}"><div class="hover-frame-acts"><button type="button" class="icon sm ghost" id="pi-image-frame" title="${esc(tr('company.hover.frame'))}" aria-label="${esc(tr('company.hover.frame'))}">${icon('scan')}</button><button type="button" class="icon sm ghost" id="pi-image-rm" title="${esc(tr('Remove'))}" aria-label="${esc(tr('Remove'))}">${icon('x')}</button></div></div>`;
+      const still=q('#pi-image-still',imgPrev), frameBtn=q('#pi-image-frame',imgPrev), rm=q('#pi-image-rm',imgPrev);
+      if(still){
+        still.src=src;
+        still.onclick=openPiFrame;
+      }
+      if(frameBtn) frameBtn.onclick=openPiFrame;
+      if(rm) rm.onclick=()=>{ dropImage(); };
+      syncFilePickState(imgPick, true);
     };
     const syncFields=()=>{
       const k=kind&&kind.value||'letter';
@@ -26941,12 +27044,34 @@ function settings(){
         if(!f){imgDraft=''; if(imgName) imgName.textContent=tr('land.nofile'); paintImgPrev(); syncFields(); return}
         if(f.size>200*1024){toast(tr('company.logo.big'),true); imgFile.value=''; return}
         const rd=new FileReader();
-        rd.onload=()=>{ imgDraft=String(rd.result||''); if(imgName) imgName.textContent=f.name; paintImgPrev(); syncFields(); };
+        rd.onload=()=>{
+          imgDraft=String(rd.result||'');
+          imgCleared=false;
+          dropToken++;
+          piFrame=normHoverFrame(null);
+          if(imgName) imgName.textContent=f.name;
+          paintImgPrev();
+          syncFields();
+        };
         rd.readAsDataURL(f);
       };
     }
-    const applyMeIcon=async(saved)=>{
-      if(saved){ ME.icon_kind=saved.kind||''; ME.icon_text=saved.text||''; }
+    const applyMeIcon=saved=>{
+      if(!ME) return;
+      if(saved){
+        ME.icon_kind=saved.kind||'';
+        ME.icon_text=saved.text||'';
+        ME.has_icon_gif=!!saved.has_gif;
+        ME.icon_frame_x=Number(saved.frame_x)||0;
+        ME.icon_frame_y=Number(saved.frame_y)||0;
+        ME.icon_frame_scale=saved.frame_scale>0?clampHoverScale(saved.frame_scale):1;
+        ME.icon_rev=(ME.icon_rev||0)+1;
+      }
+      if(ME.icon_kind==='image'){
+        imgCleared=false;
+        imgDraft='';
+        piFrame=iconFrameFromME(ME);
+      }
       paintUserChrome();
     };
     const piSave=q('#pi-save',card);
@@ -26960,13 +27085,20 @@ function settings(){
         body.text=t;
       }
       if(k==='image'){
-        if(imgDraft) body.image=imgDraft;
-        else if(ME&&ME.icon_kind==='image'){ /* keep stored image */ }
-        else {toast(tr('company.logo.big'),true); return}
+        if(imgDraft){
+          body.image=imgDraft;
+          Object.assign(body, iconFrameBody(piFrame));
+        }else if(imgCleared){
+          delete body.kind;
+          body.clear_image=true;
+        }else if(ME&&ME.icon_kind==='image'){
+          Object.assign(body, iconFrameBody(piFrame));
+        }else {toast(tr('company.logo.big'),true); return}
       }
       try{
         const saved=await call('PUT','/api/me/icon',body);
-        await applyMeIcon(saved);
+        applyMeIcon(saved);
+        if(kind&&kind.value==='image') paintImgPrev();
         toast(tr('Saved'));
       }catch(e){ toast(apiErrText(e),true); }
     };

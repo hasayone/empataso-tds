@@ -214,9 +214,12 @@ type meResponse struct {
 	// UniqMaxSeconds is the ceiling of the uniqueness window in Redis; a campaign
 	// window above it counts for this long.
 	UniqMaxSeconds int `json:"uniq_max_seconds"`
-	IconKind       string `json:"icon_kind,omitempty"`
-	IconText       string `json:"icon_text,omitempty"`
-	HasIconGif     bool   `json:"has_icon_gif,omitempty"`
+	IconKind       string  `json:"icon_kind,omitempty"`
+	IconText       string  `json:"icon_text,omitempty"`
+	HasIconGif     bool    `json:"has_icon_gif,omitempty"`
+	IconFrameX     float64 `json:"icon_frame_x,omitempty"`
+	IconFrameY     float64 `json:"icon_frame_y,omitempty"`
+	IconFrameScale float64 `json:"icon_frame_scale,omitempty"`
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
@@ -275,6 +278,9 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		out.IconKind = icon.Kind
 		out.IconText = icon.Text
 		out.HasIconGif = icon.HasGif
+		out.IconFrameX = icon.FrameX
+		out.IconFrameY = icon.FrameY
+		out.IconFrameScale = icon.FrameScale
 	}
 	writeJSON(w, http.StatusOK, out)
 }

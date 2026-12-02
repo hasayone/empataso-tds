@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -231,6 +232,64 @@ func TestProfileIconLetterLatin(t *testing.T) {
 	code, raw = put("7")
 	if code != http.StatusBadRequest {
 		t.Fatalf("digit want 400 got %d %s", code, raw)
+	}
+}
+
+func TestProfileIconClearImageAndFrame(t *testing.T) {
+	s, c, csrf, base := profileIconServer(t)
+	bin := filepath.Join(s.cfg.ProfileIconsDir, "env:admin", "icon.bin")
+	code, raw := userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"kind":"image","image":"`+testIconPNG+`"}`)
+	if code != http.StatusOK {
+		t.Fatalf("put image %d %s", code, raw)
+	}
+	if _, err := os.Stat(bin); err != nil {
+		t.Fatalf("icon file: %v", err)
+	}
+	code, raw = userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"kind":"image","frame_x":4,"frame_y":-2,"frame_scale":1.5}`)
+	if code != http.StatusOK || !strings.Contains(string(raw), `"frame_x":4`) || !strings.Contains(string(raw), `"frame_scale":1.5`) {
+		t.Fatalf("frame %d %s", code, raw)
+	}
+	code, _ = userJSON(t, c, http.MethodGet, base+"/api/me/icon/image", csrf, "")
+	if code != http.StatusOK {
+		t.Fatalf("image kept %d", code)
+	}
+	code, raw = userJSON(t, c, http.MethodGet, base+"/api/me", csrf, "")
+	if code != http.StatusOK || !strings.Contains(string(raw), `"icon_frame_scale":1.5`) {
+		t.Fatalf("me frame %d %s", code, raw)
+	}
+	code, raw = userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"kind":"image","frame_scale":99}`)
+	if code != http.StatusBadRequest {
+		t.Fatalf("bad scale %d %s", code, raw)
+	}
+	code, raw = userJSON(t, c, http.MethodGet, base+"/api/me/icon", csrf, "")
+	if code != http.StatusOK || !strings.Contains(string(raw), `"frame_scale":1.5`) {
+		t.Fatalf("scale kept %d %s", code, raw)
+	}
+	code, raw = userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"clear_image":true}`)
+	if code != http.StatusOK || strings.Contains(string(raw), `"kind":"image"`) {
+		t.Fatalf("clear %d %s", code, raw)
+	}
+	if _, err := os.Stat(bin); !os.IsNotExist(err) {
+		t.Fatalf("icon file still present: %v", err)
+	}
+	code, _ = userJSON(t, c, http.MethodGet, base+"/api/me/icon/image", csrf, "")
+	if code != http.StatusNotFound {
+		t.Fatalf("image after clear %d", code)
+	}
+	code, raw = userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"kind":"image"}`)
+	if code != http.StatusBadRequest {
+		t.Fatalf("empty image save %d %s", code, raw)
+	}
+	if _, err := os.Stat(bin); !os.IsNotExist(err) {
+		t.Fatalf("empty save restored the file: %v", err)
+	}
+	code, raw = userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"kind":"letter","text":"Q"}`)
+	if code != http.StatusOK {
+		t.Fatalf("letter %d %s", code, raw)
+	}
+	code, raw = userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"clear_image":true}`)
+	if code != http.StatusOK || !strings.Contains(string(raw), `"text":"Q"`) {
+		t.Fatalf("letter kept %d %s", code, raw)
 	}
 }
 
