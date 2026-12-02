@@ -17710,6 +17710,7 @@ function paintCatalogDock(cfg){
   const pages=Math.max(1, Math.ceil(rows.length/size)||1);
   const folded=foldPackedMetrics(rows.map(r=>cfg.metricsOf(r)));
   paintMetricSum(box, folded.acc, folded.ready, prefix==='net'?{partnerDock:true,colsKind:'networks'}:null);
+  if(prefix==='net') partnerTotalsRefresh();
   const from=rows.length?index*size+1:0;
   const to=Math.min(rows.length, (index+1)*size);
   page.innerHTML=`<button type="button" class="icon sm" id="${prefix}prev" title="${tr('Newer')}" aria-label="${tr('Newer')}" ${index<=0?'disabled':''}>${icon('back')}</button>
@@ -28088,6 +28089,7 @@ async function landings(arg,live){
 }
 let NET_SORT={k:'',dir:-1}, NET_PAGE=50, NET_PAGE_I=0;
 async function networks(arg,live){
+  NET_PAINT=null;
   if(!tableShown('#networks-grid')){
     const v=view();
     if(v){document.body.classList.add('has-flowdock'); v.innerHTML=networksListWait()}
@@ -28272,6 +28274,8 @@ async function networks(arg,live){
     if(!!(saved&&saved.enabled)===flag.checked) return;
     const row=await call('PUT','/api/partners/'+encodeURIComponent(netId), {enabled:flag.checked});
     if(PARTNERS) PARTNERS.set(String(netId), row);
+    partnerRowsTouched();
+    partnerTotalsRefresh();
   };
   /**
    * bindNetIntegration wires the Integration checkbox and the tab it shows. The tab appears for a saved network while the
@@ -28499,6 +28503,7 @@ async function networks(arg,live){
   q('[data-col-gear="networks"]').onclick=()=>openCols('networks', ()=>{if(live()) paintTable()});
   q('#netexport').onclick=e=>{e.stopPropagation(); if(MENU){closeMenu();return} const hit=searchedNetwork(rows); menu(e.currentTarget, networkExportItems(hit, asHTML=>exportNetworkOffers(hit, offers, asHTML)), 'end')};
   bindCatalogBar('networks', rows, ()=>{NET_PAGE_I=0; paintTable()}, async()=>{NETS=null; await render()});
+  NET_PAINT=()=>{if(live()) paintTable()};
   paintTable();
   if(CAT_NEW_GROUP.networks) openNet(null);
   openRouted('networks', 'networks', rows, arg, n=>{edit=n.id; paintTable(); openNet(edit)});
@@ -30767,6 +30772,7 @@ const PARTNER_TONES={ok:'ok',auth_error:'bad',format_changed:'bad',platform_erro
  */
 function partnerRead(list){
   PARTNERS=Array.isArray(list)?new Map(list.map(r=>[String(r.network_id),r])):null;
+  partnerRowsTouched();
 }
 /**
  * partnerLoad reads the partners rows for the networks table. An account without the integrations section does not ask.
@@ -30781,8 +30787,70 @@ async function partnerLoad(){
  * @returns {Promise<void>}
  */
 async function partnerTotalsLoad(){
-  if(!pageAllowed(ME,'integrations')){PARTNER_TOTALS=null; return}
+  if(!pageAllowed(ME,'integrations')){PARTNER_TOTALS=null; PARTNER_TOTALS_STAMP=PARTNER_ROWS_STAMP; return}
+  const stamp=PARTNER_ROWS_STAMP;
   PARTNER_TOTALS=await get('/api/partners/totals',null);
+  if(stamp===PARTNER_ROWS_STAMP) PARTNER_TOTALS_STAMP=stamp;
+}
+/** PARTNER_ROWS_STAMP grows when the partner rows change, so the footer does not keep an older totals answer. */
+let PARTNER_ROWS_STAMP=0;
+/** PARTNER_TOTALS_STAMP is the rows stamp that the current PARTNER_TOTALS was loaded for. */
+let PARTNER_TOTALS_STAMP=0;
+/** PARTNER_TOTALS_GAP_STAMP is the rows stamp already re-read because a column had amounts and the total was null. */
+let PARTNER_TOTALS_GAP_STAMP=-1;
+/** PARTNER_TOTALS_FLY is the totals reload already in flight. */
+let PARTNER_TOTALS_FLY=null;
+/** NET_PAINT redraws the networks list while that page is current. It is null on every other page. */
+let NET_PAINT=null;
+/**
+ * partnerRowsTouched marks the partner rows as newer than the loaded USD totals.
+ * @returns {void}
+ */
+function partnerRowsTouched(){
+  PARTNER_ROWS_STAMP++;
+}
+/**
+ * partnerTotalsGap reports whether an enabled balance column has amounts while its USD total is still null.
+ * A null total is a dash. Zero is an amount, so a column of zeros is not a gap once the total is 0.
+ * @returns {boolean} true when the footer would dash a column that already has numbers
+ */
+function partnerTotalsGap(){
+  const cols=[['bal_balance','balance_usd'],['bal_hold','hold_usd'],['bal_available','available_usd']];
+  const on=id=>{
+    const c=loadCols('networks').find(x=>x.id===id);
+    return !!(c&&c.on&&colShown('networks',c));
+  };
+  if(!PARTNERS) return false;
+  for(const [col,key] of cols){
+    if(!on(col)) continue;
+    if(PARTNER_TOTALS&&PARTNER_TOTALS[key]!=null) continue;
+    for(const r of PARTNERS.values()){
+      const m=partnerAmounts(r, PARTNER_KEYS[col]);
+      if(!m) continue;
+      for(const v of Object.values(m)) if(Number.isFinite(+v)) return true;
+    }
+  }
+  return false;
+}
+/**
+ * partnerTotalsRefresh reads GET /api/partners/totals again when the rows changed, or once when a visible
+ * balance column has amounts and that sum is still null. It then redraws the networks list.
+ * A read already in flight is not started again. The three sums stay the server totals and are not added together.
+ * @returns {void}
+ */
+function partnerTotalsRefresh(){
+  const behind=PARTNER_TOTALS_STAMP!==PARTNER_ROWS_STAMP;
+  const gap=partnerTotalsGap()&&PARTNER_TOTALS_GAP_STAMP!==PARTNER_ROWS_STAMP;
+  if(!behind&&!gap) return;
+  if(PARTNER_TOTALS_FLY) return;
+  const stamp=PARTNER_ROWS_STAMP;
+  const prev=JSON.stringify(PARTNER_TOTALS);
+  PARTNER_TOTALS_FLY=partnerTotalsLoad().finally(()=>{PARTNER_TOTALS_FLY=null}).then(()=>{
+    if(stamp!==PARTNER_ROWS_STAMP){partnerTotalsRefresh(); return}
+    PARTNER_TOTALS_GAP_STAMP=stamp;
+    if(JSON.stringify(PARTNER_TOTALS)===prev) return;
+    if(typeof NET_PAINT==='function') NET_PAINT();
+  });
 }
 /**
  * partnerTotalsDockHTML adds balance, hold and available USD chips to the networks summary row.
@@ -31182,6 +31250,8 @@ function partnerMergeRow(el,row,drivers,opt){
   el.ptRow=row;
   el.ptKeyOk=opt.gateTabs?partnerKeyAccepted(row):true;
   if(row&&row.network_id!=null&&PARTNERS) PARTNERS.set(String(row.network_id),row);
+  partnerRowsTouched();
+  partnerTotalsRefresh();
   const saved=q('[data-pt-saved]',el);
   if(saved){
     const text=row.driver_title?row.driver_title+(row.site_title?' · '+row.site_title:''):tr('pt.none');

@@ -881,6 +881,12 @@ func TestNetworksFooterFollowsColumns(t *testing.T) {
 	must(t, dock, "bal_available", "available chip follows the available column")
 	must(t, dock, "t[key]==null", "a missing total stays a dash")
 	mustNot(t, dock, "balance_usd+hold_usd", "the three USD sums are not added together")
+	must(t, spaFunctionLine(html, "partnerTotalsRefresh"), "partnerTotalsGap", "a null total is read again when the column has amounts")
+	must(t, spaFunctionLine(html, "partnerTotalsRefresh"), "NET_PAINT", "a fresh total redraws the networks footer")
+	must(t, spaFunctionLine(html, "partnerRead"), "partnerRowsTouched", "a new partners list drops the previous totals")
+	must(t, spaFunctionLine(html, "partnerMergeRow"), "partnerTotalsRefresh", "saving a partner row refreshes the footer totals")
+	must(t, paint, "partnerTotalsRefresh", "the networks dock reloads totals that were read before the amounts")
+	must(t, spaFunctionLine(html, "networks"), "NET_PAINT", "the networks page can redraw after totals arrive")
 }
 
 // TestSpendShareByOverlap — tiles and tables take the share of a spend record that overlaps the period.
