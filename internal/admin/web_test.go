@@ -221,6 +221,8 @@ func TestDashboardUIFiltersBrand(t *testing.T) {
 	must(t, html[pagesAt:pagesAt+pagesEnd], "keitaro:integrations", "keitaro route alias")
 	set := spaFunctionLine(html, "settings")
 	must(t, set, `id="company-card"`, "company settings card")
+	must(t, set, "const companyCard=meIsOwner()?", "company card is absent for a session with a uid")
+	must(t, set, "tr('set.sec.access.user')", "a non-owner section title has no company word")
 	must(t, set, `tr('company.hover')`, "hover block label")
 	must(t, set, `id="co-favicon-wrap"`, "favicon block after hover")
 	must(t, set, `image/png,image/jpeg`, "hover accepts still images")
@@ -855,6 +857,25 @@ func TestFlowsEPCDefault(t *testing.T) {
 	}
 	must(t, html, "const FLOW_COLS_MIGRATED='emtds-flow-cols-epc'", "one-time migration flag")
 	must(t, cols, "FLOW_COLS_MIGRATED", "migration runs once per browser")
+}
+
+// TestNetworksFooterFollowsColumns — the networks dock shows a footer chip only while its column is on.
+func TestNetworksFooterFollowsColumns(t *testing.T) {
+	html := spaSource()
+	sum := spaFunctionLine(html, "paintMetricSum")
+	dock := spaFunctionLine(html, "partnerTotalsDockHTML")
+	paint := spaFunctionLine(html, "paintCatalogDock")
+	if sum == "" || dock == "" || paint == "" {
+		t.Fatal("paintMetricSum, partnerTotalsDockHTML or paintCatalogDock not found")
+	}
+	must(t, paint, "colsKind:'networks'", "networks dock passes the visible columns")
+	must(t, sum, "footOn", "a catalog footer chip follows its column")
+	must(t, sum, "hs('roi'", "ROI stays a footer chip that can be hidden")
+	must(t, dock, "bal_balance", "balance chip follows the balance column")
+	must(t, dock, "bal_hold", "hold chip follows the hold column")
+	must(t, dock, "bal_available", "available chip follows the available column")
+	must(t, dock, "t[key]==null", "a missing total stays a dash")
+	mustNot(t, dock, "balance_usd+hold_usd", "the three USD sums are not added together")
 }
 
 // TestSpendShareByOverlap — tiles and tables take the share of a spend record that overlaps the period.

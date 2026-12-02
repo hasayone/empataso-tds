@@ -30,21 +30,27 @@ const (
 
 // partnerTotalsUSD is GET /api/partners/totals: the three balance kinds summed in USD across
 // connected networks, plus currencies that had no rate. balance_usd, hold_usd and available_usd
-// never include each other.
+// never include each other. A null sum means nothing of that kind was converted: no snapshot
+// amount, or every currency of that kind lacked a rate. A missing currency is not stored as zero.
 type partnerTotalsUSD struct {
-	BalanceUSD        float64  `json:"balance_usd"`
-	HoldUSD           float64  `json:"hold_usd"`
-	AvailableUSD      float64  `json:"available_usd"`
+	BalanceUSD        *float64 `json:"balance_usd"`
+	HoldUSD           *float64 `json:"hold_usd"`
+	AvailableUSD      *float64 `json:"available_usd"`
 	MissingCurrencies []string `json:"missing_currencies,omitempty"`
 	RatesDate         string   `json:"rates_date,omitempty"`
 }
 
 // fxUSDTotals holds three USD sums and currencies skipped for lack of a rate.
+// BalanceIncluded, HoldIncluded and AvailableIncluded are false when that kind
+// had no amount that could be converted. The sum is then not a real zero.
 type fxUSDTotals struct {
-	BalanceUSD   float64
-	HoldUSD      float64
-	AvailableUSD float64
-	Missing      []string
+	BalanceUSD        float64
+	HoldUSD           float64
+	AvailableUSD      float64
+	BalanceIncluded   bool
+	HoldIncluded      bool
+	AvailableIncluded bool
+	Missing           []string
 }
 
 // fxStore holds the in-memory Frankfurter cache for the admin process.
@@ -137,6 +143,31 @@ func usdRatesFromFrankfurter(ctx context.Context) (map[string]float64, string, e
 	return toUSD, body.Date, nil
 }
 
+// fxRatesForTotals returns multipliers to USD for the networks footer.
+// When Frankfurter is down, only USD is 1 and the date is empty, so a USD snapshot
+// still sums and every other currency is reported missing. It does not fail the call.
+func fxRatesForTotals(ctx context.Context) (map[string]float64, string) {
+	rates, date, err := fxRatesUSD(ctx)
+	if err != nil || len(rates) == 0 {
+		return map[string]float64{"USD": 1}, ""
+	}
+	if _, ok := rates["USD"]; !ok {
+		rates["USD"] = 1
+	}
+	return rates, date
+}
+
+// usdPtr returns a pointer to sum when included is true.
+// included is false when no currency of that kind was converted; the pointer is then nil
+// so the JSON field is null instead of a zero that would hide a missing rate.
+func usdPtr(sum float64, included bool) *float64 {
+	if !included {
+		return nil
+	}
+	v := sum
+	return &v
+}
+
 // fxRatesUSD returns cached or freshly loaded multipliers to USD. The caller must pass a context
 // that limits the upstream request.
 func fxRatesUSD(ctx context.Context) (map[string]float64, string, error) {
@@ -172,10 +203,11 @@ func copyFxRates(in map[string]float64) map[string]float64 {
 	return out
 }
 
-// fxSumUSD walks amounts by currency code, multiplies each by the rate to USD and returns the sum
-// and the codes that had no rate. Zero amounts with a known rate are included; unknown codes are
-// not treated as zero and are listed for the caller.
-func fxSumUSD(amounts map[string]float64, toUSD map[string]float64) (sum float64, missing map[string]struct{}) {
+// fxSumUSD walks amounts by currency code, multiplies each by the rate to USD and returns the sum,
+// the codes that had no rate, and whether any code was converted. Zero amounts with a known rate
+// count as converted. Unknown codes are not treated as zero and are listed for the caller.
+// included is false when amounts is empty or every code lacked a rate.
+func fxSumUSD(amounts map[string]float64, toUSD map[string]float64) (sum float64, missing map[string]struct{}, included bool) {
 	missing = make(map[string]struct{})
 	for code, amt := range amounts {
 		c := strings.ToUpper(strings.TrimSpace(code))
@@ -188,16 +220,17 @@ func fxSumUSD(amounts map[string]float64, toUSD map[string]float64) (sum float64
 			continue
 		}
 		sum += amt * rate
+		included = true
 	}
-	return sum, missing
+	return sum, missing, included
 }
 
 // fxTotalsInUSD converts three currency maps with the same rate table. balance, hold and available
 // are converted separately; missing currency codes from all three maps are merged and sorted.
 func fxTotalsInUSD(balance, hold, available map[string]float64, toUSD map[string]float64) fxUSDTotals {
-	bal, missB := fxSumUSD(balance, toUSD)
-	h, missH := fxSumUSD(hold, toUSD)
-	av, missA := fxSumUSD(available, toUSD)
+	bal, missB, balOK := fxSumUSD(balance, toUSD)
+	h, missH, holdOK := fxSumUSD(hold, toUSD)
+	av, missA, availOK := fxSumUSD(available, toUSD)
 	allMiss := make(map[string]struct{})
 	for m := range missB {
 		allMiss[m] = struct{}{}
@@ -208,7 +241,14 @@ func fxTotalsInUSD(balance, hold, available map[string]float64, toUSD map[string
 	for m := range missA {
 		allMiss[m] = struct{}{}
 	}
-	out := fxUSDTotals{BalanceUSD: bal, HoldUSD: h, AvailableUSD: av}
+	out := fxUSDTotals{
+		BalanceUSD:        bal,
+		HoldUSD:           h,
+		AvailableUSD:      av,
+		BalanceIncluded:   balOK,
+		HoldIncluded:      holdOK,
+		AvailableIncluded: availOK,
+	}
 	if len(allMiss) > 0 {
 		out.Missing = make([]string, 0, len(allMiss))
 		for c := range allMiss {

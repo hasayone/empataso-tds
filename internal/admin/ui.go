@@ -333,6 +333,25 @@ func (s *Server) handleUIPut(w http.ResponseWriter, r *http.Request) {
 	}
 	uiMu.Lock()
 	defer uiMu.Unlock()
+	if !envOwnerSession(r) {
+		stored, err := readUI(s.cfg.UIPath)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "read error")
+			return
+		}
+		if companyBrandTouched(stored.Company, p.Company, hoverIn, clearHover, darkHoverIn, clearDarkHover, faviconIn, clearFavicon) {
+			writeErr(w, http.StatusForbidden, "owner only")
+			return
+		}
+		p.Company = stored.Company
+		if err := writeUI(s.cfg.UIPath, p); err != nil {
+			writeErr(w, http.StatusInternalServerError, "save error")
+			return
+		}
+		p.Company = presentCompany(p.Company, s.cfg.UIPath)
+		writeJSON(w, http.StatusOK, p)
+		return
+	}
 	if err := applyCompanyHoverPut(s.cfg.UIPath, p.Company.Logo, hoverIn, clearHover); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
@@ -352,6 +371,60 @@ func (s *Server) handleUIPut(w http.ResponseWriter, r *http.Request) {
 	}
 	p.Company = presentCompany(p.Company, s.cfg.UIPath)
 	writeJSON(w, http.StatusOK, p)
+}
+
+// envOwnerSession reports whether r is the environment administrator.
+// That browser session has no users.json id. An API key and a file account are not the owner.
+func envOwnerSession(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	sess := sessionFrom(r.Context())
+	return !sess.API && sess.UID == ""
+}
+
+// companyBrandTouched reports whether a PUT /api/ui tries to change the shared brand.
+// stored is the company on disk. next is the normalized request without file payloads.
+// Hover, dark hover and favicon pointers are the write-only inputs taken out of next.
+// A nil pointer was not sent. An empty favicon mode and omitted hover frames are not a change.
+func companyBrandTouched(stored, next uiCompany, hover *string, clearHover *bool, darkHover *string, clearDark *bool, favicon *string, clearFavicon *bool) bool {
+	if hover != nil || darkHover != nil || favicon != nil {
+		return true
+	}
+	if (clearHover != nil && *clearHover) || (clearDark != nil && *clearDark) || (clearFavicon != nil && *clearFavicon) {
+		return true
+	}
+	if strings.TrimSpace(next.Name) != strings.TrimSpace(stored.Name) || next.Logo != stored.Logo || next.LogoDark != stored.LogoDark {
+		return true
+	}
+	if next.FaviconMode != "" && next.FaviconMode != stored.FaviconMode {
+		return true
+	}
+	if hoverFrameTouched(stored.HoverFrameX, stored.HoverFrameY, stored.HoverFrameScale, next.HoverFrameX, next.HoverFrameY, next.HoverFrameScale) {
+		return true
+	}
+	return hoverFrameTouched(stored.HoverDarkFrameX, stored.HoverDarkFrameY, stored.HoverDarkFrameScale, next.HoverDarkFrameX, next.HoverDarkFrameY, next.HoverDarkFrameScale)
+}
+
+// hoverFrameTouched reports whether the request sent a frame that is not the stored one.
+// A request that omits all three axes is not a change. A sent axis is compared with the stored value.
+func hoverFrameTouched(sx, sy, ss, nx, ny, ns *float64) bool {
+	if nx == nil && ny == nil && ns == nil {
+		return false
+	}
+	return !hoverFrameSame(sx, nx) || !hoverFrameSame(sy, ny) || !hoverFrameSame(ss, ns)
+}
+
+// hoverFrameSame reports whether a stored frame axis and a sent one are the same number.
+// A nil sent axis matches only a nil stored axis.
+func hoverFrameSame(stored, next *float64) bool {
+	if next == nil {
+		return stored == nil
+	}
+	if stored == nil {
+		return false
+	}
+	return *stored == *next
 }
 
 func (s *Server) handleBrandGet(w http.ResponseWriter, r *http.Request) {

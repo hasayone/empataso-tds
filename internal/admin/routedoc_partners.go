@@ -38,11 +38,11 @@ func partnerRouteDocs() map[string]routeDoc {
 			withResponse([]any{row}),
 		"GET /api/partners/totals": cookieDoc("get_partner_totals",
 			docOf("USD totals of partner balances across connected networks.",
-				"Sums balance, hold and available separately in USD from the last snapshots. Currencies with no ECB rate in Frankfurter are skipped and listed in missing_currencies. 502 when the rate feed fails."),
+				"Sums balance, hold and available separately in USD from the last snapshots. Currencies with no ECB rate in Frankfurter are skipped and listed in missing_currencies; that sum is null, not zero. When the rate feed is down, USD still sums at rate 1 and every other currency is missing."),
 			docOf("Сводные балансы партнёрок в USD.",
-				"Складывает balance, hold и available по отдельности в USD из последних снимков подключённых сетей. Валюты без курса Frankfurter не входят в суммы и перечисляются в missing_currencies. 502 при недоступности курсов."),
+				"Складывает balance, hold и available по отдельности в USD из последних снимков подключённых сетей. Валюты без курса Frankfurter не входят в суммы и перечисляются в missing_currencies; такая сумма null, не ноль. Если лента курсов недоступна, USD всё равно считается по курсу 1, остальные валюты попадают в missing."),
 			docOf("Підсумкові баланси партнерок у USD.",
-				"Складає balance, hold і available окремо в USD із останніх знімків підключених мереж. Валюти без курсу Frankfurter не входять у суми й перелічуються в missing_currencies. 502 за недоступності курсів.")).
+				"Складає balance, hold і available окремо в USD із останніх знімків підключених мереж. Валюти без курсу Frankfurter не входять у суми й перелічуються в missing_currencies; така сума null, не нуль. Якщо стрічка курсів недоступна, USD усе одно рахується за курсом 1, решта валют потрапляє в missing.")).
 			withResponse(map[string]any{
 				"balance_usd": 2100.25, "hold_usd": 310, "available_usd": 1790.25,
 				"missing_currencies": []string{"KZT"}, "rates_date": "2026-12-01",

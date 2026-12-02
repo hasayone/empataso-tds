@@ -81,7 +81,7 @@ func TestSPARatingMenu(t *testing.T) {
 	mustNot(t, menu, "rate.", "the profile menu has no rating caption")
 
 	page := spaFunctionLine(html, "settings")
-	must(t, page, "const rateCard=ratingOwner(ME)?`<div class=\"card pad\" id=\"rate-card\">", "the profile card is for the main administrator only")
+	must(t, page, "const rateCard=meIsOwner()?`<div class=\"card pad\" id=\"rate-card\">", "the profile card is for the owner session only")
 	must(t, page, "${rateProfileHTML()}", "the card shows the score and the button")
 	must(t, page, "${rateCard}", "the card is on the profile page")
 	must(t, page, "if(e.target.closest('[data-rateopen]')) rateOpen()", "the button opens the rating card")

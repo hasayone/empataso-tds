@@ -41,12 +41,73 @@ func TestFxTotalsInUSD(t *testing.T) {
 func TestFxUSDNoDoubleConvert(t *testing.T) {
 	t.Parallel()
 	toUSD := map[string]float64{"USD": 1, "EUR": 0.5}
-	sum, miss := fxSumUSD(map[string]float64{"USD": 42}, toUSD)
+	sum, miss, included := fxSumUSD(map[string]float64{"USD": 42}, toUSD)
 	if len(miss) != 0 {
 		t.Fatalf("missing = %v", miss)
 	}
-	if sum != 42 {
-		t.Fatalf("sum = %v, want 42 (USD not converted twice)", sum)
+	if !included || sum != 42 {
+		t.Fatalf("sum = %v included = %v, want 42 and included", sum, included)
+	}
+}
+
+func TestFxTotalsSkipsUnratedWithoutZero(t *testing.T) {
+	t.Parallel()
+	got := fxTotalsInUSD(
+		map[string]float64{"USD": 12.5, "EUR": 10},
+		map[string]float64{},
+		map[string]float64{"KZT": 5},
+		map[string]float64{"USD": 1},
+	)
+	if !got.BalanceIncluded || got.BalanceUSD != 12.5 {
+		t.Fatalf("balance = %v included %v, want 12.5", got.BalanceUSD, got.BalanceIncluded)
+	}
+	if got.HoldIncluded {
+		t.Fatal("empty hold must not count as a sum")
+	}
+	if got.AvailableIncluded {
+		t.Fatal("unrated available must not become zero")
+	}
+	if usdPtr(got.AvailableUSD, got.AvailableIncluded) != nil {
+		t.Fatal("unrated available must encode as null")
+	}
+	if len(got.Missing) != 2 || got.Missing[0] != "EUR" || got.Missing[1] != "KZT" {
+		t.Fatalf("missing = %v, want [EUR KZT]", got.Missing)
+	}
+}
+
+func TestFxRatesForTotalsKeepsUSDWhenFeedDown(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "down", http.StatusBadGateway)
+	}))
+	defer srv.Close()
+
+	oldURL := fxFrankfurterURL
+	oldClient := fxHTTPClient
+	defer func() {
+		fxFrankfurterURL = oldURL
+		fxHTTPClient = oldClient
+		serverFx.mu.Lock()
+		serverFx.rates = nil
+		serverFx.expires = time.Time{}
+		serverFx.mu.Unlock()
+	}()
+	serverFx.mu.Lock()
+	serverFx.rates = nil
+	serverFx.expires = time.Time{}
+	serverFx.mu.Unlock()
+	fxFrankfurterURL = srv.URL + "/latest?from=USD"
+	fxHTTPClient = func() *http.Client { return srv.Client() }
+
+	rates, date := fxRatesForTotals(context.Background())
+	if date != "" || len(rates) != 1 || rates["USD"] != 1 {
+		t.Fatalf("rates = %v date = %q, want only USD at 1", rates, date)
+	}
+	got := fxTotalsInUSD(map[string]float64{"USD": 8, "EUR": 3}, nil, nil, rates)
+	if !got.BalanceIncluded || got.BalanceUSD != 8 {
+		t.Fatalf("balance = %v included %v, want 8", got.BalanceUSD, got.BalanceIncluded)
+	}
+	if len(got.Missing) != 1 || got.Missing[0] != "EUR" {
+		t.Fatalf("missing = %v, want [EUR]", got.Missing)
 	}
 }
 

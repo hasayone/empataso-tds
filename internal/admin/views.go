@@ -248,6 +248,10 @@ func (s *Server) handleViewsPut(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "views owner")
 		return
 	}
+	if _, rated := put.pages["rating"]; rated && !envOwnerSession(r) {
+		writeErr(w, http.StatusForbidden, "owner only")
+		return
+	}
 	viewsMu.Lock()
 	defer viewsMu.Unlock()
 	f, err := readViews(s.cfg.ViewsPath)

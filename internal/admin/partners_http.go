@@ -61,7 +61,8 @@ func (s *Server) handlePartnersGet(w http.ResponseWriter, r *http.Request) {
 
 // handlePartnersTotals answers with balance, hold and available summed in USD across connected
 // networks. Currencies without a Frankfurter rate are omitted from the sums and listed in
-// missing_currencies. It answers 502 when the rate feed is unreachable.
+// missing_currencies. A kind with nothing converted is JSON null, not zero. When the rate feed
+// is down, USD still sums at rate 1 and every other currency is missing; the call stays 200.
 func (s *Server) handlePartnersTotals(w http.ResponseWriter, r *http.Request) {
 	nets, err := s.partnerNetworks(r.Context())
 	if err != nil {
@@ -71,14 +72,12 @@ func (s *Server) handlePartnersTotals(w http.ResponseWriter, r *http.Request) {
 	s.partners.mu.RLock()
 	balance, hold, available := s.partnerAmountMaps(nets)
 	s.partners.mu.RUnlock()
-	toUSD, date, err := fxRatesUSD(r.Context())
-	if err != nil {
-		writeErr(w, http.StatusBadGateway, "fx unavailable")
-		return
-	}
+	toUSD, date := fxRatesForTotals(r.Context())
 	totals := fxTotalsInUSD(balance, hold, available, toUSD)
 	writeJSON(w, http.StatusOK, partnerTotalsUSD{
-		BalanceUSD: totals.BalanceUSD, HoldUSD: totals.HoldUSD, AvailableUSD: totals.AvailableUSD,
+		BalanceUSD:        usdPtr(totals.BalanceUSD, totals.BalanceIncluded),
+		HoldUSD:           usdPtr(totals.HoldUSD, totals.HoldIncluded),
+		AvailableUSD:      usdPtr(totals.AvailableUSD, totals.AvailableIncluded),
 		MissingCurrencies: totals.Missing, RatesDate: date,
 	})
 }

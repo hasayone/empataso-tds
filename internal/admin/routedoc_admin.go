@@ -508,17 +508,17 @@ func sessionRouteDocs() map[string]routeDoc {
 				"The body is an object of views by page key, plus rev and an optional owner. "+
 					"A sent page replaces only that page; pages left out stay, and an empty body does not remove the account. "+
 					"Other keys are dropped. rev must be the revision from GET; a stale rev is 409 and the file is not written. "+
-					"owner, when sent, must be this session's key. 413 for a body over 64 KiB, 503 when the views file is not set."),
+					"owner, when sent, must be this session's key. The rating page is accepted only from the environment owner; any other session gets 403 and the file is not written. 413 for a body over 64 KiB, 503 when the views file is not set."),
 			docOf("Сохранение видов страниц аккаунта.",
 				"Тело — объект видов по ключам страниц, плюс rev и необязательный owner. "+
 					"Присланная страница заменяет только себя; пропущенные остаются, пустое тело аккаунт не удаляет. "+
 					"Прочие ключи отбрасываются. rev — ревизия из GET; старая ревизия даёт 409, файл не пишется. "+
-					"owner, если он передан, должен быть ключом этой сессии. 413 для тела больше 64 КиБ, 503, если файл видов не задан."),
+					"owner, если он передан, должен быть ключом этой сессии. Страницу rating принимает только владелец окружения; другая сессия получает 403, файл не пишется. 413 для тела больше 64 КиБ, 503, если файл видов не задан."),
 			docOf("Збереження виглядів сторінок акаунта.",
 				"Тіло — об'єкт виглядів за ключами сторінок, плюс rev і необов'язковий owner. "+
 					"Надіслана сторінка замінює лише себе; пропущені лишаються, порожнє тіло акаунт не видаляє. "+
 					"Інші ключі відкидаються. rev — ревізія з GET; стара ревізія дає 409, файл не пишеться. "+
-					"owner, якщо його передано, має бути ключем цієї сесії. 413 для тіла понад 64 КіБ, 503, якщо файл виглядів не заданий.")).
+					"owner, якщо його передано, має бути ключем цієї сесії. Сторінку rating приймає лише власник оточення; інша сесія отримує 403, файл не пишеться. 413 для тіла понад 64 КіБ, 503, якщо файл виглядів не заданий.")).
 			withBody(map[string]any{"type": "object"},
 				map[string]any{"rev": 1, "owner": "u_example", "flows": map[string]any{"q": "promo"}},
 				http.StatusBadRequest, http.StatusConflict, http.StatusRequestEntityTooLarge, http.StatusServiceUnavailable),
@@ -709,7 +709,7 @@ func settingsRouteDocs() map[string]routeDoc {
 				"company may also send logo_hover (data URL GIF, PNG, JPEG, WebP or SVG up to 500 KiB), clear_logo_hover, and hover_frame_x/y/scale. "+
 				"logo_dark is an optional dark-theme logo (the same data:image limit). logo_dark_hover, clear_logo_dark_hover and hover_dark_frame_x/y/scale store that pair beside the light one; an empty logo_dark removes its hover file. "+
 				"favicon_mode is logo, file or original. An empty mode is stored as original and does not follow the logo; file without a stored file is stored as original. favicon is an own icon (PNG, JPEG, GIF, WebP or SVG up to 500 KiB) stored beside ui.json, not inside it; clear_favicon removes that file. An unsafe SVG is 400. "+
-				"Answers with the saved document. 503 when the settings file is not set.",
+				"Answers with the saved document. A session that is not the environment owner (a file account or an API key) gets 403 when the body changes the company name, logo, hover, dark logo or favicon; columns and panels with the same brand are still saved. 503 when the settings file is not set.",
 			RU: docOf("Замена настроек интерфейса, общих для всех аккаунтов.",
 				"Только для ключа администратора. Тело заменяет документ целиком: передавайте cols, dash и company "+
 					"вместе. Ключ колонок — имя из строчных символов до 32 знаков, не больше 32 ключей по 200 колонок; "+
@@ -717,7 +717,7 @@ func settingsRouteDocs() map[string]routeDoc {
 					"В company можно передать logo_hover (GIF, PNG, JPEG, WebP или SVG до 500 КБ), clear_logo_hover и hover_frame_x/y/scale. "+
 					"logo_dark — необязательный логотип тёмной темы (тот же предел data:image). logo_dark_hover, clear_logo_dark_hover и hover_dark_frame_x/y/scale хранят эту пару отдельно от светлой; пустой logo_dark снимает её файл наведения. "+
 					"favicon_mode — logo, file или original. Пустой режим сохраняется как original и не следует за логотипом; file без файла сохраняется как original. favicon — свой файл (PNG, JPEG, GIF, WebP или SVG до 500 КБ) рядом с ui.json, не внутри него; clear_favicon снимает файл. Опасный SVG — 400. "+
-					"Отвечает сохранённым документом. 503, если файл настроек не задан."),
+					"Отвечает сохранённым документом. Сессия не владельца (учётная запись из файла или ключ) получает 403, если тело меняет название, логотип, hover, тёмный логотип или фавикон; колонки и панели при том же бренде сохраняются. 503, если файл настроек не задан."),
 			UK: docOf("Заміна налаштувань інтерфейсу, спільних для всіх акаунтів.",
 				"Лише для ключа адміністратора. Тіло замінює документ цілком: передавайте cols, dash і company "+
 					"разом. Ключ колонок — ім'я з малих символів до 32 знаків, не більше 32 ключів по 200 колонок; "+
@@ -725,7 +725,7 @@ func settingsRouteDocs() map[string]routeDoc {
 					"У company можна передати logo_hover (GIF, PNG, JPEG, WebP або SVG до 500 КБ), clear_logo_hover і hover_frame_x/y/scale. "+
 					"logo_dark — необов'язковий логотип темної теми (та сама межа data:image). logo_dark_hover, clear_logo_dark_hover і hover_dark_frame_x/y/scale зберігають цю пару окремо від світлої; порожній logo_dark знімає її файл наведення. "+
 					"favicon_mode — logo, file або original. Порожній режим зберігається як original і не йде за логотипом; file без файла зберігається як original. favicon — свій файл (PNG, JPEG, GIF, WebP або SVG до 500 КБ) поруч із ui.json, не всередині нього; clear_favicon знімає файл. Небезпечний SVG — 400. "+
-					"Відповідає збереженим документом. 503, якщо файл налаштувань не заданий."),
+					"Відповідає збереженим документом. Сесія не власника (обліковий запис із файла або ключ) отримує 403, якщо тіло змінює назву, логотип, hover, темний логотип або фавікон; колонки й панелі за того самого бренду зберігаються. 503, якщо файл налаштувань не заданий."),
 			Body: objectBody("cols (object of column lists {id, on} per table), dash {panels, dim}, company {name, logo}."),
 			Example: map[string]any{
 				"cols":    map[string]any{"logs": []map[string]any{{"id": "country", "on": true}}},
