@@ -3,8 +3,11 @@ package admin
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -111,6 +114,74 @@ func TestAffiseFetchOffersTextIDs(t *testing.T) {
 	rows, err := affiseTestDriver(f.srv.URL).FetchOffers(context.Background(), Creds{Token: partnerTestToken})
 	if err != nil || len(rows) != 1 || rows[0].ID != 1 || rows[0].Title != "One" {
 		t.Fatalf("rows %+v err %v", rows, err)
+	}
+}
+
+// liveOffersPage builds an offers page of the shape a real cabinet answers: status 1, offers with
+// every description language, payments, sources and nulls, and a pagination block. Each offer
+// carries about descBytes bytes of description, so a page of 50 is far over 1 MiB.
+func liveOffersPage(first, count, total, next, descBytes int) string {
+	desc := strings.Repeat("d", descBytes)
+	var b strings.Builder
+	b.WriteString(`{"status":1,"offers":[`)
+	for i := 0; i < count; i++ {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		id := first + i
+		b.WriteString(`{"id":` + strconv.Itoa(id) + `,"offer_id":"` + strconv.Itoa(id) + `","bundle_id":"","title":"Offer ` + strconv.Itoa(id) + `",` +
+			`"preview_url":"https://example.test/p","description_lang":{"en":"` + desc + `","ru":"` + desc + `"},` +
+			`"epc":0,"affiliate_epc":0,"logo":"https://cdn.example.test/l.png","stop_at":"","sources":[{"id":1,"title":"s","type":"x"}],` +
+			`"categories":["Gambling"],"payments":[{"type":"cpa","countries":["BR"],"currency":"usd","revenue":10}],` +
+			`"caps":[],"required_approval":true,"strictly_country":1,"strictly_os":null,"is_cpi":false,"creatives":[],"creatives_zip":null}`)
+	}
+	b.WriteString(`],"pagination":{"per_page":50,"total_count":` + strconv.Itoa(total) + `,"page":1,"next_page":` + strconv.Itoa(next) + `}}`)
+	return b.String()
+}
+
+// TestAffiseFetchOffersLivePageOverOneMiB checks the answer that broke «Показать»: a page of 50
+// real offers is about 2.5 MiB, and it must give rows, not a changed format.
+func TestAffiseFetchOffersLivePageOverOneMiB(t *testing.T) {
+	body := liveOffersPage(1, 50, 50, 0, 25_000)
+	if len(body) <= affiseBody {
+		t.Fatalf("test body %d bytes is not over the old limit", len(body))
+	}
+	f := newAffiseServer(t, 200, body)
+	rows, err := affiseTestDriver(f.srv.URL).FetchOffers(context.Background(), Creds{Token: partnerTestToken})
+	if err != nil || len(rows) != 50 {
+		t.Fatalf("rows %d err %v", len(rows), err)
+	}
+	if rows[0] != (OfferRow{ID: 1, Title: "Offer 1", Status: "approval"}) {
+		t.Fatalf("first row %+v", rows[0])
+	}
+	if _, _, query, _ := f.seen(); !strings.Contains(query, "limit=50") {
+		t.Fatalf("query %q", query)
+	}
+}
+
+// TestAffiseFetchOffersPages checks that a list longer than one page is read page by page.
+func TestAffiseFetchOffersPages(t *testing.T) {
+	pages := map[string]string{
+		"1": liveOffersPage(1, 3, 5, 2, 10),
+		"2": liveOffersPage(4, 2, 5, 0, 10),
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, pages[r.URL.Query().Get("page")])
+	}))
+	t.Cleanup(srv.Close)
+	rows, err := affiseTestDriver(srv.URL).FetchOffers(context.Background(), Creds{Token: partnerTestToken})
+	if err != nil || len(rows) != 5 || rows[4].ID != 5 {
+		t.Fatalf("rows %+v err %v", rows, err)
+	}
+}
+
+// TestAffiseFetchOffersTooLargeIsNotFormat checks that an answer over the offers limit is a
+// stale error, not a changed format, because the body is cut and not wrong.
+func TestAffiseFetchOffersTooLargeIsNotFormat(t *testing.T) {
+	f := newAffiseServer(t, 200, strings.Repeat("x", affiseOffersBody+1))
+	_, err := affiseTestDriver(f.srv.URL).FetchOffers(context.Background(), Creds{Token: partnerTestToken})
+	if err == nil || errors.Is(err, ErrFormat) || partnerFailStatus(err) == partnerFormatChange {
+		t.Fatalf("err %v status %q", err, partnerFailStatus(err))
 	}
 }
 

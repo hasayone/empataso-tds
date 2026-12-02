@@ -40,6 +40,13 @@ const (
 	affiseListMaxPages = 5
 	// affiseBody is the largest answer read from Affise, in bytes.
 	affiseBody = 1 << 20
+	// affiseOffersLimit is how many offers one offers request asks for. An offer carries its
+	// descriptions in every language, up to about 100 KB, so a page stays small.
+	affiseOffersLimit = 50
+	// affiseOffersMaxPages is the most pages one offers call reads.
+	affiseOffersMaxPages = 10
+	// affiseOffersBody is the largest offers page read from Affise, in bytes.
+	affiseOffersBody = 8 << 20
 	// affiseTimeout bounds a whole Affise request.
 	affiseTimeout = 20 * time.Second
 )
@@ -240,11 +247,17 @@ type affiseBalanceBody struct {
 
 // get sends one GET of path with query to the cabinet of creds.Site and returns the body.
 // The key goes in the API-Key header only, never in the address; a redirect is not followed, the
-// client dials through security.GuardDial, the request has a timeout and the body is cut at
+// client dials through security.GuardDial, the request has a timeout and the body is read up to
 // affiseBody bytes. It returns ErrPartnerAuth for HTTP 401 and 403, and a plain error for an empty
-// key, an unknown site, another status, a transport failure or a cancelled context. No error text
-// holds the address or the key.
+// key, an unknown site, another status, a body over the limit, a transport failure or a cancelled
+// context. No error text holds the address or the key.
 func (d *affiseDriver) get(ctx context.Context, creds Creds, path string, query url.Values) ([]byte, error) {
+	return d.getLimited(ctx, creds, path, query, affiseBody)
+}
+
+// getLimited is get with its own largest body of maxBody bytes. A longer answer is a plain error
+// "answer is too large", never a cut body that would read as a changed format.
+func (d *affiseDriver) getLimited(ctx context.Context, creds Creds, path string, query url.Values, maxBody int64) ([]byte, error) {
 	token := strings.TrimSpace(creds.Token)
 	if token == "" {
 		return nil, errors.New("partner: token is empty")
@@ -273,9 +286,12 @@ func (d *affiseDriver) get(ctx context.Context, creds Creds, path string, query 
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("partner: http status %d", resp.StatusCode)
 	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, affiseBody))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
 		return nil, errors.New("partner: answer was not read")
+	}
+	if int64(len(raw)) > maxBody {
+		return nil, errors.New("partner: answer is too large")
 	}
 	return raw, nil
 }
@@ -817,15 +833,16 @@ var affiseOfferListKeys = []string{"offers", "data", "items", "rows"}
 
 // FetchOffers asks GET /3.0/partner/offers of creds.Site page by page.
 // Only id, title and a short status are returned; payment blocks from the answer are not read.
-// It returns ErrFormat for an answer with no offer list, ErrPartnerAuth for HTTP 401 and 403 and
-// the errors of get otherwise.
+// A page holds affiseOffersLimit offers and may be as large as affiseOffersBody bytes, because a
+// real offer carries descriptions in every language. It returns ErrFormat for an answer with no
+// offer list, ErrPartnerAuth for HTTP 401 and 403 and the errors of getLimited otherwise.
 func (d *affiseDriver) FetchOffers(ctx context.Context, creds Creds) ([]OfferRow, error) {
 	var out []OfferRow
-	for page := 1; page <= affiseListMaxPages; page++ {
+	for page := 1; page <= affiseOffersMaxPages; page++ {
 		query := url.Values{}
 		query.Set("page", strconv.Itoa(page))
-		query.Set("limit", strconv.Itoa(affiseStatsLimit))
-		raw, err := d.get(ctx, creds, affiseOffersPath, query)
+		query.Set("limit", strconv.Itoa(affiseOffersLimit))
+		raw, err := d.getLimited(ctx, creds, affiseOffersPath, query, affiseOffersBody)
 		if err != nil {
 			return nil, err
 		}
