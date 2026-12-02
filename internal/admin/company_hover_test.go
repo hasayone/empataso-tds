@@ -146,6 +146,21 @@ func TestCompanyHoverFramePersistedInUI(t *testing.T) {
 	}
 }
 
+func TestHoverFrameScaleKeepsSavedRange(t *testing.T) {
+	for _, s := range []float64{0.05, 0.1, 1, 1.35, 8, 16} {
+		p := uiPrefs{Cols: map[string][]uiCol{}, Company: uiCompany{Name: "Co", HoverFrameScale: &s}}
+		if err := normalizeUI(&p); err != nil {
+			t.Fatalf("scale %v: %v", s, err)
+		}
+	}
+	for _, s := range []float64{0.04, 0, 16.01} {
+		p := uiPrefs{Cols: map[string][]uiCol{}, Company: uiCompany{Name: "Co", HoverFrameScale: &s}}
+		if err := normalizeUI(&p); err == nil {
+			t.Fatalf("scale %v want error", s)
+		}
+	}
+}
+
 func TestBrandHoverWithoutLogo404(t *testing.T) {
 	srv := uiServer(t, filepath.Join(t.TempDir(), "ui.json"))
 	c := newClient(t)

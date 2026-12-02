@@ -14,6 +14,13 @@ import (
 // defaultCompanyName — пустое название компании по умолчанию, шапка без бренда.
 const defaultCompanyName = ""
 
+// hoverFrameScaleMin и hoverFrameScaleMax — допустимый равномерный масштаб кадра hover.
+// Число внутри границ сохраняется как есть.
+const (
+	hoverFrameScaleMin = 0.05
+	hoverFrameScaleMax = 16
+)
+
 var uiMu sync.Mutex
 
 var (
@@ -175,7 +182,7 @@ func normalizeUI(p *uiPrefs) error {
 	}
 	if p.Company.HoverFrameScale != nil {
 		s := *p.Company.HoverFrameScale
-		if s < 0.1 || s > 8 {
+		if s < hoverFrameScaleMin || s > hoverFrameScaleMax {
 			return errors.New("invalid hover frame scale")
 		}
 	}

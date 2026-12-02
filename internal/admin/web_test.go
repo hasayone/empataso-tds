@@ -237,9 +237,25 @@ func TestDashboardUIFiltersBrand(t *testing.T) {
 	must(t, html, "function syncFilePickState(", "filepick chosen state")
 	must(t, html, "function wireBrandHover(", "company logo hover")
 	must(t, html, "function applyHoverFrameToMedia(", "hover frame CSS")
+	must(t, spaFunctionLine(html, "hoverFrameFromAPI"), "co.hover_frame", "saved company frame is read back")
+	must(t, spaFunctionLine(html, "app"), "wireBrandHover(", "header applies the hover frame")
+	must(t, spaFunctionLine(html, "loginView"), "wireBrandHover(", "login screen applies the hover frame")
 	must(t, html, "function bindHoverFrameEditor(", "hover frame editor")
 	must(t, html, "function openHoverFrameDialog(", "hover frame opens in a dialog")
 	must(t, html, "id=\"co-hover-viewport\"", "hover frame viewport in the dialog")
+	must(t, html, "hover-frame-handle", "hover frame corner handle")
+	must(t, html, `data-corner="se"`, "southeast handle scales the frame")
+	must(t, html, "hover-frame-still", "card preview is the 120×26 slot")
+	must(t, html, "function placeHoverFrameHandles(", "handles follow the image")
+	must(t, html, "function clampHoverScale(", "one scale range for the frame")
+	must(t, spaFunctionLine(html, "applyHoverFrameToMedia"), "scale(${f.s})", "one CSS scale keeps the aspect")
+	mustNot(t, spaFunctionLine(html, "applyHoverFrameToMedia"), "drawImage", "hover frame is not rasterized")
+	if n := strings.Count(html, "bindHoverFrameEditor("); n != 2 {
+		t.Fatalf("hover editor is bound once, got %d", n)
+	}
+	if strings.Count(html, `id="co-hover-under"`) != 1 {
+		t.Fatal("logo underlay exists only in the frame dialog")
+	}
 	must(t, html, "function profileLetter(", "profile letter is one Latin capital")
 	must(t, set, `maxlength="${iconPickKind==='letter'?1:8}"`, "letter field holds one character")
 	mustNot(t, html, "function applyProfileFavicon(", "profile no longer sets favicon")
