@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -155,17 +156,18 @@ func (d *affiseDriver) requestURL(site, path string, query url.Values) (string, 
 	return origin + path + "?" + query.Encode(), nil
 }
 
-// affiseFlexString accepts a JSON string or number for ids Affise may send either way.
+// affiseFlexString accepts a JSON string or number for ids and labels Affise may send either way.
 type affiseFlexString string
 
-// UnmarshalJSON reads a quoted string or a number and stores its decimal text.
+// UnmarshalJSON reads a quoted string or a number and stores its text. null, an object, a list
+// and a boolean store an empty text: such a field is not a reason to reject the whole answer.
 func (s *affiseFlexString) UnmarshalJSON(b []byte) error {
 	raw := strings.TrimSpace(string(b))
-	if raw == "null" {
+	if raw == "" || raw == "null" {
 		*s = ""
 		return nil
 	}
-	if len(raw) > 0 && raw[0] == '"' {
+	if raw[0] == '"' {
 		var t string
 		if json.Unmarshal(b, &t) != nil {
 			return errors.New("not a string")
@@ -175,7 +177,8 @@ func (s *affiseFlexString) UnmarshalJSON(b []byte) error {
 	}
 	var n json.Number
 	if json.Unmarshal(b, &n) != nil {
-		return errors.New("not id")
+		*s = ""
+		return nil
 	}
 	*s = affiseFlexString(n.String())
 	return nil
@@ -186,9 +189,14 @@ func (s affiseFlexString) String() string { return string(s) }
 // affiseAmount is a currency amount that Affise writes as a JSON number or as a numeric string.
 type affiseAmount float64
 
-// UnmarshalJSON reads a number or a quoted number. Anything else, and NaN or infinity, is an error.
+// UnmarshalJSON reads a number or a quoted number; an empty quoted text is zero.
+// Anything else, and NaN or infinity, is an error.
 func (a *affiseAmount) UnmarshalJSON(b []byte) error {
-	s := strings.Trim(strings.TrimSpace(string(b)), `"`)
+	s := strings.TrimSpace(strings.Trim(strings.TrimSpace(string(b)), `"`))
+	if s == "" {
+		*a = 0
+		return nil
+	}
 	v, err := strconv.ParseFloat(s, 64)
 	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
 		return errors.New("not an amount")
@@ -290,26 +298,113 @@ var affiseStatusSlices = []string{"confirmed", "pending", "declined", "hold"}
 // affiseAction is one action group of a day row. A missing or null number is nil.
 type affiseAction struct {
 	Revenue *affiseAmount `json:"revenue"`
+	Payouts *affiseAmount `json:"payouts"`
 	Charge  *affiseAmount `json:"charge"`
 	Earning *affiseAmount `json:"earning"`
 	Count   *affiseAmount `json:"count"`
 }
 
-// affiseStatsBody is the answer of GET /3.0/stats/getbydate: status 1, one entry per day in stats
-// (an empty list for an empty period) and the paging in pagination.
-type affiseStatsBody struct {
-	Status int `json:"status"`
-	Stats  []struct {
-		Slice   json.RawMessage `json:"slice"`
-		Traffic struct {
-			Raw  json.RawMessage `json:"raw"`
-			Uniq json.RawMessage `json:"uniq"`
-		} `json:"traffic"`
-		Actions map[string]affiseAction `json:"actions"`
-	} `json:"stats"`
-	Pagination struct {
-		TotalCount int `json:"total_count"`
-	} `json:"pagination"`
+// UnmarshalJSON reads an action group. An empty list or null, which PHP writes for an empty
+// group, is a group without numbers.
+func (a *affiseAction) UnmarshalJSON(b []byte) error {
+	if affiseEmptyJSON(b) {
+		*a = affiseAction{}
+		return nil
+	}
+	type plain affiseAction
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*a = affiseAction(p)
+	return nil
+}
+
+// affiseStatDay is one entry of the statistics list. slice, traffic and actions stay raw because
+// Affise writes an empty one as a list, not as an object.
+type affiseStatDay struct {
+	Slice   json.RawMessage `json:"slice"`
+	Traffic json.RawMessage `json:"traffic"`
+	Actions json.RawMessage `json:"actions"`
+}
+
+// affiseEmptyJSON reports whether b is nothing, null or an empty list, the way PHP writes an empty map.
+func affiseEmptyJSON(b []byte) bool {
+	switch strings.TrimSpace(string(b)) {
+	case "", "null", "[]":
+		return true
+	}
+	return false
+}
+
+// affiseEnvelope is the part of a list answer the drivers share: the rows still raw, the total
+// count and the next page number.
+type affiseEnvelope struct {
+	list  json.RawMessage
+	total int
+	next  int
+}
+
+// affiseListScopes are the keys whose object may hold the list itself.
+var affiseListScopes = []string{"data", "result"}
+
+// parseAffiseEnvelope reads the shared frame of an Affise list answer. status may be missing; when
+// present it must be 1 (a number or a text). The list is the first of listKeys that holds a list,
+// at the top of the answer or one level down in data or result. It returns false when the body is
+// not an object, the status is a failure or none of the keys holds a list.
+func parseAffiseEnvelope(raw []byte, listKeys ...string) (affiseEnvelope, bool) {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(raw, &top) != nil || top == nil || !affiseStatusOK(top["status"]) {
+		return affiseEnvelope{}, false
+	}
+	scopes := []map[string]json.RawMessage{top}
+	for _, key := range affiseListScopes {
+		var inner map[string]json.RawMessage
+		if json.Unmarshal(top[key], &inner) == nil && inner != nil {
+			scopes = append(scopes, inner)
+		}
+	}
+	for _, scope := range scopes {
+		for _, key := range listKeys {
+			if v := bytesTrim(scope[key]); len(v) > 0 && v[0] == '[' {
+				total, next := affisePaging(top)
+				return affiseEnvelope{list: v, total: total, next: next}, true
+			}
+		}
+	}
+	return affiseEnvelope{}, false
+}
+
+// bytesTrim returns raw without leading and trailing spaces.
+func bytesTrim(raw json.RawMessage) json.RawMessage {
+	return json.RawMessage(strings.TrimSpace(string(raw)))
+}
+
+// affiseStatusOK reports whether the status of an answer is a success: missing, null, 1, "1",
+// true, "ok" or "success".
+func affiseStatusOK(raw json.RawMessage) bool {
+	switch strings.ToLower(strings.Trim(strings.TrimSpace(string(raw)), `"`)) {
+	case "", "null", "1", "true", "ok", "success":
+		return true
+	}
+	return false
+}
+
+// affisePaging reads total_count and next_page from the pagination object of an answer, or from
+// the top of it. Numbers may be texts; anything unreadable is zero.
+func affisePaging(top map[string]json.RawMessage) (total, next int) {
+	var page map[string]json.RawMessage
+	if json.Unmarshal(top["pagination"], &page) != nil || page == nil {
+		page = top
+	}
+	num := func(key string) int {
+		var a affiseAmount
+		if json.Unmarshal(page[key], &a) != nil || a < 0 {
+			return 0
+		}
+		return int(a)
+	}
+	return num("total_count"), num("next_page")
 }
 
 // FetchStats asks GET /3.0/stats/getbydate for the period from through to of creds.Site.
@@ -356,52 +451,89 @@ func (d *affiseDriver) FetchStatsSlice(ctx context.Context, creds Creds, slice s
 	return out, nil
 }
 
-// parseAffiseStats decodes one page of GET /3.0/stats/getbydate.
-// It returns the day rows and the total_count of the report. It returns ErrFormat when the body is
-// not JSON, status is not 1, the stats list is missing or a row has no total actions.
+// affiseStatsListKeys are the keys that may hold the day list of a statistics answer.
+var affiseStatsListKeys = []string{"stats", "data", "offers", "rows"}
+
+// affiseProfit returns the profit text of a total group: revenue, else payouts, earning or charge.
+// A group that has only a count is zero. The second value is false when the group has no number at all.
+func affiseProfit(a affiseAction) (string, bool) {
+	for _, v := range []*affiseAmount{a.Revenue, a.Payouts, a.Earning, a.Charge} {
+		if v != nil {
+			return strconv.FormatFloat(float64(*v), 'f', -1, 64), true
+		}
+	}
+	if a.Count != nil {
+		return "0", true
+	}
+	return "", false
+}
+
+// parseAffiseStats decodes one page of a statistics answer (getbydate, getbyhour, getbysub, custom).
+// The list sits in stats, data, offers or rows; status may be missing; ids and sums may be numbers
+// or texts; an empty slice, traffic, actions or pagination written as a list is accepted. A day
+// without actions is a zero row. It returns the rows and the total_count of the report, and ErrFormat
+// when the body is not JSON, status is a failure, no list is found, or a day has actions but no
+// total group with a sum.
 func parseAffiseStats(raw []byte) ([]StatRow, int, error) {
-	var body affiseStatsBody
-	if json.Unmarshal(raw, &body) != nil || body.Status != 1 || body.Stats == nil {
+	env, ok := parseAffiseEnvelope(raw, affiseStatsListKeys...)
+	if !ok {
 		return nil, 0, ErrFormat
 	}
-	out := make([]StatRow, 0, len(body.Stats))
-	for _, day := range body.Stats {
-		total, ok := day.Actions["total"]
-		if !ok || total.Revenue == nil {
-			return nil, 0, ErrFormat
+	var days []affiseStatDay
+	if json.Unmarshal(env.list, &days) != nil {
+		return nil, 0, ErrFormat
+	}
+	out := make([]StatRow, 0, len(days))
+	for _, day := range days {
+		row, err := affiseStatRow(day)
+		if err != nil {
+			return nil, 0, err
 		}
-		extra := map[string]string{}
-		putText := func(key string, v *affiseAmount) {
-			if v != nil {
-				extra[key] = strconv.FormatFloat(float64(*v), 'f', -1, 64)
-			}
+		out = append(out, row)
+	}
+	return out, env.total, nil
+}
+
+// affiseStatRow turns one entry of the statistics list into a report row.
+// It returns ErrFormat for actions that are not an object, or an object without a total group with a sum.
+func affiseStatRow(day affiseStatDay) (StatRow, error) {
+	var actions map[string]affiseAction
+	if !affiseEmptyJSON(day.Actions) && json.Unmarshal(day.Actions, &actions) != nil {
+		return StatRow{}, ErrFormat
+	}
+	profit, total := "0", affiseAction{}
+	if actions != nil {
+		var ok bool
+		if total, ok = actions["total"]; !ok {
+			return StatRow{}, ErrFormat
 		}
-		putRaw := func(key string, v json.RawMessage) {
-			if text, ok := rawText(v); ok {
+		if profit, ok = affiseProfit(total); !ok {
+			return StatRow{}, ErrFormat
+		}
+	}
+	extra := map[string]string{}
+	putText := func(key string, v *affiseAmount) {
+		if v != nil {
+			extra[key] = strconv.FormatFloat(float64(*v), 'f', -1, 64)
+		}
+	}
+	var traffic map[string]json.RawMessage
+	if json.Unmarshal(day.Traffic, &traffic) == nil {
+		for _, key := range []string{"raw", "uniq"} {
+			if text, ok := rawText(traffic[key]); ok {
 				extra[key] = text
 			}
 		}
-		putRaw("raw", day.Traffic.Raw)
-		putRaw("uniq", day.Traffic.Uniq)
-		putText("charge", total.Charge)
-		putText("earning", total.Earning)
-		putText("count", total.Count)
-		for _, status := range affiseStatusSlices {
-			act := day.Actions[status]
-			putText(status+"_revenue", act.Revenue)
-			putText(status+"_count", act.Count)
-		}
-		label, err := affiseSliceLabel(day.Slice)
-		if err != nil {
-			return nil, 0, ErrFormat
-		}
-		out = append(out, StatRow{
-			Date:   label,
-			Profit: strconv.FormatFloat(float64(*total.Revenue), 'f', -1, 64),
-			Extra:  extra,
-		})
 	}
-	return out, body.Pagination.TotalCount, nil
+	putText("charge", total.Charge)
+	putText("earning", total.Earning)
+	putText("count", total.Count)
+	for _, status := range affiseStatusSlices {
+		act := actions[status]
+		putText(status+"_revenue", act.Revenue)
+		putText(status+"_count", act.Count)
+	}
+	return StatRow{Date: affiseSliceLabel(day.Slice), Profit: profit, Extra: extra}, nil
 }
 
 // parseAffiseBalance decodes the body of GET /3.0/balance.
@@ -430,11 +562,13 @@ func affiseMap(in affiseAmounts) map[string]float64 {
 	return out
 }
 
-// affiseSliceLabel builds a row key from the slice object of a statistics answer.
-func affiseSliceLabel(raw json.RawMessage) (string, error) {
+// affiseSliceLabel builds the row caption from the slice of a statistics entry: the date (with the
+// hour for getbyhour), the sub labels, the offer, or every dimension as name=value. A slice that is
+// missing, empty or written as a list gives the dash.
+func affiseSliceLabel(raw json.RawMessage) string {
 	var m map[string]any
 	if json.Unmarshal(raw, &m) != nil || len(m) == 0 {
-		return "", errors.New("bad slice")
+		return "—"
 	}
 	y, mo, d := affiseInt(m, "year"), affiseInt(m, "month"), affiseInt(m, "day")
 	if y > 0 && mo > 0 && d > 0 {
@@ -444,7 +578,10 @@ func affiseSliceLabel(raw json.RawMessage) (string, error) {
 				s += fmt.Sprintf(" %02d:00", hr)
 			}
 		}
-		return s, nil
+		return s
+	}
+	if day, ok := m["day"].(string); ok && affiseDayRe.MatchString(strings.TrimSpace(day)) {
+		return strings.TrimSpace(day)
 	}
 	var parts []string
 	for i := 1; i <= 5; i++ {
@@ -454,14 +591,14 @@ func affiseSliceLabel(raw json.RawMessage) (string, error) {
 		}
 	}
 	if len(parts) > 0 {
-		return strings.Join(parts, " · "), nil
+		return strings.Join(parts, " · ")
 	}
 	if v, ok := m["offer"]; ok {
 		if t, ok := v.(string); ok && t != "" {
-			return t, nil
+			return t
 		}
 		if n, err := affiseAnyInt(v); err == nil {
-			return strconv.Itoa(n), nil
+			return strconv.Itoa(n)
 		}
 	}
 	keys := make([]string, 0, len(m))
@@ -473,11 +610,11 @@ func affiseSliceLabel(raw json.RawMessage) (string, error) {
 	for _, k := range keys {
 		out = append(out, k+"="+affiseScalar(m[k]))
 	}
-	if len(out) == 0 {
-		return "", errors.New("empty slice")
-	}
-	return strings.Join(out, ", "), nil
+	return strings.Join(out, ", ")
 }
+
+// affiseDayRe matches a calendar day written as one text, as the custom report gives it.
+var affiseDayRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}`)
 
 // affiseInt reads an integer field from a slice map.
 func affiseInt(m map[string]any, key string) int {
@@ -518,30 +655,25 @@ func affiseScalar(v any) string {
 	}
 }
 
-// affiseConversionsBody is the answer of GET /3.0/stats/conversions.
-type affiseConversionsBody struct {
-	Status      int `json:"status"`
-	Conversions []struct {
-		ID        string          `json:"id"`
-		Status    json.RawMessage `json:"status"`
-		Currency  string          `json:"currency"`
-		Goal      *string         `json:"goal"`
-		Country   string          `json:"country"`
-		ClickID   affiseFlexString `json:"clickid"`
-		CbID      affiseFlexString `json:"cbid"`
-		CreatedAt string          `json:"created_at"`
-		Payouts   *affiseAmount   `json:"payouts"`
-		Revenue   *affiseAmount   `json:"revenue"`
-		OfferID   affiseFlexString `json:"offer_id"`
-		Offer     *struct {
-			ID    int    `json:"id"`
-			Title string `json:"title"`
-		} `json:"offer"`
-	} `json:"conversions"`
-	Pagination struct {
-		TotalCount int `json:"total_count"`
-	} `json:"pagination"`
+// affiseConversion is one conversion of GET /3.0/stats/conversions. ids, texts and sums may be
+// numbers or texts; status, goal and offer stay raw because their shape differs between cabinets.
+type affiseConversion struct {
+	ID        affiseFlexString `json:"id"`
+	Status    json.RawMessage  `json:"status"`
+	Currency  affiseFlexString `json:"currency"`
+	Goal      json.RawMessage  `json:"goal"`
+	Country   affiseFlexString `json:"country"`
+	ClickID   affiseFlexString `json:"clickid"`
+	CbID      affiseFlexString `json:"cbid"`
+	CreatedAt affiseFlexString `json:"created_at"`
+	Payouts   *affiseAmount    `json:"payouts"`
+	Revenue   *affiseAmount    `json:"revenue"`
+	OfferID   affiseFlexString `json:"offer_id"`
+	Offer     json.RawMessage  `json:"offer"`
 }
+
+// affiseConversionListKeys are the keys that may hold the conversion list of an answer.
+var affiseConversionListKeys = []string{"conversions", "data", "offers", "rows"}
 
 // FetchConversions asks GET /3.0/stats/conversions for the period from through to of creds.Site.
 // Only id, status, times, currency, payouts, goal, offer id and title, country and clickid are kept.
@@ -570,23 +702,28 @@ func (d *affiseDriver) FetchConversions(ctx context.Context, creds Creds, from, 
 }
 
 // parseAffiseConversions decodes one page of GET /3.0/stats/conversions.
+// The list sits in conversions, data, offers or rows; status may be missing; ids and sums may be
+// numbers or texts; the click id falls back to cbid and the payout to revenue. It returns the rows
+// and the total_count, and ErrFormat when the body is not JSON, status is a failure or no list is found.
 func parseAffiseConversions(raw []byte) ([]ConversionRow, int, error) {
-	var body affiseConversionsBody
-	if json.Unmarshal(raw, &body) != nil || body.Status != 1 || body.Conversions == nil {
+	env, ok := parseAffiseEnvelope(raw, affiseConversionListKeys...)
+	if !ok {
 		return nil, 0, ErrFormat
 	}
-	out := make([]ConversionRow, 0, len(body.Conversions))
-	for _, c := range body.Conversions {
+	var list []affiseConversion
+	if json.Unmarshal(env.list, &list) != nil {
+		return nil, 0, ErrFormat
+	}
+	out := make([]ConversionRow, 0, len(list))
+	for _, c := range list {
 		click := c.ClickID.String()
 		if click == "" {
 			click = c.CbID.String()
 		}
 		row := ConversionRow{
-			ID: c.ID, Status: affiseConvStatus(c.Status), Currency: c.Currency, Country: c.Country,
-			ClickID: click, CreatedAt: c.CreatedAt, OfferID: c.OfferID.String(),
-		}
-		if c.Goal != nil {
-			row.Goal = *c.Goal
+			ID: c.ID.String(), Status: affiseConvStatus(c.Status), Currency: c.Currency.String(), Country: c.Country.String(),
+			ClickID: click, CreatedAt: c.CreatedAt.String(), OfferID: c.OfferID.String(),
+			Goal: affiseNamed(c.Goal),
 		}
 		switch {
 		case c.Payouts != nil:
@@ -594,43 +731,85 @@ func parseAffiseConversions(raw []byte) ([]ConversionRow, int, error) {
 		case c.Revenue != nil:
 			row.Payouts = strconv.FormatFloat(float64(*c.Revenue), 'f', -1, 64)
 		}
-		if c.Offer != nil {
-			if row.OfferID == "" && c.Offer.ID != 0 {
-				row.OfferID = strconv.Itoa(c.Offer.ID)
-			}
-			row.OfferTitle = c.Offer.Title
+		id, title := affiseOfferRef(c.Offer)
+		if row.OfferID == "" {
+			row.OfferID = id
 		}
+		row.OfferTitle = title
 		out = append(out, row)
 	}
-	total := body.Pagination.TotalCount
+	total := env.total
 	if total == 0 {
 		total = len(out)
 	}
 	return out, total, nil
 }
 
-// affiseConvStatus turns a conversion status from the answer into text.
-func affiseConvStatus(raw json.RawMessage) string {
-	var n int
-	if json.Unmarshal(raw, &n) == nil {
-		switch n {
-		case 1:
-			return "confirmed"
-		case 2:
-			return "pending"
-		case 3:
-			return "declined"
-		case 5:
-			return "hold"
-		default:
-			return strconv.Itoa(n)
+// affiseNamed reads a text that Affise may send as a string, a number or an object with a
+// title or name. Anything else is empty.
+func affiseNamed(raw json.RawMessage) string {
+	var obj map[string]affiseFlexString
+	if json.Unmarshal(raw, &obj) == nil {
+		for _, key := range []string{"title", "name", "id"} {
+			if v := obj[key].String(); v != "" {
+				return v
+			}
 		}
+		return ""
 	}
-	var s string
+	var s affiseFlexString
 	if json.Unmarshal(raw, &s) == nil {
-		return s
+		return s.String()
 	}
-	return strings.Trim(string(raw), `"`)
+	return ""
+}
+
+// affiseOfferRef reads the offer of a conversion: an object with id and title or name, or a bare id.
+func affiseOfferRef(raw json.RawMessage) (id, title string) {
+	var obj struct {
+		ID    affiseFlexString `json:"id"`
+		Title affiseFlexString `json:"title"`
+		Name  affiseFlexString `json:"name"`
+	}
+	if json.Unmarshal(raw, &obj) == nil {
+		title = obj.Title.String()
+		if title == "" {
+			title = obj.Name.String()
+		}
+		if obj.ID.String() != "0" {
+			id = obj.ID.String()
+		}
+		return id, title
+	}
+	var s affiseFlexString
+	if json.Unmarshal(raw, &s) == nil && s.String() != "0" {
+		return s.String(), ""
+	}
+	return "", ""
+}
+
+// affiseConvStatus turns a conversion status from the answer into text: the numeric codes (also
+// as texts) get a name, any other text stays as it is.
+func affiseConvStatus(raw json.RawMessage) string {
+	text := strings.Trim(strings.TrimSpace(string(raw)), `"`)
+	if text == "null" {
+		return ""
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil {
+		return text
+	}
+	switch n {
+	case 1:
+		return "confirmed"
+	case 2:
+		return "pending"
+	case 3:
+		return "declined"
+	case 5:
+		return "hold"
+	}
+	return text
 }
 
 // affiseOffersBody is the answer of GET /3.0/partner/offers with only the list fields used.

@@ -451,6 +451,133 @@ func TestAffiseFetchConversionsAndOffers(t *testing.T) {
 	})
 }
 
+// TestAffiseStatsAcceptsRealShapes covers the answers a cabinet gives that the first parser took
+// for a changed format: no status, the list in data or offers, numbers written as texts, and an
+// empty slice, traffic, actions or pagination written as a list.
+func TestAffiseStatsAcceptsRealShapes(t *testing.T) {
+	cases := []struct {
+		name, body, date, profit string
+		total                    int
+	}{
+		{"no status, list in data, empty actions and traffic as lists",
+			`{"data":[{"slice":{"year":2026,"month":12,"day":1},"traffic":[],"actions":[]}],"pagination":[]}`,
+			"2026-12-01", "0", 0},
+		{"texts for numbers",
+			`{"status":"1","stats":[{"slice":{"year":"2026","month":"12","day":"02"},"traffic":{"raw":5,"uniq":"4"},"actions":{"total":{"revenue":"3.5","count":"2"},"hold":[]}}],"pagination":{"total_count":"1"}}`,
+			"2026-12-02", "3.5", 1},
+		{"list in offers, sum as payouts",
+			`{"status":1,"offers":[{"slice":{"year":2026,"month":12,"day":3},"actions":{"total":{"payouts":7,"count":1}}}]}`,
+			"2026-12-03", "7", 0},
+		{"custom report with the day as one text, empty sum as text",
+			`{"status":1,"stats":[{"slice":{"day":"2026-12-04"},"actions":{"total":{"revenue":"","count":0}}}],"pagination":{"total_count":1,"per_page":100}}`,
+			"2026-12-04", "0", 1},
+		{"list one level down in data",
+			`{"status":1,"data":{"stats":[{"slice":{"year":2026,"month":12,"day":5},"actions":null}],"pagination":{"total_count":1}}}`,
+			"2026-12-05", "0", 0},
+		{"slice written as a list",
+			`{"status":1,"stats":[{"slice":[],"actions":{"total":{"revenue":2}}}]}`,
+			"—", "2", 0},
+	}
+	for _, c := range cases {
+		rows, total, err := parseAffiseStats([]byte(c.body))
+		if err != nil || len(rows) != 1 || rows[0].Date != c.date || rows[0].Profit != c.profit || total != c.total {
+			t.Errorf("%s: rows %+v total %d err %v", c.name, rows, total, err)
+		}
+	}
+	rows, _, err := parseAffiseStats([]byte(cases[1].body))
+	if err != nil || rows[0].Extra["raw"] != "5" || rows[0].Extra["uniq"] != "4" || rows[0].Extra["count"] != "2" {
+		t.Fatalf("extra %+v %v", rows, err)
+	}
+}
+
+// TestAffiseStatsRealFormatChange keeps ErrFormat for answers that have no known shape.
+func TestAffiseStatsRealFormatChange(t *testing.T) {
+	for name, body := range map[string]string{
+		"status 2":           `{"status":2,"stats":[]}`,
+		"no list":            `{"status":1,"message":"ok"}`,
+		"list is an object":  `{"status":1,"stats":{"a":1}}`,
+		"actions is a text":  `{"status":1,"stats":[{"slice":{"day":"2026-12-01"},"actions":"x"}]}`,
+		"actions without total": `{"status":1,"stats":[{"slice":{"day":"2026-12-01"},"actions":{"hold":{"revenue":1}}}]}`,
+		"total without sum":  `{"status":1,"stats":[{"slice":{"day":"2026-12-01"},"actions":{"total":{}}}]}`,
+		"a day is a text":    `{"status":1,"stats":["x"]}`,
+	} {
+		if _, _, err := parseAffiseStats([]byte(body)); !errors.Is(err, ErrFormat) {
+			t.Errorf("%s: err %v, want ErrFormat", name, err)
+		}
+	}
+}
+
+// TestAffiseFetchStatsCustomReadsDataList runs the custom slice through the driver against an answer
+// that has no status and keeps the list in data.
+func TestAffiseFetchStatsCustomReadsDataList(t *testing.T) {
+	f := newAffiseServer(t, 200, `{"data":[{"slice":{"day":"2026-12-01"},"actions":{"total":{"revenue":4.25,"count":2}}}]}`)
+	rows, err := affiseTestDriver(f.srv.URL).FetchStatsSlice(context.Background(), Creds{Token: partnerTestToken}, "custom", time.Now(), time.Now())
+	if err != nil || len(rows) != 1 || rows[0].Date != "2026-12-01" || rows[0].Profit != "4.25" {
+		t.Fatalf("rows %+v err %v", rows, err)
+	}
+	if _, path, query, _ := f.seen(); path != "/3.0/stats/custom" || !strings.Contains(query, "slice%5B0%5D=day") {
+		t.Fatalf("request %s?%s", path, query)
+	}
+}
+
+// TestAffiseConversionsAcceptsRealShapes covers conversions with numeric ids, texts for numbers,
+// a goal and an offer written as objects or bare ids, no status and the list in data.
+func TestAffiseConversionsAcceptsRealShapes(t *testing.T) {
+	body := `{"data":[
+	 {"id":1001,"status":"1","currency":"USD","payouts":"2.5","created_at":"2026-12-01 10:00:00","country":"US","clickid":123,"goal":{"id":4,"title":"Deposit"},"offer":{"id":9,"name":"Nine"}},
+	 {"id":"1002","status":2,"currency":"EUR","revenue":3,"cbid":"cb-1","offer_id":"42","offer":"x","goal":"Reg"},
+	 {"id":1003,"status":null,"offer":17}],
+	 "pagination":[]}`
+	rows, total, err := parseAffiseConversions([]byte(body))
+	if err != nil || len(rows) != 3 || total != 3 {
+		t.Fatalf("rows %+v total %d err %v", rows, total, err)
+	}
+	a, b, c := rows[0], rows[1], rows[2]
+	if a.ID != "1001" || a.Status != "confirmed" || a.Payouts != "2.5" || a.ClickID != "123" || a.Goal != "Deposit" || a.OfferID != "9" || a.OfferTitle != "Nine" {
+		t.Errorf("first %+v", a)
+	}
+	if b.ID != "1002" || b.Status != "pending" || b.Payouts != "3" || b.ClickID != "cb-1" || b.OfferID != "42" || b.Goal != "Reg" {
+		t.Errorf("second %+v", b)
+	}
+	if c.ID != "1003" || c.Status != "" || c.OfferID != "17" {
+		t.Errorf("third %+v", c)
+	}
+	for name, bad := range map[string]string{
+		"status 0":  `{"status":0,"conversions":[]}`,
+		"no list":   `{"status":1}`,
+		"not json":  `<html>`,
+		"row a text": `{"status":1,"conversions":["x"]}`,
+	} {
+		if _, _, err := parseAffiseConversions([]byte(bad)); !errors.Is(err, ErrFormat) {
+			t.Errorf("%s: err %v, want ErrFormat", name, err)
+		}
+	}
+}
+
+// TestPartnersStatsFailureStatuses checks the status a failed statistics call answers with: 401 is a
+// refused key, a 5xx of the cabinet a platform error and only an unknown shape a changed format.
+func TestPartnersStatsFailureStatuses(t *testing.T) {
+	e := newPartnersEnv(t)
+	fake := registerFake(t, "test-p-statfail", true, true)
+	e.put(t, "1", map[string]any{"driver_id": "test-p-statfail", "token": partnerTestToken})
+	for name, c := range map[string]struct {
+		err    error
+		status string
+	}{
+		"key refused":    {ErrPartnerAuth, partnerAuthError},
+		"cabinet 503":    {errors.New("partner: http status 503"), partnerPlatformError},
+		"unknown shape":  {ErrFormat, partnerFormatChange},
+	} {
+		fake.mu.Lock()
+		fake.statsErr = c.err
+		fake.mu.Unlock()
+		code, raw := e.do(t, http.MethodGet, "/api/partners/1/stats", nil)
+		if code != http.StatusBadGateway || !strings.Contains(raw, `"partner_status":"`+c.status+`"`) {
+			t.Errorf("%s: %d %s", name, code, raw)
+		}
+	}
+}
+
 func TestAffiseNeverCallsForbiddenPaths(t *testing.T) {
 	for _, p := range []string{"/3.1/partner/me", "/3.0/admin/partners", "/3.1/partner/auth", "/3.1/payments"} {
 		for _, path := range affiseStatSlices {
