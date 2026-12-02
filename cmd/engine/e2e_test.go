@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,7 +10,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/hasayone/empataso-tds/internal/config"
@@ -460,12 +463,24 @@ func TestE2E_SaveBotIP(t *testing.T) {
 	// googlebot by UA with a new IP: the first click only starts the DNS check,
 	// the next one finds it confirmed and save_ip appends the IP to ip_google.dat
 	botIP := netip.MustParseAddr("77.88.99.100")
-	c := stubPTR(t, ptrNamed("crawl-77-88-99-100.googlebot.com."), fwdTo(botIP))
+	var ptrReady atomic.Bool
+	ptrHost := "crawl-77-88-99-100.googlebot.com."
+	c := stubPTR(t, func(ctx context.Context, _ string) ([]string, error) {
+		for !ptrReady.Load() {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Millisecond):
+			}
+		}
+		return []string{ptrHost}, nil
+	}, fwdTo(botIP))
 	savedBotIPs.Clear()
 	do(t, h, "/g", "77.88.99.100", map[string]string{"User-Agent": uaGoogleBot, "Accept-Language": "en"})
 	if b, _ := os.ReadFile(filepath.Join(dir, "ip_google.dat")); strings.Contains(string(b), "77.88.99.100") {
 		t.Fatalf("save_ip wrote the IP before the DNS check finished; file=%q", string(b))
 	}
+	ptrReady.Store(true)
 	waitPTR(t, c, botIP)
 	do(t, h, "/g", "77.88.99.100", map[string]string{"User-Agent": uaGoogleBot, "Accept-Language": "en"})
 	b, _ := os.ReadFile(filepath.Join(dir, "ip_google.dat"))
