@@ -18,8 +18,9 @@ import (
 )
 
 const (
-	// frankfurterLatestURL is the ECB rates feed: base USD, no API key.
-	frankfurterLatestURL = "https://api.frankfurter.app/latest?from=USD"
+	// frankfurterLatestURL is the ECB rates feed: base USD, no API key. The old api.frankfurter.app
+	// host answers 301 and the client does not follow redirects, so the v1 host is addressed directly.
+	frankfurterLatestURL = "https://api.frankfurter.dev/v1/latest?base=USD"
 	// fxCacheTTL is how long a successful rates snapshot is reused in the admin process.
 	fxCacheTTL = 4 * time.Hour
 	// fxBody is the largest Frankfurter response read, in bytes.
@@ -169,7 +170,8 @@ func usdPtr(sum float64, included bool) *float64 {
 }
 
 // fxRatesUSD returns cached or freshly loaded multipliers to USD. The caller must pass a context
-// that limits the upstream request.
+// that limits the upstream request. When the feed fails and an older snapshot exists, that snapshot
+// is returned with its own date instead of an error; without any snapshot the error is returned.
 func fxRatesUSD(ctx context.Context) (map[string]float64, string, error) {
 	now := fxNow()
 	serverFx.mu.Lock()
@@ -183,6 +185,11 @@ func fxRatesUSD(ctx context.Context) (map[string]float64, string, error) {
 
 	rates, date, err := usdRatesFromFrankfurter(ctx)
 	if err != nil {
+		serverFx.mu.Lock()
+		defer serverFx.mu.Unlock()
+		if len(serverFx.rates) > 0 {
+			return copyFxRates(serverFx.rates), serverFx.date, nil
+		}
 		return nil, "", err
 	}
 	serverFx.mu.Lock()

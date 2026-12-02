@@ -171,3 +171,87 @@ func TestFxFrankfurterFetch(t *testing.T) {
 		t.Fatalf("missing = %v, want [XYZ]", totals.Missing)
 	}
 }
+// fxResetCache clears the process-wide rates snapshot and returns a function that restores the URL, client and cache.
+func fxResetCache(t *testing.T) func() {
+	t.Helper()
+	oldURL, oldClient := fxFrankfurterURL, fxHTTPClient
+	clear := func() {
+		serverFx.mu.Lock()
+		serverFx.rates = nil
+		serverFx.date = ""
+		serverFx.expires = time.Time{}
+		serverFx.mu.Unlock()
+	}
+	clear()
+	return func() {
+		fxFrankfurterURL, fxHTTPClient = oldURL, oldClient
+		clear()
+	}
+}
+
+func TestFxFrankfurterDefaultURLIsV1Host(t *testing.T) {
+	t.Parallel()
+	if !strings.HasPrefix(frankfurterLatestURL, "https://api.frankfurter.dev/v1/latest") || !strings.Contains(frankfurterLatestURL, "base=USD") {
+		t.Fatalf("frankfurterLatestURL = %q, want the v1 host with base=USD", frankfurterLatestURL)
+	}
+}
+
+func TestFxSeveralCurrenciesSumIntoOneUSD(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"amount":1,"base":"USD","date":"2026-12-02","rates":{"BRL":5,"EUR":0.5}}`)
+	}))
+	defer srv.Close()
+	defer fxResetCache(t)()
+	fxFrankfurterURL = srv.URL + "/v1/latest?base=USD"
+	fxHTTPClient = func() *http.Client { return srv.Client() }
+
+	rates, date := fxRatesForTotals(context.Background())
+	if date != "2026-12-02" || math.Abs(rates["EUR"]-2) > 1e-9 {
+		t.Fatalf("rates = %v date = %q, want EUR at 2 and the feed date", rates, date)
+	}
+	got := fxTotalsInUSD(
+		map[string]float64{"USD": 100, "EUR": 50, "BRL": 0, "RUB": 0},
+		map[string]float64{"USD": 10, "EUR": 5},
+		map[string]float64{"USD": 90, "EUR": 45, "BRL": 10},
+		rates,
+	)
+	if math.Abs(got.BalanceUSD-200) > 1e-9 || !got.BalanceIncluded {
+		t.Fatalf("balance_usd = %v included %v, want 200", got.BalanceUSD, got.BalanceIncluded)
+	}
+	if math.Abs(got.HoldUSD-20) > 1e-9 {
+		t.Fatalf("hold_usd = %v, want 20", got.HoldUSD)
+	}
+	if math.Abs(got.AvailableUSD-182) > 1e-9 {
+		t.Fatalf("available_usd = %v, want 182", got.AvailableUSD)
+	}
+	if len(got.Missing) != 1 || got.Missing[0] != "RUB" {
+		t.Fatalf("missing = %v, want [RUB]", got.Missing)
+	}
+}
+
+func TestFxKeepsLastRatesWhenFeedFailsAfterSuccess(t *testing.T) {
+	fail := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if fail {
+			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		fmt.Fprint(w, fxFixtureBody)
+	}))
+	defer srv.Close()
+	defer fxResetCache(t)()
+	fxFrankfurterURL = srv.URL + "/v1/latest?base=USD"
+	fxHTTPClient = func() *http.Client { return srv.Client() }
+
+	if rates, _ := fxRatesForTotals(context.Background()); math.Abs(rates["EUR"]-2) > 1e-9 {
+		t.Fatalf("first read: EUR = %v, want 2", rates["EUR"])
+	}
+	serverFx.mu.Lock()
+	serverFx.expires = time.Time{}
+	serverFx.mu.Unlock()
+	fail = true
+	rates, date := fxRatesForTotals(context.Background())
+	if math.Abs(rates["EUR"]-2) > 1e-9 || date != "2026-12-01" {
+		t.Fatalf("after failure rates = %v date = %q, want the last snapshot", rates, date)
+	}
+}
