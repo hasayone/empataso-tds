@@ -635,6 +635,8 @@ try{var t=localStorage.getItem('emtds-theme');if(t)document.documentElement.setA
   .co-brand-row .name{max-width:72px}
   .co-brand-row:has(#co-hover-wrap[hidden]) .filepick,.co-brand-row:has(#co-hover-wrap[hidden]) .filepick-slot{width:100%;max-width:360px}
   .co-brand-row:has(#co-hover-wrap[hidden]) .name{max-width:none}
+  .co-brand-sep{flex:none;width:1px;align-self:stretch;background:var(--border-strong)}
+  .co-brand-row:has(#co-hover-wrap[hidden]) .co-brand-sep{display:none}
   .hover-frame-row{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;width:auto;max-width:100%}
   .hover-frame-viewport{position:relative;width:120px;height:26px;flex:none;overflow:hidden;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-sm);touch-action:none}
   .hover-frame-viewport .hover-media{position:absolute;left:50%;top:50%;height:26px;width:auto;max-width:none;object-fit:contain;transform-origin:center center;cursor:grab;user-select:none;-webkit-user-drag:none}
@@ -26651,6 +26653,7 @@ function settings(){
   const companyCard=secCompany?`<div class="card pad" id="company-card"><div class="bd"><div class="bt">${tr('company.title')}</div></div>
       <div class="fld"><label>${tr('company.name')}</label><input id="co-name" maxlength="64" placeholder="${esc(tr('company.name'))}" autocomplete="organization" value="${esc(UI.company.name||'')}"></div>
       <div class="co-brand-row"><div class="fld"><label>${tr('company.logo')}</label><div class="filepick-slot"><div class="filepick${UI.company.logo?' on':''}" id="co-logo-pick"><input type="file" id="co-logo" accept="image/*"><div class="filepick-pick"><label for="co-logo" class="btn">${icon('upload')}${tr('file.pick')}</label><span class="name mono" id="co-logo-name">${tr('land.nofile')}</span></div><div class="filepick-prev" id="co-preview-wrap">${UI.company.logo?`<div id="co-preview">${brandLogoHTML()}</div><button type="button" class="icon sm ghost" id="co-logo-rm" title="${esc(tr('Remove'))}" aria-label="${esc(tr('Remove'))}">${icon('x')}</button>`:''}</div></div></div></div>
+      <div class="co-brand-sep" id="co-brand-sep" aria-hidden="true"></div>
       <div class="fld" id="co-hover-wrap"${UI.company.logo?'':' hidden'}><label>${tr('company.hover')}</label>
         <div class="filepick-slot"><div class="filepick" id="co-hover-pick"><input type="file" id="co-hover" accept="image/gif,image/png,image/jpeg,image/webp,image/svg+xml,.gif,.png,.jpg,.jpeg,.webp,.svg"><div class="filepick-pick"><label for="co-hover" class="btn">${icon('upload')}${tr('file.pick')}</label><span class="name mono" id="co-hover-name">${tr('land.nofile')}</span></div><div class="filepick-prev${UI.company.has_logo_hover?' has-hover-frame':''}" id="co-hover-prev"></div></div></div></div></div>
       <div class="fld" id="co-favicon-wrap"><label>${tr('company.favicon')}</label>
@@ -26866,6 +26869,23 @@ function settings(){
   const coHoverFile=q('#co-hover'), coHoverName=q('#co-hover-name');
   let coReader=null;
   const hoverMediaSrc=()=>coHoverDraft||('/api/brand/hover?t='+(Date.now()&0xfffffff));
+  /** fitCoHoverStill sizes the card hover preview to the logo image in the same row.
+   * The saved frame stays in header pixels for the popup, the header and the login screen.
+   * @returns {void} */
+  const fitCoHoverStill=()=>{
+    const still=q('#co-hover-still',coHoverPrev);
+    if(!still) return;
+    const logo=coPreviewWrap&&q('img.logo',coPreviewWrap);
+    const apply=()=>{
+      if(!still.isConnected||!logo) return;
+      const w=logo.offsetWidth, h=logo.offsetHeight;
+      if(!(w>1)) return;
+      still.style.width=Math.min(LOGO_VIEW_W, w)+'px';
+      still.style.height=(h>1?h:LOGO_VIEW_H)+'px';
+    };
+    if(logo&&!(logo.complete&&logo.naturalWidth)) logo.addEventListener('load',()=>requestAnimationFrame(apply),{once:true});
+    requestAnimationFrame(apply);
+  };
   const refreshCoHoverPreview=()=>{
     const still=q('#co-hover-still',coHoverPrev);
     const media=still&&q('.hover-media',still);
@@ -26873,6 +26893,7 @@ function settings(){
     const src=hoverMediaSrc();
     if(media.getAttribute('src')!==src) media.src=src;
     applyHoverFrameToMedia(media,coHoverFrame,1);
+    fitCoHoverStill();
   };
   const openCoHoverFrame=()=>openHoverFrameDialog({frame:coHoverFrame,src:hoverMediaSrc(),logo:coLogoDraft||UI.company.logo||'',onApply:refreshCoHoverPreview});
   const buildCoHoverPreview=()=>{
@@ -26916,6 +26937,7 @@ function settings(){
     if(!has){ coHoverDraft=''; coHoverClear=true; coHoverFrame=normHoverFrame(null); coHoverBuilt=false; syncCoHoverUi(); }
     if(!has&&coFavMode==='logo') coFavMode='original';
     syncCoFaviconUi();
+    fitCoHoverStill();
   };
   const paintCoTab=()=>{
     const token=++FAVICON_APPLY;

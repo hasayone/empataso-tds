@@ -258,7 +258,20 @@ func TestDashboardUIFiltersBrand(t *testing.T) {
 	must(t, html, "id=\"co-hover-viewport\"", "hover frame viewport in the dialog")
 	must(t, html, "hover-frame-handle", "hover frame corner handle")
 	must(t, html, `data-corner="se"`, "southeast handle scales the frame")
-	must(t, html, "hover-frame-still", "card preview is the 120×26 slot")
+	must(t, html, "hover-frame-still", "card preview is the still slot")
+	must(t, html, `.co-brand-sep{flex:none;width:1px;align-self:stretch;background:var(--border-strong)}`, "vertical rule between logo and hover")
+	must(t, html, `.co-brand-row:has(#co-hover-wrap[hidden]) .co-brand-sep{display:none}`, "rule hides when the hover row is hidden")
+	must(t, set, `id="co-brand-sep"`, "rule sits in the brand row")
+	if logoAt, sepAt, hoverAt := strings.Index(set, `id="co-logo"`), strings.Index(set, `id="co-brand-sep"`), strings.Index(set, `id="co-hover-wrap"`); logoAt < 0 || sepAt < logoAt || hoverAt < sepAt {
+		t.Fatal("brand row order is logo, divider, hover")
+	}
+	must(t, set, "const fitCoHoverStill=", "card hover preview follows the logo")
+	must(t, set, "q('img.logo',coPreviewWrap)", "preview width is taken from the logo image")
+	must(t, set, "still.style.width=Math.min(LOGO_VIEW_W, w)+'px'", "preview width matches the logo, capped at the header slot")
+	must(t, html, ".hover-frame-viewport .hover-media{position:absolute;left:50%;top:50%;height:26px;width:auto;max-width:none;object-fit:contain;", "hover media keeps its aspect")
+	if strings.Count(set, "fitCoHoverStill()") < 2 {
+		t.Fatal("logo and hover refresh size the still")
+	}
 	must(t, html, `id="co-hover-frame" title="${esc(tr('company.hover.frame'))}" aria-label="${esc(tr('company.hover.frame'))}">${icon('scan')}`, "frame control is an icon with a short label")
 	mustNot(t, html, `id="co-hover-frame">${esc(tr('company.hover.frame'))}</button>`, "frame control has no word")
 	must(t, html, `.co-brand-row{display:flex;flex-wrap:nowrap;align-items:flex-start;`, "logo and hover share one row")
