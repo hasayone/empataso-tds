@@ -116,9 +116,11 @@ func recoveryLoginOK(stored, given, adminUser string) bool {
 }
 
 // handleRecover sets a new password when the one-time code matches.
-// The body is login, code and the new password. A wrong code, an expired code
-// and an unknown login are one 401. The code file is removed only after the
-// new hash is stored. The password and the code are not logged.
+// The body is login, code and the new password, plus turnstile when captcha is on.
+// A wrong code, an expired code and an unknown login are one 401. When Turnstile is
+// on, a missing or rejected token is 400 and the password is not changed. The code
+// file is removed only after the new hash is stored. The password, the code and the
+// captcha token are not logged.
 func (s *Server) handleRecover(w http.ResponseWriter, r *http.Request) {
 	if s.loginClosed(r) {
 		writeErr(w, http.StatusServiceUnavailable, "login unavailable")
@@ -138,12 +140,21 @@ func (s *Server) handleRecover(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var body struct {
-		Login    string `json:"login"`
-		Code     string `json:"code"`
-		Password string `json:"password"`
+		Login     string `json:"login"`
+		Code      string `json:"code"`
+		Password  string `json:"password"`
+		Turnstile string `json:"turnstile"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad request")
+		return
+	}
+	if err := s.checkTurnstile(r.Context(), body.Turnstile, ip); err != nil {
+		if errors.Is(err, errTurnstileDown) {
+			writeErr(w, http.StatusServiceUnavailable, "captcha unavailable")
+			return
+		}
+		writeErr(w, http.StatusBadRequest, "captcha required")
 		return
 	}
 	if len(body.Password) < 6 {

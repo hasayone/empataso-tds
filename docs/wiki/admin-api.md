@@ -212,7 +212,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 
 Каждый защищённый маршрут описан в таблице `routeAccess` (`internal/admin/access.go`); маршрут без записи в ней не даёт админке стартовать. «Админ» значит только администратор: сессия администратора или ключ `ADMIN`; разделы `users`, `api_keys`, `integrations`, `automation`, `pages`, `bot_protection` и `settings` тоже только для них. «Кука» — маршрут закрыт любому ключу (`403`, код `cookie_required`). «Действие» — ключу нужно выданное действие. «Тяжёлый» — маршрут под дополнительным лимитом ключа.
 
-Без `routeAccess` и без сессии работают маршруты из `publicRoutes`: `GET /api/health`, `GET /healthz`, `GET /api/brand`, `GET /api/brand/hover`, `GET /api/brand/dark-hover`, `GET /api/brand/favicon` и вход (`GET` и `POST /api/setup`, `POST /api/login`, `POST /api/recover`); плюс `GET /assets/…` и сама страница `GET /`. Заголовок `Api-Key` они не читают.
+Без `routeAccess` и без сессии работают маршруты из `publicRoutes`: `GET /api/health`, `GET /healthz`, `GET /api/brand`, `GET /api/brand/hover`, `GET /api/brand/dark-hover`, `GET /api/brand/favicon` и вход (`GET` и `POST /api/setup`, `POST /api/login`, `POST /api/recover`, `GET /api/recover/captcha`); плюс `GET /assets/…` и сама страница `GET /`. Заголовок `Api-Key` они не читают. `GET /api/recover/captcha` отдаёт только `enabled` и, когда капча включена, публичный `site_key`. Секрет Turnstile не отдаётся.
 
 Список ниже собран из `routeDocs` и сверяется тестом `TestAdminAPIWikiMatchesTheRegistry`: при расхождении тест печатает блок целиком. Раздел маршрута и права ключа видны в `GET /api/openapi.json` (`x-emtds-section`, `x-emtds-admin`, `x-emtds-action`, `x-emtds-heavy`).
 
@@ -457,6 +457,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 - `GET /api/partners/{id}/conversions` — Отчёт конверсий одной сети у партнёрки.
 - `GET /api/partners/{id}/offers` — Список офферов партнёрки одной сети.
 - `GET /api/partners/{id}/stats` — Отчёт статистики одной сети у партнёрки.
+- `GET /api/recover/captcha` — Ключ сайта Turnstile для восстановления пароля.
 - `GET /api/registrars/namecheap` — Настройки аккаунта Namecheap.
 - `GET /api/roles` — Список ролей.
 - `GET /api/roles/{id}` — Одна роль.

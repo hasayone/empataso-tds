@@ -361,16 +361,31 @@ func publicRouteDocs() map[string]routeDoc {
 					"429 при надто частих спробах (10 за хвилину з адреси), з очікуванням у Retry-After і retry_after; "+
 					"503, якщо вхід на цьому хості закритий, або з текстом \"session store unavailable\", "+
 					"коли Redis недоступний: не спрацював лічильник спроб або сховище сесій. Така відповідь не залежить від пароля.")),
+		"GET /api/recover/captcha": cookieDoc("recover_captcha",
+			docOf("Turnstile site key for password recovery.",
+				"No session. {enabled:false} when Turnstile is off or Cloudflare is not connected, and the form stays as it is. "+
+					"When it is on, {enabled:true, site_key} with a fictional-looking public site key. The secret is never returned."),
+			docOf("Ключ сайта Turnstile для восстановления пароля.",
+				"Без сессии. {enabled:false}, если Turnstile выключен или Cloudflare не подключён, и форма остаётся прежней. "+
+					"Когда капча включена, {enabled:true, site_key} с публичным ключом сайта. Секрет не возвращается никогда."),
+			docOf("Ключ сайту Turnstile для відновлення пароля.",
+				"Без сесії. {enabled:false}, якщо Turnstile вимкнений або Cloudflare не підключений, і форма лишається колишньою. "+
+					"Коли капчу увімкнено, {enabled:true, site_key} з публічним ключем сайту. Секрет не повертається ніколи.")).withResponse(map[string]any{
+			"enabled": true, "site_key": "0xEXAMPLE0000000000000000",
+		}),
 		"POST /api/recover": cookieDoc("recover_password",
 			docOf("Set a new password with a one-time recovery code.",
-				"Body login, code and password (6 or more). A wrong login, a wrong code and an expired code are all 401; "+
-					"429 for too many attempts."),
+				"Body login, code and password (6 or more). When Turnstile is on, the body also needs turnstile, the widget token; "+
+					"a missing or rejected token is 400 \"captcha required\" and the password is not changed. A failed check is 503 \"captcha unavailable\". "+
+					"A wrong login, a wrong code and an expired code are all 401; 429 for too many attempts. The token is not stored."),
 			docOf("Новый пароль по одноразовому коду восстановления.",
-				"Тело: login, code и password (от 6 символов). Неверный логин, неверный и просроченный код дают один и тот же 401; "+
-					"429 при слишком частых попытках."),
+				"Тело: login, code и password (от 6 символов). Когда Turnstile включён, в теле нужен turnstile — токен виджета; "+
+					"без токена или при отказе проверки ответ 400 \"captcha required\", пароль не меняется. Сбой проверки — 503 \"captcha unavailable\". "+
+					"Неверный логин, неверный и просроченный код дают один и тот же 401; 429 при слишком частых попытках. Токен не сохраняется."),
 			docOf("Новий пароль за одноразовим кодом відновлення.",
-				"Тіло: login, code і password (від 6 символів). Хибний логін, хибний і прострочений код дають той самий 401; "+
-					"429 при надто частих спробах.")),
+				"Тіло: login, code і password (від 6 символів). Коли Turnstile увімкнено, у тілі потрібен turnstile — токен віджета; "+
+					"без токена або при відмові перевірки відповідь 400 \"captcha required\", пароль не змінюється. Збій перевірки — 503 \"captcha unavailable\". "+
+					"Хибний логін, хибний і прострочений код дають той самий 401; 429 при надто частих спробах. Токен не зберігається.")),
 	}
 }
 
@@ -1347,18 +1362,18 @@ func integrationRouteDocs() map[string]routeDoc {
 	return map[string]routeDoc{
 		"GET /api/cloudflare": cookieDoc("get_cloudflare",
 			docOf("Get the Cloudflare account settings.",
-				"Returns account_id, has_token, configured and public_ip; the token is never returned. error is set when the saved file could not be used."),
+				"Returns account_id, has_token, configured, public_ip, turnstile, turnstile_site_key and has_turnstile_secret. The API token and the Turnstile secret are never returned. error is set when the saved file could not be used."),
 			docOf("Настройки аккаунта Cloudflare.",
-				"Возвращает account_id, has_token, configured и public_ip; токен не возвращается никогда. error задан, если сохранённый файл не удалось использовать."),
+				"Возвращает account_id, has_token, configured, public_ip, turnstile, turnstile_site_key и has_turnstile_secret. Токен API и секрет Turnstile не возвращаются никогда. error задан, если сохранённый файл не удалось использовать."),
 			docOf("Налаштування акаунта Cloudflare.",
-				"Повертає account_id, has_token, configured і public_ip; токен не повертається ніколи. error заданий, якщо збережений файл не вдалося використати.")),
+				"Повертає account_id, has_token, configured, public_ip, turnstile, turnstile_site_key і has_turnstile_secret. Токен API і секрет Turnstile не повертаються ніколи. error заданий, якщо збережений файл не вдалося використати.")),
 		"PUT /api/cloudflare": cookieDoc("put_cloudflare",
 			docOf("Save the Cloudflare token and account id.",
-				"Body token and account_id (32 hex characters). An empty or masked token keeps the stored one. Answers like GET; 503 when the settings file is not set."),
+				"Body token and account_id (32 hex characters). An empty or masked token keeps the stored one. turnstile sets the password-recovery captcha; omit it to keep the switch. An empty turnstile_site_key and an empty or masked turnstile_secret keep the stored values. Answers like GET; 503 when the settings file is not set. Examples use a fictional site key and an empty secret."),
 			docOf("Сохранение токена и id аккаунта Cloudflare.",
-				"Тело: token и account_id (32 hex-символа). Пустой или замаскированный токен оставляет прежний. Ответ как у GET; 503, если файл настроек не задан."),
+				"Тело: token и account_id (32 hex-символа). Пустой или замаскированный токен оставляет прежний. turnstile включает капчу на восстановлении пароля; пропущенное поле оставляет выключатель. Пустой turnstile_site_key и пустой или замаскированный turnstile_secret оставляют сохранённые значения. Ответ как у GET; 503, если файл настроек не задан. В примерах вымышленный ключ сайта и пустой секрет."),
 			docOf("Збереження токена та id акаунта Cloudflare.",
-				"Тіло: token і account_id (32 hex-символи). Порожній або замаскований токен залишає попередній. Відповідь як у GET; 503, якщо файл налаштувань не заданий.")),
+				"Тіло: token і account_id (32 hex-символи). Порожній або замаскований токен залишає попередній. turnstile вмикає капчу на відновленні пароля; пропущене поле залишає вимикач. Порожній turnstile_site_key і порожній або замаскований turnstile_secret залишають збережені значення. Відповідь як у GET; 503, якщо файл налаштувань не заданий. У прикладах вигаданий ключ сайту і порожній секрет.")),
 		"POST /api/cloudflare/test": cookieDoc("test_cloudflare",
 			docOf("Check the Cloudflare token and count the zones of the account.",
 				"Empty body fields fall back to the saved ones. Nothing is saved. A refused token is still 200 with ok false and the reason in error."),

@@ -22,9 +22,14 @@ var (
 )
 
 // cfAccount is the Cloudflare account stored in cloudflare.json.
+// Turnstile is the password-recovery captcha of this same account. The secret stays in the
+// file and is never returned by the API.
 type cfAccount struct {
-	Token     string `json:"token"`
-	AccountID string `json:"account_id"`
+	Token             string `json:"token"`
+	AccountID         string `json:"account_id"`
+	Turnstile         bool   `json:"turnstile"`
+	TurnstileSiteKey  string `json:"turnstile_site_key,omitempty"`
+	TurnstileSecret   string `json:"turnstile_secret,omitempty"`
 }
 
 // validate checks a stored or merged account the way PUT does.
@@ -37,12 +42,25 @@ func (a cfAccount) validate() string {
 	if a.Token != "" && !cloudflareTokenRe.MatchString(a.Token) {
 		return "token is not valid"
 	}
+	if a.TurnstileSiteKey != "" && !cloudflareTokenRe.MatchString(a.TurnstileSiteKey) {
+		return "turnstile site key is not valid"
+	}
+	if a.TurnstileSecret != "" && !cloudflareTokenRe.MatchString(a.TurnstileSecret) {
+		return "turnstile secret is not valid"
+	}
 	return ""
 }
 
 // ready reports whether the account can call the API: a token and an account id.
 func (a cfAccount) ready() bool {
 	return a.Token != "" && a.AccountID != ""
+}
+
+// turnstileReady reports whether password recovery must check a Turnstile token.
+// The switch, both keys and a connected Cloudflare account are all required.
+// A missing piece leaves recovery unchanged and draws no widget.
+func (a cfAccount) turnstileReady() bool {
+	return a.ready() && a.Turnstile && a.TurnstileSiteKey != "" && a.TurnstileSecret != ""
 }
 
 // cfSettingsView is the body of GET and PUT /api/cloudflare.
@@ -55,15 +73,22 @@ type cfSettingsView struct {
 	AccountID  string `json:"account_id"`
 	HasToken   bool   `json:"has_token"`
 	Configured bool   `json:"configured"`
-	PublicIP   string `json:"public_ip"`
-	Local      bool   `json:"local"`
+	PublicIP           string `json:"public_ip"`
+	Local              bool   `json:"local"`
+	Turnstile          bool   `json:"turnstile"`
+	TurnstileSiteKey   string `json:"turnstile_site_key,omitempty"`
+	HasTurnstileSecret bool   `json:"has_turnstile_secret"`
 }
 
 // cfSettingsPut is the body of PUT /api/cloudflare. An empty or masked Token keeps the stored
-// token and an empty AccountID keeps the stored account.
+// token and an empty AccountID keeps the stored account. An omitted Turnstile keeps the stored
+// switch. An empty TurnstileSiteKey or an empty or masked TurnstileSecret keeps the stored value.
 type cfSettingsPut struct {
-	Token     string `json:"token"`
-	AccountID string `json:"account_id"`
+	Token            string `json:"token"`
+	AccountID        string `json:"account_id"`
+	Turnstile        *bool  `json:"turnstile"`
+	TurnstileSiteKey string `json:"turnstile_site_key"`
+	TurnstileSecret  string `json:"turnstile_secret"`
 }
 
 // cfTestView is the answer of the connection test. Zones is how many zones the account has.
@@ -134,6 +159,7 @@ func (s *Server) cloudflareClient(acct cfAccount) *cfClient {
 func (s *Server) cloudflareView(a cfAccount) cfSettingsView {
 	return cfSettingsView{
 		AccountID: a.AccountID, HasToken: a.Token != "", Configured: a.ready(), PublicIP: s.cfg.PublicIP,
+		Turnstile: a.Turnstile, TurnstileSiteKey: a.TurnstileSiteKey, HasTurnstileSecret: a.TurnstileSecret != "",
 	}
 }
 
@@ -206,6 +232,15 @@ func mergeCloudflareAccount(cur cfAccount, body cfSettingsPut) cfAccount {
 	}
 	if id := strings.TrimSpace(body.AccountID); id != "" {
 		next.AccountID = strings.ToLower(id)
+	}
+	if body.Turnstile != nil {
+		next.Turnstile = *body.Turnstile
+	}
+	if key := strings.TrimSpace(body.TurnstileSiteKey); key != "" {
+		next.TurnstileSiteKey = key
+	}
+	if !isKeitaroKeyMask(body.TurnstileSecret) {
+		next.TurnstileSecret = strings.TrimSpace(body.TurnstileSecret)
 	}
 	return next
 }

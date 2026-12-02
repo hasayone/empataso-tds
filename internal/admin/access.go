@@ -609,7 +609,7 @@ func (s *Server) handle(mux *http.ServeMux, pattern string, h http.Handler) {
 var publicRoutes = map[string]bool{
 	"GET /api/health": false, "GET /healthz": false, "GET /api/brand": false, "GET /api/brand/hover": false, "GET /api/brand/dark-hover": false, "GET /api/brand/favicon": false,
 	"GET /docs": false, "GET /api/docs/openapi.json": false, "GET /api/docs/postman.json": false, "GET /api/docs.md": false, "GET /llms.txt": false,
-	"GET /api/setup": true, "POST /api/setup": true, "POST /api/login": true, "POST /api/recover": true,
+	"GET /api/setup": true, "POST /api/setup": true, "POST /api/login": true, "POST /api/recover": true, "GET /api/recover/captcha": true,
 }
 
 // publicRule returns the rule the API docs give the public route pattern: open to

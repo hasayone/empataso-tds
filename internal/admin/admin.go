@@ -703,6 +703,7 @@ func (s *Server) Handler() http.Handler {
 	s.handlePublic(mux, "POST /api/setup", s.handleSetupPost)
 	s.handlePublic(mux, "POST /api/login", s.handleLogin)
 	s.handlePublic(mux, "POST /api/recover", s.handleRecover)
+	s.handlePublic(mux, "GET /api/recover/captcha", s.handleRecoverCaptcha)
 	s.handle(mux, "POST /api/logout", http.HandlerFunc(s.handleLogout))
 	s.handle(mux, "GET /api/me", http.HandlerFunc(s.handleMe))
 	s.handle(mux, "PUT /api/me/lang", http.HandlerFunc(s.handleMeLang))
