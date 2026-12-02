@@ -292,6 +292,11 @@ func TestDashboardUIFiltersBrand(t *testing.T) {
 	if strings.Count(set, "fitCoHoverStill()") < 2 {
 		t.Fatal("logo and hover refresh size the still")
 	}
+	must(t, set, `for="co-hover" class="btn" title="${esc(tr('file.pick'))}" aria-label="${esc(tr('file.pick'))}">${icon('upload')}</label><span class="name mono" id="co-hover-name"`, "hover file control is an icon and the name stays")
+	must(t, set, `for="co-hover-dark" class="btn" title="${esc(tr('file.pick'))}" aria-label="${esc(tr('file.pick'))}">${icon('upload')}</label><span class="name mono" id="co-hover-dark-name"`, "dark hover file control is an icon and the name stays")
+	mustNot(t, set, `for="co-hover" class="btn">${icon('upload')}${tr('file.pick')}</label>`, "hover file control has no word")
+	mustNot(t, set, `for="co-hover-dark" class="btn">${icon('upload')}${tr('file.pick')}</label>`, "dark hover file control has no word")
+	must(t, html, `#co-hover-wrap label.btn[for="co-hover"],#co-hover-dark-wrap label.btn[for="co-hover-dark"]{width:26px;height:26px;padding:0;gap:0}`, "hover file controls match the neighbouring icon size")
 	must(t, html, `id="co-hover-frame" title="${esc(tr('company.hover.frame'))}" aria-label="${esc(tr('company.hover.frame'))}">${icon('scan')}`, "frame control is an icon with a short label")
 	mustNot(t, html, `id="co-hover-frame">${esc(tr('company.hover.frame'))}</button>`, "frame control has no word")
 	must(t, html, `.co-brand-row{display:flex;flex-wrap:nowrap;align-items:flex-start;`, "logo and hover share one row")
