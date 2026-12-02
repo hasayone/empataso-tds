@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- Профиль: при выбранном логотипе скрывается «Выбрать файл», у превью — крестик; фиксированная ширина filepick. Анимация при наведении (GIF/WebP/SVG до 500 КБ) — только у логотипа компании в шапке; favicon вкладки — из логотипа, не из иконки профиля. Подсказка про argon2id и `EMTDS_ADMIN_PASSWORD_FILE` только у владельца (сессия без uid). `GET /api/brand/hover`, поле `has_logo_hover` в бренде и UI.
+
 ### Added
 
 - Профиль: иконка (буква, эмодзи или картинка) и необязательная GIF при наведении на аватар в шапке; картинка подменяет favicon вкладки. API `GET/PUT /api/me/icon`, `GET /api/me/icon/image`, `GET /api/me/icon/gif`; файлы на томе `profile-icons`, не в git.

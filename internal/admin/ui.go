@@ -32,8 +32,11 @@ type uiDash struct {
 }
 
 type uiCompany struct {
-	Name string `json:"name"`
-	Logo string `json:"logo"`
+	Name           string  `json:"name"`
+	Logo           string  `json:"logo"`
+	HasLogoHover   bool    `json:"has_logo_hover,omitempty"`
+	LogoHover      *string `json:"logo_hover,omitempty"`
+	ClearLogoHover *bool   `json:"clear_logo_hover,omitempty"`
 }
 
 type uiPrefs struct {
@@ -80,7 +83,14 @@ func readUI(path string) (uiPrefs, error) {
 	if p.Company.Name == "" {
 		p.Company.Name = defaultCompanyName
 	}
+	if path != "" {
+		p.Company.HasLogoHover = companyHoverStored(path)
+	}
 	return p, nil
+}
+
+func companyForDisk(c uiCompany) uiCompany {
+	return uiCompany{Name: c.Name, Logo: c.Logo}
 }
 
 // normalizeUI validates and normalizes p in place.
@@ -151,7 +161,9 @@ func writeUI(path string, p uiPrefs) error {
 	if p.Cols == nil {
 		p.Cols = make(map[string][]uiCol)
 	}
-	b, err := json.MarshalIndent(p, "", "  ")
+	disk := p
+	disk.Company = companyForDisk(p.Company)
+	b, err := json.MarshalIndent(disk, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -181,16 +193,25 @@ func (s *Server) handleUIPut(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad json")
 		return
 	}
+	hoverIn := p.Company.LogoHover
+	clearHover := p.Company.ClearLogoHover
+	p.Company.LogoHover = nil
+	p.Company.ClearLogoHover = nil
 	if err := normalizeUI(&p); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	uiMu.Lock()
 	defer uiMu.Unlock()
+	if err := applyCompanyHoverPut(s.cfg.UIPath, p.Company.Logo, hoverIn, clearHover); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if err := writeUI(s.cfg.UIPath, p); err != nil {
 		writeErr(w, http.StatusInternalServerError, "save error")
 		return
 	}
+	p.Company.HasLogoHover = companyHoverStored(s.cfg.UIPath)
 	writeJSON(w, http.StatusOK, p)
 }
 
@@ -208,5 +229,8 @@ func (s *Server) handleBrandGet(w http.ResponseWriter, r *http.Request) {
 	} else {
 		company = p.Company
 	}
+	company.HasLogoHover = companyHoverStored(s.cfg.UIPath)
+	company.LogoHover = nil
+	company.ClearLogoHover = nil
 	writeJSON(w, http.StatusOK, company)
 }
