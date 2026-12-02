@@ -20,23 +20,25 @@ const (
 	profileIconMaxBody       = 1 << 20
 	profileIconMaxImageURL   = 280_000
 	profileIconMaxImageBytes = 200 << 10
-	profileIconMaxGifURL     = 1_100_000
-	profileIconMaxGifBytes   = 512 << 10
+	profileIconMaxHoverURL   = 1_100_000
+	profileIconMaxHoverBytes = 500 << 10
 	profileIconMaxTextRunes  = 4
 )
 
 var (
 	profileIconImageRe = regexp.MustCompile(`^data:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$`)
-	profileIconGifRe   = regexp.MustCompile(`^data:image/gif;base64,[A-Za-z0-9+/=]+$`)
+	profileIconHoverRe = regexp.MustCompile(`^data:image/(gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$`)
+	profileHoverHrefRe = regexp.MustCompile(`(?i)(?:\s|^)(?:xlink:href|href)\s*=\s*["']([^"']+)["']`)
 )
 
 var profileIconMu sync.Mutex
 
 type profileIconMeta struct {
-	Kind   string `json:"kind"`
-	Text   string `json:"text,omitempty"`
-	Mime   string `json:"mime,omitempty"`
-	HasGif bool   `json:"has_gif"`
+	Kind      string `json:"kind"`
+	Text      string `json:"text,omitempty"`
+	Mime      string `json:"mime,omitempty"`
+	HasGif    bool   `json:"has_gif"`
+	HoverMime string `json:"hover_mime,omitempty"`
 }
 
 type profileIconJSON struct {
@@ -113,6 +115,9 @@ func decodeProfileDataURL(re *regexp.Regexp, raw string, maxURL, maxBytes int) (
 	meta := raw[:comma]
 	payload := raw[comma+1:]
 	mime = strings.TrimPrefix(meta, "data:")
+	if i := strings.IndexByte(mime, ';'); i >= 0 {
+		mime = mime[:i]
+	}
 	if !strings.HasPrefix(mime, "image/") {
 		return "", nil, errors.New("invalid image")
 	}
@@ -125,6 +130,47 @@ func decodeProfileDataURL(re *regexp.Regexp, raw string, maxURL, maxBytes int) (
 	}
 	if len(data) == 0 {
 		return "", nil, errors.New("invalid image")
+	}
+	return mime, data, nil
+}
+
+// validateProfileHoverSVG rejects SVG payloads that may run script or load external resources.
+func validateProfileHoverSVG(data []byte) error {
+	low := strings.ToLower(string(data))
+	if !strings.Contains(low, "<svg") {
+		return errors.New("invalid image")
+	}
+	for _, bad := range []string{
+		"<script", "<foreignobject", "javascript:", "<iframe", "<embed", "<object",
+		"onload=", "onerror=", "onclick=", "onmouseover=", "<use href=\"http", "<use href='http",
+		"xi:include", "xmlns:xi",
+	} {
+		if strings.Contains(low, bad) {
+			return errors.New("invalid image")
+		}
+	}
+	for _, m := range profileHoverHrefRe.FindAllStringSubmatch(string(data), -1) {
+		if len(m) < 2 {
+			continue
+		}
+		ref := strings.TrimSpace(strings.ToLower(m[1]))
+		if ref == "" || strings.HasPrefix(ref, "#") {
+			continue
+		}
+		return errors.New("invalid image")
+	}
+	return nil
+}
+
+func decodeProfileHoverDataURL(raw string) (mime string, data []byte, err error) {
+	mime, data, err = decodeProfileDataURL(profileIconHoverRe, raw, profileIconMaxHoverURL, profileIconMaxHoverBytes)
+	if err != nil {
+		return "", nil, err
+	}
+	if strings.EqualFold(mime, "image/svg+xml") {
+		if err := validateProfileHoverSVG(data); err != nil {
+			return "", nil, err
+		}
 	}
 	return mime, data, nil
 }
@@ -305,13 +351,15 @@ func (s *Server) handleMeIconPut(w http.ResponseWriter, r *http.Request) {
 	if body.ClearGif != nil && *body.ClearGif {
 		_ = os.Remove(filepath.Join(ud, "hover.gif"))
 		next.HasGif = false
+		next.HoverMime = ""
 	} else if body.Gif != nil {
 		gif := strings.TrimSpace(*body.Gif)
 		if gif == "" {
 			_ = os.Remove(filepath.Join(ud, "hover.gif"))
 			next.HasGif = false
+			next.HoverMime = ""
 		} else {
-			_, data, err := decodeProfileDataURL(profileIconGifRe, gif, profileIconMaxGifURL, profileIconMaxGifBytes)
+			mime, data, err := decodeProfileHoverDataURL(gif)
 			if err != nil {
 				writeErr(w, http.StatusBadRequest, err.Error())
 				return
@@ -325,6 +373,7 @@ func (s *Server) handleMeIconPut(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			next.HasGif = true
+			next.HoverMime = mime
 		}
 	}
 	if err := writeProfileIconMeta(ud, next); err != nil {
@@ -392,7 +441,11 @@ func (s *Server) handleMeIconGif(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Set("Content-Type", "image/gif")
+	ct := m.HoverMime
+	if ct == "" {
+		ct = "image/gif"
+	}
+	w.Header().Set("Content-Type", ct)
 	_, _ = io.Copy(w, f)
 }
 

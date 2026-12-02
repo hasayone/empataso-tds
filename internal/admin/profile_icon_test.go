@@ -1,7 +1,9 @@
 package admin
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -15,7 +17,34 @@ import (
 const (
 	testIconPNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAD0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 	testIconGIF = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+	testIconWebP = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAQAcJaQAA3AA/vuUAAA="
 )
+
+var (
+	testIconSVG       = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2" fill="#f00"/></svg>`))
+	testIconSVGScript = "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`))
+)
+
+func userJSONHdr(t *testing.T, c *http.Client, method, url, csrf, body string) (int, http.Header) {
+	t.Helper()
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if csrf != "" {
+		req.Header.Set("X-CSRF-Token", csrf)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	_, _ = io.ReadAll(resp.Body)
+	return resp.StatusCode, resp.Header
+}
 
 func profileIconServer(t *testing.T) (*Server, *http.Client, string, string) {
 	t.Helper()
@@ -109,6 +138,67 @@ func TestProfileIconGifWithoutIconRejected(t *testing.T) {
 	code, raw := userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"gif":"`+testIconGIF+`"}`)
 	if code != http.StatusBadRequest {
 		t.Fatalf("gif alone want 400 got %d %s", code, raw)
+	}
+}
+
+func TestProfileIconHoverWebpAndSvg(t *testing.T) {
+	_, c, csrf, base := profileIconServer(t)
+	code, _ := userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"kind":"letter","text":"H"}`)
+	if code != http.StatusOK {
+		t.Fatalf("icon %d", code)
+	}
+	code, raw := userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"gif":"`+testIconWebP+`"}`)
+	if code != http.StatusOK {
+		t.Fatalf("webp hover %d %s", code, raw)
+	}
+	code, hdr := userJSONHdr(t, c, http.MethodGet, base+"/api/me/icon/gif", csrf, "")
+	if code != http.StatusOK {
+		t.Fatalf("get webp hover %d", code)
+	}
+	if ct := hdr.Get("Content-Type"); ct != "image/webp" {
+		t.Fatalf("content-type %q want image/webp", ct)
+	}
+	code, raw = userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"gif":"`+testIconSVG+`"}`)
+	if code != http.StatusOK {
+		t.Fatalf("svg hover %d %s", code, raw)
+	}
+	code, hdr = userJSONHdr(t, c, http.MethodGet, base+"/api/me/icon/gif", csrf, "")
+	if code != http.StatusOK {
+		t.Fatalf("get svg hover %d", code)
+	}
+	if ct := hdr.Get("Content-Type"); ct != "image/svg+xml" {
+		t.Fatalf("content-type %q want image/svg+xml", ct)
+	}
+}
+
+func TestProfileIconHoverSvgScriptRejected(t *testing.T) {
+	_, c, csrf, base := profileIconServer(t)
+	code, _ := userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"kind":"letter","text":"H"}`)
+	if code != http.StatusOK {
+		t.Fatalf("icon %d", code)
+	}
+	code, raw := userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"gif":"`+testIconSVGScript+`"}`)
+	if code != http.StatusBadRequest {
+		t.Fatalf("svg script want 400 got %d %s", code, raw)
+	}
+}
+
+func TestProfileIconHoverTooLargeRejected(t *testing.T) {
+	_, c, csrf, base := profileIconServer(t)
+	code, _ := userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"kind":"letter","text":"H"}`)
+	if code != http.StatusOK {
+		t.Fatalf("icon %d", code)
+	}
+	big := make([]byte, profileIconMaxHoverBytes+1)
+	big[0] = 'G'
+	big[1] = 'I'
+	payload := "data:image/gif;base64," + base64.StdEncoding.EncodeToString(big)
+	code, raw := userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"gif":"`+payload+`"}`)
+	if code != http.StatusBadRequest {
+		t.Fatalf("oversize want 400 got %d %s", code, raw)
+	}
+	if !strings.Contains(string(raw), "too large") {
+		t.Fatalf("body %s", raw)
 	}
 }
 

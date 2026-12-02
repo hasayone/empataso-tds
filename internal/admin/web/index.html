@@ -635,10 +635,10 @@ try{var t=localStorage.getItem('emtds-theme');if(t)document.documentElement.setA
   .top.nav-fold .navburger{display:inline-flex;order:-1}
   img.flag{display:inline-block;width:18px;height:12px;margin-right:6px;vertical-align:-2px;border-radius:2px;object-fit:cover;box-shadow:0 0 0 1px color-mix(in srgb,var(--fg) 18%,transparent)}
   .top .right{display:flex;align-items:center;gap:8px;margin-left:auto;padding-left:12px}
-  #userbtn{position:relative} .sigdot{position:absolute;top:3px;left:25px;box-shadow:0 0 0 2px var(--surface)} .ic.sig-bad{color:var(--bad)} .ic.sig-warn{color:var(--warn)}
+  #userbtn{position:relative;overflow:visible} .sigdot{position:absolute;top:3px;left:25px;box-shadow:0 0 0 2px var(--surface)} .ic.sig-bad{color:var(--bad)} .ic.sig-warn{color:var(--warn)}
   .avatar{width:28px;height:28px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:12px;text-transform:uppercase}
   #userbtn .avatar img{width:28px;height:28px;border-radius:50%;object-fit:cover;display:block;background:transparent}
-  .avatar-hover-gif{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);width:96px;height:96px;object-fit:contain;border-radius:8px;pointer-events:none;z-index:90;box-shadow:0 4px 16px color-mix(in srgb,var(--fg) 25%,transparent)}
+  .avatar-hover-gif{position:absolute;bottom:calc(100% + 2px);left:50%;transform:translateX(-50%);height:72px;width:auto;max-width:min(160px,40vw);max-height:96px;object-fit:contain;border-radius:8px;pointer-events:none;z-index:90;box-shadow:0 4px 16px color-mix(in srgb,var(--fg) 25%,transparent)}
   main{max-width:var(--main-w);margin:0 auto;padding:24px var(--main-pad) 96px}
   .ph{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap;min-height:34px}
   .ph>button.icon.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
@@ -2186,13 +2186,23 @@ function avatarHTML(me){
  * @param {HTMLElement|null} btn #userbtn
  * @param {object|null} me session payload
  * @returns {void} */
+const PROFILE_HOVER_MAX=500*1024;
+const PROFILE_HOVER_TYPE=/^image\/(gif|webp|svg\+xml)$/i;
 function wireAvatarHover(btn,me){
-  if(!btn||!me||!me.has_icon_gif||!me.icon_kind) return;
+  if(!btn||!me||!me.icon_kind) return;
+  if(!me.has_icon_gif) return;
   let pop=null;
-  const show=()=>{ if(pop) return; pop=document.createElement('img'); pop.className='avatar-hover-gif'; pop.src='/api/me/icon/gif'; pop.alt=''; btn.appendChild(pop); };
-  const hide=()=>{ if(pop){ pop.remove(); pop=null; } };
-  btn.onmouseenter=show;
-  btn.onmouseleave=hide;
+  const show=()=>{
+    if(pop) return;
+    pop=document.createElement('img');
+    pop.className='avatar-hover-gif';
+    pop.src='/api/me/icon/gif?t='+(Date.now()&0xfffffff);
+    pop.alt='';
+    btn.appendChild(pop);
+  };
+  const hide=(e)=>{ if(e&&e.type==='focusout'&&btn.contains(e.relatedTarget)) return; if(pop){ pop.remove(); pop=null; } };
+  btn.onpointerenter=show;
+  btn.onpointerleave=hide;
   btn.onfocusin=show;
   btn.onfocusout=hide;
 }
@@ -6870,10 +6880,9 @@ function app(user){
     boardBtn.dataset.wired='1';
     boardBtn.onclick=e=>{e.stopPropagation(); openBoardMenu(e.currentTarget)};
   }
-  const userBtn=q('#userbtn',root);
-  userBtn.onclick=e=>{e.stopPropagation(); menu(e.currentTarget, userMenuItems(user))};
-  wireAvatarHover(userBtn,ME);
-  const a=q('#app'); a.innerHTML=''; a.appendChild(root); paintChrome(); themeChanged();
+  const a=q('#app'); a.innerHTML=''; a.appendChild(root);
+  paintUserChrome();
+  paintChrome(); themeChanged();
   if(!location.hash)history.replaceState(null,'','#/'+homePage(ME));
   render();
   ktDockStart(ME); connStart(ME); sigStart(); aiStart(); rateStart(ME);
@@ -26316,7 +26325,7 @@ function settings(){
       <div id="pi-preview" style="margin:8px 0">${iconKind?avatarHTML(ME):''}</div>
       <div class="fld" id="pi-gif-wrap"${iconKind?'':' hidden'}><label>${tr('prof.icon.gif')}</label>
         <p class="hint">${tr('prof.icon.gif.hint')}</p>
-        <div class="filepick"><input type="file" id="pi-gif" accept="image/gif"><label for="pi-gif" class="btn">${icon('upload')}${tr('file.pick')}</label><span class="name mono" id="pi-gif-name">${tr('land.nofile')}</span></div></div>
+        <div class="filepick"><input type="file" id="pi-gif" accept="image/gif,image/webp,image/svg+xml,.gif,.webp,.svg"><label for="pi-gif" class="btn">${icon('upload')}${tr('file.pick')}</label><span class="name mono" id="pi-gif-name">${tr('land.nofile')}</span></div></div>
       <div class="row wrap" style="gap:8px"><button type="button" class="primary" id="pi-save">${tr('Save')}</button>
         <button type="button" id="pi-clear">${tr('prof.icon.clear')}</button>
         <button type="button" id="pi-gif-clear"${ME&&ME.has_icon_gif?'':' disabled'}>${tr('prof.icon.gif.clear')}</button></div></div>
@@ -26394,8 +26403,8 @@ function settings(){
     gifFile.onchange=()=>{
       const f=gifFile.files&&gifFile.files[0];
       if(!f){gifDraft=''; if(gifName) gifName.textContent=tr('land.nofile'); return}
-      if((f.type||'').toLowerCase()!=='image/gif'){toast(tr('company.logo.big'),true); gifFile.value=''; return}
-      if(f.size>512*1024){toast(tr('company.logo.big'),true); gifFile.value=''; return}
+      if(!PROFILE_HOVER_TYPE.test(f.type||'')){toast(tr('company.logo.big'),true); gifFile.value=''; return}
+      if(f.size>PROFILE_HOVER_MAX){toast(tr('company.logo.big'),true); gifFile.value=''; return}
       const rd=new FileReader();
       rd.onload=()=>{ gifDraft=String(rd.result||''); if(gifName) gifName.textContent=f.name; };
       rd.readAsDataURL(f);
