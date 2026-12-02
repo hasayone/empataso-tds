@@ -293,12 +293,15 @@ func publicRouteDocs() map[string]routeDoc {
 		},
 		"GET /api/brand": {
 			ID: "get_brand", Summary: "Get the company name and logo shown on the sign-in page.",
-			Description: "Needs no key. The logo is a data:image URL or an empty string. has_logo_hover is true when a hover animation file is stored. The answer is never cached.",
+			Description: "Needs no key. The logo is a data:image URL or an empty string. has_logo_hover is true when a hover animation file is stored. "+
+				"hover_frame_x, hover_frame_y and hover_frame_scale describe how the animation is framed in the logo box (pixels and scale). The answer is never cached.",
 			RU: docOf("Название компании и логотип со страницы входа.",
-				"Ключ не нужен. Логотип — ссылка data:image или пустая строка. has_logo_hover — true, если сохранена анимация при наведении. Ответ никогда не кэшируется."),
+				"Ключ не нужен. Логотип — ссылка data:image или пустая строка. has_logo_hover — true, если сохранена анимация при наведении. "+
+					"Поля hover_frame_x, hover_frame_y и hover_frame_scale задают кадр анимации в прямоугольнике логотипа. Ответ никогда не кэшируется."),
 			UK: docOf("Назва компанії та логотип зі сторінки входу.",
-				"Ключ не потрібен. Логотип — посилання data:image або порожній рядок. has_logo_hover — true, якщо збережена анімація при наведенні. Відповідь ніколи не кешується."),
-			Response: map[string]any{"name": "Example Ltd", "logo": "", "has_logo_hover": false},
+				"Ключ не потрібен. Логотип — посилання data:image або порожній рядок. has_logo_hover — true, якщо збережена анімація при наведенні. "+
+					"Поля hover_frame_x, hover_frame_y і hover_frame_scale задають кадр анімації в прямокутнику логотипу. Відповідь ніколи не кешується."),
+			Response: map[string]any{"name": "Example Ltd", "logo": "", "has_logo_hover": false, "hover_frame_x": 0, "hover_frame_y": 0, "hover_frame_scale": 1},
 		},
 		"GET /api/brand/hover": {
 			ID: "get_brand_hover", Summary: "Company logo hover animation (GIF, WebP, or SVG).",
@@ -670,11 +673,13 @@ func settingsRouteDocs() map[string]routeDoc {
 			Description: "Administrator key only. The body replaces the whole document: send cols, dash and company " +
 				"together. A column key is a lowercase name of up to 32 characters, at most 32 keys with 200 columns " +
 				"each; the company name is up to 64 characters and the logo is a data:image URL of up to 280000 bytes. " +
+				"company may also send logo_hover (data URL GIF/WebP/SVG up to 500 KiB), clear_logo_hover, and hover_frame_x/y/scale. "+
 				"Answers with the saved document. 503 when the settings file is not set.",
 			RU: docOf("Замена настроек интерфейса, общих для всех аккаунтов.",
 				"Только для ключа администратора. Тело заменяет документ целиком: передавайте cols, dash и company "+
 					"вместе. Ключ колонок — имя из строчных символов до 32 знаков, не больше 32 ключей по 200 колонок; "+
 					"название компании — до 64 знаков, логотип — ссылка data:image до 280000 байт. "+
+					"В company можно передать logo_hover (GIF/WebP/SVG до 500 КБ), clear_logo_hover и hover_frame_x/y/scale. "+
 					"Отвечает сохранённым документом. 503, если файл настроек не задан."),
 			UK: docOf("Заміна налаштувань інтерфейсу, спільних для всіх акаунтів.",
 				"Лише для ключа адміністратора. Тіло замінює документ цілком: передавайте cols, dash і company "+

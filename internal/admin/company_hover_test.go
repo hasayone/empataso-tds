@@ -70,6 +70,51 @@ func TestCompanyLogoHoverPutAndGet(t *testing.T) {
 	}
 }
 
+func TestCompanyHoverFramePersistedInUI(t *testing.T) {
+	dir := t.TempDir()
+	uiPath := filepath.Join(dir, "ui.json")
+	srv := uiServer(t, uiPath)
+	c, csrf := authedClient(t, srv.URL)
+
+	logo := testIconPNG
+	fx, fy, fs := 12.5, -4.0, 1.35
+	body := uiPrefs{
+		Cols: map[string][]uiCol{},
+		Company: uiCompany{
+			Name:            "Co",
+			Logo:            logo,
+			LogoHover:       strPtr(testIconGIF),
+			HoverFrameX:     &fx,
+			HoverFrameY:     &fy,
+			HoverFrameScale: &fs,
+		},
+	}
+	resp := csrfDo(t, c, http.MethodPut, srv.URL+"/api/ui", csrf, body)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT /api/ui: %d", resp.StatusCode)
+	}
+	raw, err := os.ReadFile(uiPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"hover_frame_x"`) || !strings.Contains(string(raw), `"hover_frame_scale"`) {
+		t.Fatalf("hover frame must be in ui.json: %s", raw)
+	}
+	resp2, err := c.Get(srv.URL + "/api/brand")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp2.Body.Close()
+	var brand uiCompany
+	if err := json.NewDecoder(resp2.Body).Decode(&brand); err != nil {
+		t.Fatal(err)
+	}
+	if brand.HoverFrameX == nil || *brand.HoverFrameX != fx {
+		t.Fatalf("hover_frame_x want %v got %v", fx, brand.HoverFrameX)
+	}
+}
+
 func TestBrandHoverWithoutLogo404(t *testing.T) {
 	srv := uiServer(t, filepath.Join(t.TempDir(), "ui.json"))
 	c := newClient(t)

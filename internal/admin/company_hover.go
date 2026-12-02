@@ -94,7 +94,10 @@ func applyCompanyHoverPut(uiPath string, logo string, hover *string, clear *bool
 		return dropCompanyHover(uiPath)
 	}
 	if clear != nil && *clear {
-		return dropCompanyHover(uiPath)
+		if err := dropCompanyHover(uiPath); err != nil {
+			return err
+		}
+		return nil
 	}
 	if hover == nil {
 		return nil

@@ -32,11 +32,14 @@ type uiDash struct {
 }
 
 type uiCompany struct {
-	Name           string  `json:"name"`
-	Logo           string  `json:"logo"`
-	HasLogoHover   bool    `json:"has_logo_hover,omitempty"`
-	LogoHover      *string `json:"logo_hover,omitempty"`
-	ClearLogoHover *bool   `json:"clear_logo_hover,omitempty"`
+	Name              string   `json:"name"`
+	Logo              string   `json:"logo"`
+	HasLogoHover      bool     `json:"has_logo_hover,omitempty"`
+	LogoHover         *string  `json:"logo_hover,omitempty"`
+	ClearLogoHover    *bool    `json:"clear_logo_hover,omitempty"`
+	HoverFrameX       *float64 `json:"hover_frame_x,omitempty"`
+	HoverFrameY       *float64 `json:"hover_frame_y,omitempty"`
+	HoverFrameScale   *float64 `json:"hover_frame_scale,omitempty"`
 }
 
 type uiPrefs struct {
@@ -90,7 +93,23 @@ func readUI(path string) (uiPrefs, error) {
 }
 
 func companyForDisk(c uiCompany) uiCompany {
-	return uiCompany{Name: c.Name, Logo: c.Logo}
+	out := uiCompany{Name: c.Name, Logo: c.Logo}
+	if c.HoverFrameX != nil || c.HoverFrameY != nil || c.HoverFrameScale != nil {
+		x, y, s := float64(0), float64(0), float64(1)
+		if c.HoverFrameX != nil {
+			x = *c.HoverFrameX
+		}
+		if c.HoverFrameY != nil {
+			y = *c.HoverFrameY
+		}
+		if c.HoverFrameScale != nil {
+			s = *c.HoverFrameScale
+		}
+		out.HoverFrameX = &x
+		out.HoverFrameY = &y
+		out.HoverFrameScale = &s
+	}
+	return out
 }
 
 // normalizeUI validates and normalizes p in place.
@@ -152,6 +171,22 @@ func normalizeUI(p *uiPrefs) error {
 		}
 		if !uiLogoRe.MatchString(logo) {
 			return errors.New("invalid company logo")
+		}
+	}
+	if p.Company.HoverFrameScale != nil {
+		s := *p.Company.HoverFrameScale
+		if s < 0.1 || s > 8 {
+			return errors.New("invalid hover frame scale")
+		}
+	}
+	if p.Company.HoverFrameX != nil {
+		if *p.Company.HoverFrameX < -500 || *p.Company.HoverFrameX > 500 {
+			return errors.New("invalid hover frame x")
+		}
+	}
+	if p.Company.HoverFrameY != nil {
+		if *p.Company.HoverFrameY < -500 || *p.Company.HoverFrameY > 500 {
+			return errors.New("invalid hover frame y")
 		}
 	}
 	return nil
