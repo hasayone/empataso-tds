@@ -70,7 +70,7 @@ func (f *edgeApplyFixture) installedDomains(t *testing.T) string {
 // TestApplyEdgeSyncCerts: --sync-certs ставит выпущенный сертификат домена в каталог состояния и
 // отдаёт его nginx по имени; без изменений ничего не пишет и не перезагружает; плохие имена, чужие
 // пары и ссылки не принимает; недописанная пара при продлении оставляет прежнюю; убранный домен
-// уходит; отказ nginx -t откатывает всё и не повторяется час; без engine-site.conf отказывает.
+// уходит; admin.* получает vhost админки, а не движка; отказ nginx -t откатывает всё и не повторяется час; без engine-site.conf отказывает.
 func TestApplyEdgeSyncCerts(t *testing.T) {
 	requireOpenSSL(t)
 	f := newEdgeApplyFixture(t, ubuntuNginxConf)
@@ -117,7 +117,6 @@ func TestApplyEdgeSyncCerts(t *testing.T) {
 		t.Fatalf("повтор без изменений: код %d, вывод %q %q, перезагрузки %d", code, out, errOut, f.reloads(t))
 	}
 
-	writeDomainCert(t, src, "admin.direct.example")
 	bad := writeDomainCert(t, src, "bad.example")
 	other := writeDomainCert(t, t.TempDir(), "x.example")
 	mustWrite(t, filepath.Join(bad, "privkey.pem"), readEdgeFile(t, filepath.Join(other, "privkey.pem")), 0o600)
@@ -134,18 +133,40 @@ func TestApplyEdgeSyncCerts(t *testing.T) {
 		t.Fatal("недописанная пара заменила рабочую")
 	}
 
-	for _, n := range []string{"direct.example", "admin.direct.example", "bad.example", "link.example"} {
+	for _, n := range []string{"direct.example", "bad.example", "link.example"} {
 		if err := os.RemoveAll(filepath.Join(src, n)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	writeDomainCert(t, src, "other.example")
-	if _, errOut, code := sync(); code != 0 || f.reloads(t) != base+2 || f.installedDomains(t) != "other.example" {
+	writeDomainCert(t, src, "admin.other.example")
+	if _, errOut, code := sync(); code != 0 || f.reloads(t) != base+2 || f.installedDomains(t) != "admin.other.example,other.example" {
 		t.Fatalf("замена набора: код %d, %s\n%s", code, f.installedDomains(t), errOut)
 	}
-	if sni := readEdgeFile(t, sniConf); strings.Contains(sni, "direct.example") || !strings.Contains(sni, "server_name other.example;") {
+	sni = readEdgeFile(t, sniConf)
+	if strings.Contains(sni, "direct.example") || !strings.Contains(sni, "server_name other.example;") {
 		t.Fatalf("emtds-sni.conf после замены:\n%s", sni)
 	}
+	adminAt := strings.Index(sni, "server_name admin.other.example;")
+	if adminAt < 0 {
+		t.Fatalf("emtds-sni.conf: нет vhost admin.other.example:\n%s", sni)
+	}
+	adminVhost := strings.ReplaceAll(sni[adminAt:], "\r\n", "\n")
+	if end := strings.Index(adminVhost, "\n}\n"); end >= 0 {
+		adminVhost = adminVhost[:end]
+	}
+	wantAdminCrt := "ssl_certificate " + filepath.Join(f.root, "state", "tls", "domains", "admin.other.example", "fullchain.pem") + ";"
+	if !strings.Contains(adminVhost, wantAdminCrt) || !strings.Contains(adminVhost, "proxy_pass http://emtds_admin;") ||
+		strings.Contains(adminVhost, "engine-site.conf") || strings.Contains(adminVhost, "$emtds_from_cf") {
+		t.Fatalf("vhost admin.other.example должен вести в админку со своим сертификатом:\n%s", adminVhost)
+	}
+	if err := os.RemoveAll(filepath.Join(src, "admin.other.example")); err != nil {
+		t.Fatal(err)
+	}
+	if _, errOut, code := sync(); code != 0 || f.reloads(t) != base+3 || f.installedDomains(t) != "other.example" {
+		t.Fatalf("уход admin.other.example: код %d, %s\n%s", code, f.installedDomains(t), errOut)
+	}
+	base++
 
 	writeDomainCert(t, src, "third.example")
 	before := readEdgeFile(t, sniConf)
@@ -244,11 +265,11 @@ func TestEdgeExportScript(t *testing.T) {
 }
 
 // TestEdgeCertNameOK: правило имени то же, что certNameOK в admin: домен из двух и более меток,
-// верхняя метка с буквы, без admin., без порта, IP и звёздочки.
+// верхняя метка с буквы, без порта, IP и звёздочки. admin.* проходит: его vhost выбирает render_sni_config.
 func TestEdgeCertNameOK(t *testing.T) {
 	cases := map[string]bool{
 		"example.com": true, "a.b.example.com": true, "xn--80ak6aa92e.com": true, "my-site.io": true,
-		"admin.example.com": false, "203.0.113.10": false, "example.com:8443": false, "localhost": false,
+		"admin.example.com": true, "203.0.113.10": false, "example.com:8443": false, "localhost": false,
 		"*.example.com": false, "Example.com": false, "-bad.com": false,
 	}
 	var script strings.Builder

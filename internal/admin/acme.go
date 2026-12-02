@@ -17,15 +17,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
-	"strings"
 	"time"
 
 	"golang.org/x/crypto/acme"
 
 	"github.com/hasayone/empataso-tds/internal/atomicfile"
-	"github.com/hasayone/empataso-tds/internal/config"
 )
 
 // Certificate schedule. One admin process runs it; cron and the engine never order certificates.
@@ -54,10 +51,6 @@ const (
 	certErrorMax = 300
 )
 
-// certNameRe matches a lowercase DNS name with at least two labels whose top label starts with a
-// letter, so an IP address never matches. deploy/apply-edge.sh (edge_cert_name_ok) uses the same rule.
-var certNameRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
-
 // certHostState is what the schedule remembers about one domain between ticks.
 // Failures counts the failed orders in a row, NextTry is the RFC 3339 time before which no new order
 // is made, LastError is the text of the last failure, RecheckUntil ends the checks after an order.
@@ -83,7 +76,7 @@ type certReport struct {
 }
 
 // WatchCertificates orders and renews the certificates of domains served directly, without
-// Cloudflare, until ctx ends. every is the tick interval; zero or less uses two minutes. The first
+// Cloudflare, and of their admin.<host> names, until ctx ends. every is the tick interval; zero or less uses two minutes. The first
 // tick runs a minute after the call. It returns at once when certificates are disabled (no
 // Config.TLSDir, no Config.PublicIP or no domain store). The caller starts it once after New.
 func (s *Server) WatchCertificates(ctx context.Context, every time.Duration) {
@@ -113,15 +106,14 @@ func (s *Server) certsEnabled() bool {
 	return s.cfg.TLSDir != "" && s.cfg.PublicIP != "" && s.cfg.Domains != nil
 }
 
-// certOnce runs one tick. Held certificates of domains that were deleted or moved to Cloudflare
-// are removed. Then at most certOrdersPerTick orders are made, among domains that need a certificate
-// (none held, or renewDue for the held one), whose retry time has come and whose
-// name resolves only to Config.PublicIP. A new certificate is ordered only for an enabled domain the
-// check found on this server with an untrusted certificate, or for a Namecheap purchase that is not
-// OK yet; a renewal needs neither. A failure delays the next order of that domain (certRetryDelay);
-// a failure to set up the account delays every order. Last, domains ordered within certRecheckWindow
-// that are not OK are checked again. It returns the counts; a tick that finds another one running,
-// or cannot read the domains, returns the zero report.
+// certOnce runs one tick over the names certTargets gives. Held certificates of names that are no
+// longer among them (domain deleted, moved to Cloudflare, or no longer an admin domain) are removed.
+// Then at most certOrdersPerTick orders are made, among names that need a certificate (certWanted),
+// whose retry time has come and that resolve only to Config.PublicIP. A failure delays the next
+// order of that name (certRetryDelay); a failure to set up the account delays every order. Last,
+// rows with a name ordered within certRecheckWindow whose check is not OK yet are checked again.
+// It returns the counts; a tick that finds another one running, or cannot read the domains,
+// returns the zero report.
 func (s *Server) certOnce(ctx context.Context) certReport {
 	var rep certReport
 	if !s.certsEnabled() || !s.certBusy.CompareAndSwap(false, true) {
@@ -138,18 +130,19 @@ func (s *Server) certOnce(ctx context.Context) certReport {
 	st := s.loadCertState()
 	live := filepath.Join(s.cfg.TLSDir, "live")
 	held := heldCerts(live)
-	rep.removed = s.pruneCerts(list, held, st)
+	targets := certTargets(list)
+	rep.removed = s.pruneCerts(targets, held, st)
 
 	var client *acme.Client
 	fresh := make(map[string]bool)
 	lookups := 0
 	paused := afterRFC3339(st.PauseUntil, now)
-	for _, d := range list {
+	for _, t := range targets {
 		if paused || rep.ordered >= certOrdersPerTick || lookups >= certLookupsPerTick {
 			break
 		}
-		host, ok := certHost(d)
-		if !ok || !certWanted(d, held[host], now) {
+		host := t.host
+		if !certWanted(t, held[host], now) {
 			continue
 		}
 		hs := st.Hosts[host]
@@ -190,53 +183,8 @@ func (s *Server) certOnce(ctx context.Context) certReport {
 	if err := s.saveCertState(st); err != nil {
 		s.logWarn("certificates: state not saved", "err", err)
 	}
-	rep.rechecked = s.recheckCertified(ctx, list, held, fresh, st, now)
+	rep.rechecked = s.recheckCertified(ctx, targets, held, fresh, st, now)
 	return rep
-}
-
-// certHost returns the name a certificate would be ordered for and whether d may have one.
-// d is the stored row. A row with a Cloudflare zone, a port, an IP address, an admin.* name or a
-// name certNameOK refuses gives false.
-func certHost(d config.Domain) (string, bool) {
-	if d.CfZoneID != "" {
-		return "", false
-	}
-	host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d.Host)), ".")
-	if !certNameOK(host) {
-		return "", false
-	}
-	return host, true
-}
-
-// certNameOK reports whether host is a DNS name of at most 253 characters matching certNameRe
-// that does not start with admin. (admin.* stays behind the Cloudflare-only vhost).
-func certNameOK(host string) bool {
-	return len(host) <= 253 && certNameRe.MatchString(host) && !strings.HasPrefix(host, "admin.")
-}
-
-// certWanted reports whether d needs an order now, ignoring the retry time and DNS.
-// held is the certificate stored for the domain or nil and now the current time. A held certificate
-// is renewed when renewDue says so. Without one, the domain must be enabled and
-// either checked as this server with an untrusted certificate or a Namecheap purchase that is not OK.
-func certWanted(d config.Domain, held *x509.Certificate, now time.Time) bool {
-	if held != nil {
-		return renewDue(held, now)
-	}
-	if d.Disabled {
-		return false
-	}
-	return d.Reason == reasonUntrusted || (d.Registrar == namecheapRegistrar && !d.OK)
-}
-
-// renewDue reports whether c should be ordered again at now: its remaining time is below
-// certRenewBefore, or below a third of its lifetime when that is shorter, so a short-lived
-// certificate is not ordered again on every tick.
-func renewDue(c *x509.Certificate, now time.Time) bool {
-	before := certRenewBefore
-	if third := c.NotAfter.Sub(c.NotBefore) / 3; third < before {
-		before = third
-	}
-	return c.NotAfter.Sub(now) < before
 }
 
 // pointsHere reports whether every address host resolves to is Config.PublicIP.
@@ -299,15 +247,14 @@ func readLeaf(path, host string) (*x509.Certificate, error) {
 	return c, nil
 }
 
-// pruneCerts removes the held certificates of domains that are no longer stored or now have a
-// Cloudflare zone, together with their state. list is domains.json, held the certificates by domain
-// (entries are deleted) and st the state (entries are deleted). It returns how many were removed.
-func (s *Server) pruneCerts(list []config.Domain, held map[string]*x509.Certificate, st *certState) int {
-	keep := make(map[string]bool, len(list))
-	for _, d := range list {
-		if host, ok := certHost(d); ok {
-			keep[host] = true
-		}
+// pruneCerts removes the held certificates of names that are not among targets (domain deleted,
+// moved to Cloudflare, or no longer an admin domain), together with their state. targets is what
+// certTargets gives for domains.json, held the certificates by name (entries are deleted) and st
+// the state (entries are deleted). It returns how many were removed.
+func (s *Server) pruneCerts(targets []certTarget, held map[string]*x509.Certificate, st *certState) int {
+	keep := make(map[string]bool, len(targets))
+	for _, t := range targets {
+		keep[t.host] = true
 	}
 	removed := 0
 	for host := range held {
@@ -326,27 +273,30 @@ func (s *Server) pruneCerts(list []config.Domain, held map[string]*x509.Certific
 	return removed
 }
 
-// recheckCertified repeats the domain check of rows that hold a certificate ordered within
-// certRecheckWindow, are not OK and were last checked more than certRecheckEvery ago, at most
-// certRechecksPerTick of them. fresh holds the domains ordered in this tick: nginx cannot serve
-// their certificate yet, so they wait for the next tick. It returns how many checks ran; a failed
-// check is logged.
-func (s *Server) recheckCertified(ctx context.Context, list []config.Domain, held map[string]*x509.Certificate, fresh map[string]bool, st *certState, now time.Time) int {
+// recheckCertified repeats the domain check of rows with a name that holds a certificate ordered
+// within certRecheckWindow, whose check is not OK (checkedOK) and that were last checked more than
+// certRecheckEvery ago, at most certRechecksPerTick rows and each row once. targets is what
+// certTargets gives for domains.json. fresh holds the names ordered in this tick: nginx cannot
+// serve their certificate yet, so they wait for the next tick. It returns how many checks ran;
+// a failed check is logged.
+func (s *Server) recheckCertified(ctx context.Context, targets []certTarget, held map[string]*x509.Certificate, fresh map[string]bool, st *certState, now time.Time) int {
 	n := 0
-	for _, d := range list {
+	done := make(map[string]bool)
+	for _, t := range targets {
 		if n >= certRechecksPerTick {
 			break
 		}
-		host, ok := certHost(d)
-		if !ok || d.OK || fresh[host] || held[host] == nil || !afterRFC3339(st.Hosts[host].RecheckUntil, now) {
+		d := t.row
+		if done[d.ID] || t.checkedOK() || fresh[t.host] || held[t.host] == nil || !afterRFC3339(st.Hosts[t.host].RecheckUntil, now) {
 			continue
 		}
 		if checked, ok := parseRFC3339(d.Checked); ok && now.Sub(checked) < certRecheckEvery {
 			continue
 		}
+		done[d.ID] = true
 		n++
 		if _, err := s.recheckDomain(ctx, d.ID); err != nil {
-			s.logWarn("certificate: domain check failed", "host", host, "err", err)
+			s.logWarn("certificate: domain check failed", "host", t.host, "err", err)
 		}
 	}
 	return n

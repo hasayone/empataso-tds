@@ -19,6 +19,7 @@ EDGE_TEMPLATE_ENGINE="${EDGE_NGINX_SRC}/emtds-engine.conf"
 EDGE_TEMPLATE_HTTP="${EDGE_NGINX_SRC}/emtds-http.conf"
 EDGE_TEMPLATE_ENGINE_SITE="${EDGE_NGINX_SRC}/emtds-engine-site.conf"
 EDGE_TEMPLATE_SNI="${EDGE_NGINX_SRC}/emtds-sni-server.conf"
+EDGE_TEMPLATE_SNI_ADMIN="${EDGE_NGINX_SRC}/emtds-sni-admin-server.conf"
 # Issued domain certificates nginx serves by name: <dir>/<domain>/fullchain.pem and privkey.pem.
 # The admin process keeps the source copy on the state volume (tls/live); --sync-certs mirrors it here.
 EDGE_TLS_DOMAINS="${EDGE_STATE_DIR}/tls/domains"
@@ -317,14 +318,12 @@ render_nginx_configs() {
 }
 
 # Check a domain name that may get its own certificate vhost.
-# Args: name. Returns 0 for a lowercase DNS name of at most 253 characters with at least two labels,
-# a top label that starts with a letter (so never an IP address) and no admin. prefix (admin.* stays
-# behind the Cloudflare-only vhost); 1 otherwise. No output.
+# Args: name. Returns 0 for a lowercase DNS name of at most 253 characters with at least two labels
+# and a top label that starts with a letter (so never an IP address); 1 otherwise. No output.
 edge_cert_name_ok() {
 	local n=$1
 	(( ${#n} <= 253 )) || return 1
-	[[ "$n" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || return 1
-	[[ "$n" != admin.* ]]
+	[[ "$n" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]]
 }
 
 # Check one issued domain certificate directory.
@@ -342,12 +341,14 @@ edge_domain_cert_valid() {
 	[[ "$match" == *" does match certificate"* ]]
 }
 
-# Render emtds-sni.conf into DEST: one engine vhost (template emtds-sni-server.conf) per valid
-# certificate directory of SRC. The vhosts always point at EDGE_TLS_DOMAINS, where SRC is installed.
+# Render emtds-sni.conf into DEST: one vhost per valid certificate directory of SRC, the admin
+# panel (template emtds-sni-admin-server.conf) for an admin.* name and the engine
+# (template emtds-sni-server.conf) for any other. The vhosts always point at EDGE_TLS_DOMAINS,
+# where SRC is installed.
 # Args: dest dir, source dir of <domain>/ directories (a missing one gives a file with the header only).
 # A directory with a bad name or a pair edge_domain_cert_valid refuses is left out.
 render_sni_config() {
-	local dest=$1 src=$2 d n
+	local dest=$1 src=$2 d n tpl
 	printf '# EmTDS: written by apply-edge.sh from %s, do not edit.\n' "$EDGE_TLS_DOMAINS" >"${dest}/emtds-sni.conf"
 	[[ -d "$src" ]] || return 0
 	for d in "$src"/*; do
@@ -355,7 +356,11 @@ render_sni_config() {
 		n=${d##*/}
 		edge_cert_name_ok "$n" || continue
 		edge_domain_cert_valid "$n" "$d" || continue
-		sed -e "s/__DOMAIN__/${n}/g" -e "s|__STATE_DIR__|${EDGE_STATE_DIR}|g" "$EDGE_TEMPLATE_SNI" >>"${dest}/emtds-sni.conf"
+		tpl=$EDGE_TEMPLATE_SNI
+		if [[ "$n" == admin.* ]]; then
+			tpl=$EDGE_TEMPLATE_SNI_ADMIN
+		fi
+		sed -e "s/__DOMAIN__/${n}/g" -e "s|__STATE_DIR__|${EDGE_STATE_DIR}|g" "$tpl" >>"${dest}/emtds-sni.conf"
 	done
 }
 
@@ -834,7 +839,7 @@ run_apply() {
 		edge_msg "нужны права root" >&2
 		return 1
 	fi
-	for f in "$EDGE_CF_IPS" "$EDGE_TEMPLATE_ADMIN" "$EDGE_TEMPLATE_ADMIN_HOST" "$EDGE_TEMPLATE_ENGINE" "$EDGE_TEMPLATE_HTTP" "$EDGE_TEMPLATE_ENGINE_SITE" "$EDGE_TEMPLATE_SNI"; do
+	for f in "$EDGE_CF_IPS" "$EDGE_TEMPLATE_ADMIN" "$EDGE_TEMPLATE_ADMIN_HOST" "$EDGE_TEMPLATE_ENGINE" "$EDGE_TEMPLATE_HTTP" "$EDGE_TEMPLATE_ENGINE_SITE" "$EDGE_TEMPLATE_SNI" "$EDGE_TEMPLATE_SNI_ADMIN"; do
 		if [[ ! -f "$f" ]]; then
 			edge_msg "не найден шаблон: ${f}" >&2
 			return 1
@@ -981,7 +986,7 @@ run_sync_certs() {
 		edge_msg "нужны права root" >&2
 		return 1
 	fi
-	if [[ ! -f "${EDGE_NGINX_EMTDS_DIR}/engine-site.conf" || ! -f "$EDGE_TEMPLATE_SNI" ]]; then
+	if [[ ! -f "${EDGE_NGINX_EMTDS_DIR}/engine-site.conf" || ! -f "$EDGE_TEMPLATE_SNI" || ! -f "$EDGE_TEMPLATE_SNI_ADMIN" ]]; then
 		edge_msg "нет ${EDGE_NGINX_EMTDS_DIR}/engine-site.conf: сначала примените apply-edge.sh" >&2
 		return 1
 	fi

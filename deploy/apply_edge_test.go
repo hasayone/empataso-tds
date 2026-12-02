@@ -123,6 +123,46 @@ func TestNginxSNITemplate(t *testing.T) {
 	}
 }
 
+// TestNginxSNIAdminTemplate проверяет vhost admin.* с выпущенным сертификатом: выбор по имени, без
+// default_server и без отказа прямым клиентам, сертификат из каталога состояния, админка на /,
+// /postback в движок и проверка владения в админку до location /.
+func TestNginxSNIAdminTemplate(t *testing.T) {
+	s := strings.ReplaceAll(readEdgeFile(t, filepath.Join("nginx", "emtds-sni-admin-server.conf")), "\r\n", "\n")
+	for _, frag := range []string{
+		"listen 443 ssl;",
+		"listen [::]:443 ssl;",
+		"server_name __DOMAIN__;",
+		"ssl_certificate __STATE_DIR__/tls/domains/__DOMAIN__/fullchain.pem;",
+		"ssl_certificate_key __STATE_DIR__/tls/domains/__DOMAIN__/privkey.pem;",
+		"client_max_body_size 64m",
+		"include /etc/nginx/emtds/cloudflare-realip.conf;",
+		"real_ip_header CF-Connecting-IP;",
+		"proxy_set_header X-Forwarded-For $remote_addr",
+		`proxy_set_header CF-Connecting-IP ""`,
+	} {
+		if !strings.Contains(s, frag) {
+			t.Fatalf("emtds-sni-admin-server.conf: нет %q", frag)
+		}
+	}
+	for _, bad := range []string{"default_server", "listen 80", "upstream", "$emtds_from_cf", "return 444", "engine-site.conf", "$proxy_add_x_forwarded_for"} {
+		if strings.Contains(s, bad) {
+			t.Fatalf("emtds-sni-admin-server.conf: не ждали %q", bad)
+		}
+	}
+	acmeAt := strings.Index(s, "location ^~ /.well-known/acme-challenge/ {")
+	pbAt := strings.Index(s, "location = /postback {")
+	rootAt := strings.Index(s, "\n    location / {")
+	if acmeAt < 0 || pbAt < 0 || rootAt < 0 || acmeAt > pbAt || pbAt > rootAt {
+		t.Fatal("emtds-sni-admin-server.conf: ждали acme-challenge, /postback, затем location /")
+	}
+	if !strings.Contains(s[acmeAt:pbAt], "proxy_pass http://emtds_admin;") || !strings.Contains(s[pbAt:rootAt], "proxy_pass http://emtds_engine;") {
+		t.Fatal("emtds-sni-admin-server.conf: acme-challenge — в админку, /postback — в движок")
+	}
+	if !strings.Contains(s[rootAt:], "proxy_pass http://emtds_admin;") || strings.Contains(s[rootAt:], "emtds_engine") {
+		t.Fatal("emtds-sni-admin-server.conf: location / должен идти в админку")
+	}
+}
+
 // TestNginxAdminTemplate проверяет vhost админки по публичному IP.
 func TestNginxAdminTemplate(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("nginx", "emtds.conf"))
@@ -225,7 +265,7 @@ func TestNginxAdminHostTemplate(t *testing.T) {
 func TestNginxUpstreamsKeepalive(t *testing.T) {
 	declared := map[string]int{}
 	upstreamRe := regexp.MustCompile(`(?m)^upstream\s+(\S+)\s*\{`)
-	for _, name := range []string{"emtds.conf", "emtds-admin-host.conf", "emtds-engine.conf", "emtds-engine-site.conf", "emtds-http.conf", "emtds-sni-server.conf"} {
+	for _, name := range []string{"emtds.conf", "emtds-admin-host.conf", "emtds-engine.conf", "emtds-engine-site.conf", "emtds-http.conf", "emtds-sni-server.conf", "emtds-sni-admin-server.conf"} {
 		data, err := os.ReadFile(filepath.Join("nginx", name))
 		if err != nil {
 			t.Fatal(err)

@@ -661,6 +661,7 @@ func TestCertPicksOnlyDirectDomainsOnePerTick(t *testing.T) {
 	cf.CfZoneID, cf.CfStatus = "zone1", cfStatusActive
 	elsewhere := untrustedRow("2", "elsewhere.example")
 	imported := config.Domain{ID: "3", Host: "imported.example", Role: "links"}
+	// A row named admin.* is not certified by itself; admin.* is ordered only as the admin host of its domain.
 	admin := untrustedRow("4", "admin.direct.example")
 	port := untrustedRow("5", "port.example:8443")
 	ip := untrustedRow("6", certTestIP)
@@ -778,10 +779,124 @@ func TestACMEChallengeRouteIsPublic(t *testing.T) {
 	}
 }
 
+// adminRow is an enabled admin domain (role both) whose own check passed, so its admin host may be ordered.
+func adminRow(id, host string) config.Domain {
+	return config.Domain{ID: id, Host: host, Role: "both", OK: true, Checked: certBase.Add(-time.Hour).Format(time.RFC3339)}
+}
+
+// TestCertAdminHostOrderedWhenDirect: admin.<host> of a direct admin domain whose name resolves to
+// this server gets its own certificate; the HTTP-01 answer passes the admin.* host check; the row is
+// checked again after the order; the certificate goes away when the row stops being an admin domain.
+func TestCertAdminHostOrderedWhenDirect(t *testing.T) {
+	const host, admin = "panel.example", "admin.panel.example"
+	e := newCertEnv(t)
+	ctx := context.Background()
+	h := e.s.Handler()
+	e.ca.validate = func(token string) error {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://"+admin+"/.well-known/acme-challenge/"+token, nil))
+		want, err := e.keyAuth(token)
+		if err != nil {
+			return err
+		}
+		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
+			return fmt.Errorf("challenge answer %d %q", rec.Code, rec.Body.String())
+		}
+		return nil
+	}
+	e.seed(t, adminRow("1", host))
+	e.point(host, certTestIP)
+	e.point(admin, certTestIP)
+
+	rep := e.s.certOnce(ctx)
+	if rep.ordered != 1 || rep.failed != 0 || e.ca.finalized.Load() != 1 {
+		t.Fatalf("first tick %+v", rep)
+	}
+	if e.leaf(t, admin) == nil || e.leaf(t, host) != nil {
+		t.Fatalf("certificates: admin %v, host %v", e.leaf(t, admin) != nil, e.leaf(t, host) != nil)
+	}
+	if st := e.state(t); st.Hosts[admin].RecheckUntil == "" {
+		t.Fatalf("state %+v", st)
+	}
+	if rep := e.s.certOnce(ctx); rep.ordered != 0 {
+		t.Fatalf("a held admin certificate was ordered again: %+v", rep)
+	}
+	e.offset.Add(int64(3 * time.Minute))
+	if rep := e.s.certOnce(ctx); rep.rechecked != 1 || rep.ordered != 0 {
+		t.Fatalf("no recheck of the admin host after the order: %+v", rep)
+	}
+	if got := e.row(t, "1"); got.Checked != e.s.nowUTC().Format(time.RFC3339) {
+		t.Fatalf("row not checked again: %+v", got)
+	}
+
+	links := adminRow("1", host)
+	links.Role = "links"
+	e.seed(t, links)
+	if rep := e.s.certOnce(ctx); rep.removed != 1 || rep.ordered != 0 {
+		t.Fatalf("prune after the admin role went away %+v", rep)
+	}
+	if _, err := os.Stat(filepath.Join(e.tlsDir, "live", admin)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("admin certificate still stored: %v", err)
+	}
+}
+
+// TestCertAdminHostSkipped: no admin.* order for a row behind Cloudflare, a links-only row, an admin
+// host resolving elsewhere, an admin host whose check already passed, a row the check did not find
+// on this server, or a disabled row.
+func TestCertAdminHostSkipped(t *testing.T) {
+	e := newCertEnv(t)
+	ctx := context.Background()
+	cf := adminRow("1", "cf.example")
+	cf.CfZoneID, cf.CfStatus = "zone1", cfStatusActive
+	links := adminRow("2", "links.example")
+	links.Role = "links"
+	proxied := adminRow("3", "proxied.example")
+	green := adminRow("4", "green.example")
+	green.AdminOK = true
+	far := adminRow("5", "far.example")
+	far.OK, far.Reason = false, reasonElsewhere
+	off := adminRow("6", "off.example")
+	off.Disabled = true
+	e.seed(t, cf, links, proxied, green, far, off)
+	for _, h := range []string{"cf.example", "links.example", "proxied.example", "green.example", "far.example", "off.example"} {
+		e.point(h, certTestIP)
+		e.point("admin."+h, certTestIP)
+	}
+	e.point("admin.proxied.example", "104.16.0.1")
+	for i := 0; i < 4; i++ {
+		e.s.certOnce(ctx)
+		e.offset.Add(int64(certEvery))
+	}
+	if n := e.ca.orders.Load(); n != 0 {
+		t.Fatalf("orders %d, want 0", n)
+	}
+}
+
+func TestCertTargets(t *testing.T) {
+	cf := adminRow("3", "cf.example")
+	cf.CfZoneID = "zone1"
+	got := certTargets([]config.Domain{
+		adminRow("1", "Both.Example."),
+		{ID: "2", Host: "links.example", Role: "links"},
+		cf,
+		{ID: "4", Host: "admin.row.example", Role: "admin"},
+		{ID: "5", Host: "primary.example", Role: "links", Primary: true},
+		{ID: "6", Host: certTestIP, Role: "both"},
+	})
+	var names []string
+	for _, tg := range got {
+		names = append(names, fmt.Sprintf("%s/%v", tg.host, tg.admin))
+	}
+	want := "both.example/false admin.both.example/true links.example/false primary.example/false admin.primary.example/true"
+	if strings.Join(names, " ") != want {
+		t.Fatalf("certTargets = %v, want %s", names, want)
+	}
+}
+
 func TestCertNameOK(t *testing.T) {
 	for host, want := range map[string]bool{
 		"example.com": true, "a.b.example.com": true, "xn--80ak6aa92e.com": true, "my-site.io": true,
-		"admin.example.com": false, "203.0.113.10": false, "example.com:8443": false, "localhost": false,
+		"admin.example.com": true, "203.0.113.10": false, "example.com:8443": false, "localhost": false,
 		"*.example.com": false, "Example.com": false, "-bad.com": false, "": false,
 	} {
 		if got := certNameOK(host); got != want {

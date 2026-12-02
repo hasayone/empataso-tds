@@ -97,7 +97,7 @@
 
 `GET https://admin.<домен>/healthz` без входа отвечает `ok`, `X-Emtds-Host` и **`X-Emtds-Service: admin`**. Запрос на `admin.*`, не привязанный к включённому основному/админ-домену, — **404**. **Вход по паролю** на `admin.*` без Redis (лимит входа не в общем хранилище) — **503** `login unavailable`; с Redis лимит считает IP посетителя по **X-Forwarded-For** (крайний справа недоверенный адрес), **`CF-Connecting-IP` не читается**.
 
-Запасной вход по **IP сервера** (как раньше) сохраняется. На edge nginx vhost `admin.*` (`deploy/nginx/emtds-admin-host.conf`) пропускает только трафик с адресов Cloudflare; иначе **444**. Ключ **`EMTDS_ADMIN_TRUSTED_PROXIES`** (CIDR через запятую) задаёт доверенные прокси для admin; **неверный CIDR — процесс admin не стартует**. `apply-edge.sh` дописывает ключ в `/etc/emtds/server.env` рядом с `EMTDS_TRUSTED_PROXIES`; в compose он пробрасывается в контейнер admin.
+Запасной вход по **IP сервера** (как раньше) сохраняется. На edge nginx vhost `admin.*` (`deploy/nginx/emtds-admin-host.conf`) пропускает только трафик с адресов Cloudflare; иначе **444**. Исключение — `admin.<домен>` без Cloudflare, у которого уже есть свой сертификат Let's Encrypt: у него отдельный vhost по имени с прямым входом (см. [Сертификаты доменов без Cloudflare](domain-certificates.md)). Ключ **`EMTDS_ADMIN_TRUSTED_PROXIES`** (CIDR через запятую) задаёт доверенные прокси для admin; **неверный CIDR — процесс admin не стартует**. `apply-edge.sh` дописывает ключ в `/etc/emtds/server.env` рядом с `EMTDS_TRUSTED_PROXIES`; в compose он пробрасывается в контейнер admin.
 
 Подробнее про поля API — [admin-api](admin-api.md). Регистрация и Cloudflare — разделы выше.
 

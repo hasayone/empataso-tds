@@ -10,7 +10,7 @@
 - **Домены и интеграции**: список доменов с ролями, Cloudflare (зоны, DNS, `ssl` и `always_use_https`), регистрация в Namecheap, проверка доменов. Вики: `docs/wiki/offers-landings.md`, `docs/wiki/namecheap.md`.
 - **Каталоги, разделы и доступ**: офферы, лендинги (локальные файлы, PHP), сети, источники, разделы (boards), пользователи и роли, форма первого входа и код сброса пароля, хэш админки на томе состояния. Вики: `docs/wiki/boards.md`, `users.md`, `roles.md`.
 - **Перенос из Keitaro и постбеки**: перенос каталогов, кампаний, файлов лендингов, пользователей, кликов и конверсий со страницы `#/integrations`; `/postback` с `depsum`, исходящие шаблоны S2S (`s2s.json`), Sub ID 1…30. Вики: `docs/wiki/keitaro.md`, `postbacks.md`, `log-filters.md`.
-- **Admin на admin.<домен>**: основной или роль admin/both → `https://admin.<домен>/`, A `admin` в Cloudflare, nginx только через Cloudflare, `EMTDS_ADMIN_TRUSTED_PROXIES`, `/healthz` с `X-Emtds-Service: admin`, вход на admin.* без Redis — 503. Вики: `docs/wiki/namecheap.md`, `admin-api.md`.
+- **Admin на admin.<домен>**: основной или роль admin/both → `https://admin.<домен>/`, A `admin` в Cloudflare, nginx только через Cloudflare (кроме `admin.*` без Cloudflare со своим Let's Encrypt), `EMTDS_ADMIN_TRUSTED_PROXIES`, `/healthz` с `X-Emtds-Service: admin`, вход на admin.* без Redis — 503. Вики: `docs/wiki/namecheap.md`, `admin-api.md`.
 - **Актуализация Keitaro**: задача `keitaro_sync` в admin (`keitaro-sync.json`, дедуп кликов, блокировка с импортом/purge, cron «Конверсии» без Telegram-шума по домену трекера). Вики: `docs/wiki/keitaro.md`.
 - **Фазы 1–7**: ipindex (+hot-reload), realip, geo (mmdb/Nop) + detect
   (устройство/OS/браузер/бренд + боты), router (выбор потока по правилам),
