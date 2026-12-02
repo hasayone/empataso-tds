@@ -2698,7 +2698,7 @@ func TestProfileTabsSections(t *testing.T) {
 	must(t, html, `.setsec h2{`, "section heading style")
 	must(t, html, `<title></title>`, "empty document title in markup")
 	mustNot(t, html, `<title>TDS</title>`, "TDS placeholder title")
-	must(t, html, `a.hidden=!name&&!logo`, "brand hidden without name and logo")
+	must(t, html, `BRAND.name||brandShown().logo?'':' hidden'`, "brand hidden without a name and without the logo the theme shows")
 	mustNot(t, html, `CustomTDS`, "CustomTDS branding")
 }
 
