@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Режимы фавикона вкладки. Пустое значение в старом ui.json читается как logo, если логотип задан.
+// Режимы фавикона вкладки. Пустое значение без явного выбора читается как original, даже если логотип задан.
 const (
 	faviconModeLogo     = "logo"
 	faviconModeFile     = "file"
@@ -127,11 +127,10 @@ func applyCompanyFaviconPut(uiPath string, raw *string, clear *bool) error {
 
 // storedFaviconMode returns the favicon mode to send from disk.
 // mode is the stored value, logo is the company logo data URL, hasFile reports a stored favicon file.
-// An empty mode stays empty. file without a file and logo without a logo fall back to a mode that can be drawn.
+// An empty mode is original. file without a file and logo without a logo are original.
+// An explicit logo with a logo, and file with a file, stay.
 func storedFaviconMode(mode, logo string, hasFile bool) string {
 	switch mode {
-	case faviconModeOriginal:
-		return faviconModeOriginal
 	case faviconModeLogo:
 		if logo != "" {
 			return faviconModeLogo
@@ -141,30 +140,18 @@ func storedFaviconMode(mode, logo string, hasFile bool) string {
 		if hasFile {
 			return faviconModeFile
 		}
-		if logo != "" {
-			return faviconModeLogo
-		}
 		return faviconModeOriginal
 	default:
-		return ""
+		return faviconModeOriginal
 	}
 }
 
 // effectiveFaviconMode chooses the mode PUT /api/ui stores.
 // mode is the requested value, logo is the company logo data URL, hasFile reports a stored favicon file.
-// An empty mode becomes logo when a logo exists, otherwise original. file without a file uses the same fallback.
+// An empty mode is stored as original and does not follow the logo.
+// An explicit logo with a logo, and file with a file, are kept.
 func effectiveFaviconMode(mode, logo string, hasFile bool) string {
-	if mode == faviconModeOriginal {
-		return faviconModeOriginal
-	}
-	got := storedFaviconMode(mode, logo, hasFile)
-	if got != "" {
-		return got
-	}
-	if logo != "" {
-		return faviconModeLogo
-	}
-	return faviconModeOriginal
+	return storedFaviconMode(mode, logo, hasFile)
 }
 
 func (s *Server) handleBrandFavicon(w http.ResponseWriter, r *http.Request) {

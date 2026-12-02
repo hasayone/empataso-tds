@@ -628,15 +628,22 @@ try{var t=localStorage.getItem('emtds-theme');if(t)document.documentElement.setA
   .brand{display:flex;align-items:center;gap:9px;margin-right:14px;font-weight:700;letter-spacing:-.01em;color:var(--fg);position:relative}
   .brand-hover-pop-wrap{position:absolute;left:0;top:50%;transform:translateY(-50%);height:26px;width:120px;max-width:120px;overflow:hidden;pointer-events:none;z-index:2}
   .brand-hover-pop-wrap .hover-media{pointer-events:none}
-  .hover-frame-row{display:flex;align-items:flex-start;gap:8px;max-width:360px;width:100%}
+  .co-brand-row{display:flex;flex-wrap:nowrap;align-items:flex-start;gap:8px;width:100%;max-width:360px;margin-bottom:14px}
+  .co-brand-row>.fld{flex:0 0 auto;width:auto;max-width:100%;margin-bottom:0;min-width:0}
+  .co-brand-row .filepick-slot,.co-brand-row .filepick,.co-brand-row .filepick-prev,.co-brand-row .filepick-pick{width:auto;max-width:100%;min-width:0}
+  .co-brand-row .filepick-prev{align-items:center}
+  .co-brand-row .name{max-width:72px}
+  .co-brand-row:has(#co-hover-wrap[hidden]) .filepick,.co-brand-row:has(#co-hover-wrap[hidden]) .filepick-slot{width:100%;max-width:360px}
+  .co-brand-row:has(#co-hover-wrap[hidden]) .name{max-width:none}
+  .hover-frame-row{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;width:auto;max-width:100%}
   .hover-frame-viewport{position:relative;width:120px;height:26px;flex:none;overflow:hidden;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-sm);touch-action:none}
   .hover-frame-viewport .hover-media{position:absolute;left:50%;top:50%;height:26px;width:auto;max-width:none;object-fit:contain;transform-origin:center center;cursor:grab;user-select:none;-webkit-user-drag:none}
   .hover-frame-viewport .hover-media:active{cursor:grabbing}
   .hover-frame-viewport .hover-under{position:absolute;inset:0;margin:auto;width:auto;height:26px;max-width:120px;object-fit:contain;opacity:.45;pointer-events:none;z-index:0}
   .hover-frame-viewport .hover-media{z-index:1}
-  .hover-frame-acts{display:flex;flex-direction:column;gap:4px;flex:none}
+  .hover-frame-acts{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:4px;flex:none}
   .hover-frame-acts button.on{color:var(--accent)}
-  .filepick-prev.has-hover-frame{flex-direction:column;align-items:flex-start}
+  .filepick-prev.has-hover-frame{flex-direction:row;flex-wrap:nowrap;align-items:center;width:auto;max-width:100%}
   .hover-frame-still{cursor:pointer}
   .hover-frame-still .hover-media{pointer-events:none;cursor:pointer}
   .hover-frame-stage{position:relative;margin:8px auto 0;touch-action:none}
@@ -2205,15 +2212,14 @@ function saveProfileTz(tz){
 const DEFAULT_FAVICON=(()=>{const l=document.querySelector('link[rel=icon]'); return l&&l.getAttribute('href')||''})();
 let FAVICON_APPLY=0;
 /** companyFaviconMode resolves the favicon mode that can be drawn.
+ * An empty mode is the product icon even when a logo is set. logo needs a logo. file needs a stored file.
  * @param {object|null} co brand or company object with favicon_mode, logo and has_favicon
  * @returns {string} logo, file or original */
 function companyFaviconMode(co){
   co=co&&typeof co==='object'?co:{};
   const m=String(co.favicon_mode||'');
-  const logo=String(co.logo||'');
-  if(m==='original') return 'original';
   if(m==='file'&&co.has_favicon) return 'file';
-  if(logo) return 'logo';
+  if(m==='logo'&&String(co.logo||'')) return 'logo';
   return 'original';
 }
 /** assignDocumentIcon sets the tab icon link.
@@ -2248,7 +2254,7 @@ function brandFaviconSquare(img){
  * @returns {void} */
 function applyBrandFavicon(){
   const token=++FAVICON_APPLY;
-  const mode=BRAND.favicon_mode||(BRAND.logo?'logo':'original');
+  const mode=companyFaviconMode(BRAND);
   if(mode==='file'){
     if(!BRAND.has_favicon) return;
     assignDocumentIcon('/api/brand/favicon?t='+(Date.now()&0xfffffff), '');
@@ -20967,8 +20973,9 @@ function normalizeUI(raw){
   UI.company.has_favicon=!!co.has_favicon;
   const favRaw=String(co.favicon_mode||'');
   UI.company.favicon_mode=(favRaw==='logo'||favRaw==='file'||favRaw==='original')?favRaw:'';
-  if(UI.company.favicon_mode==='file'&&!UI.company.has_favicon) UI.company.favicon_mode=UI.company.logo?'logo':'original';
+  if(UI.company.favicon_mode==='file'&&!UI.company.has_favicon) UI.company.favicon_mode='original';
   if(UI.company.favicon_mode==='logo'&&!UI.company.logo) UI.company.favicon_mode='original';
+  if(!UI.company.favicon_mode) UI.company.favicon_mode='original';
 }
 const DASH_DIM_KEY='emtds-dash-dim';
 /**
@@ -26643,9 +26650,9 @@ function settings(){
   const rateCard=ratingOwner(ME)?`<div class="card pad" id="rate-card"><div class="bd"><div class="bt">${esc(tr('rate.card'))}</div></div><div data-ratebox>${rateProfileHTML()}</div></div>`:'';
   const companyCard=secCompany?`<div class="card pad" id="company-card"><div class="bd"><div class="bt">${tr('company.title')}</div></div>
       <div class="fld"><label>${tr('company.name')}</label><input id="co-name" maxlength="64" placeholder="${esc(tr('company.name'))}" autocomplete="organization" value="${esc(UI.company.name||'')}"></div>
-      <div class="fld"><label>${tr('company.logo')}</label><div class="filepick-slot"><div class="filepick${UI.company.logo?' on':''}" id="co-logo-pick"><input type="file" id="co-logo" accept="image/*"><div class="filepick-pick"><label for="co-logo" class="btn">${icon('upload')}${tr('file.pick')}</label><span class="name mono" id="co-logo-name">${tr('land.nofile')}</span></div><div class="filepick-prev" id="co-preview-wrap">${UI.company.logo?`<div id="co-preview">${brandLogoHTML()}</div><button type="button" class="icon sm ghost" id="co-logo-rm" title="${esc(tr('Remove'))}" aria-label="${esc(tr('Remove'))}">${icon('x')}</button>`:''}</div></div></div></div>
+      <div class="co-brand-row"><div class="fld"><label>${tr('company.logo')}</label><div class="filepick-slot"><div class="filepick${UI.company.logo?' on':''}" id="co-logo-pick"><input type="file" id="co-logo" accept="image/*"><div class="filepick-pick"><label for="co-logo" class="btn">${icon('upload')}${tr('file.pick')}</label><span class="name mono" id="co-logo-name">${tr('land.nofile')}</span></div><div class="filepick-prev" id="co-preview-wrap">${UI.company.logo?`<div id="co-preview">${brandLogoHTML()}</div><button type="button" class="icon sm ghost" id="co-logo-rm" title="${esc(tr('Remove'))}" aria-label="${esc(tr('Remove'))}">${icon('x')}</button>`:''}</div></div></div></div>
       <div class="fld" id="co-hover-wrap"${UI.company.logo?'':' hidden'}><label>${tr('company.hover')}</label>
-        <div class="filepick-slot"><div class="filepick" id="co-hover-pick"><input type="file" id="co-hover" accept="image/gif,image/png,image/jpeg,image/webp,image/svg+xml,.gif,.png,.jpg,.jpeg,.webp,.svg"><div class="filepick-pick"><label for="co-hover" class="btn">${icon('upload')}${tr('file.pick')}</label><span class="name mono" id="co-hover-name">${tr('land.nofile')}</span></div><div class="filepick-prev${UI.company.has_logo_hover?' has-hover-frame':''}" id="co-hover-prev"></div></div></div></div>
+        <div class="filepick-slot"><div class="filepick" id="co-hover-pick"><input type="file" id="co-hover" accept="image/gif,image/png,image/jpeg,image/webp,image/svg+xml,.gif,.png,.jpg,.jpeg,.webp,.svg"><div class="filepick-pick"><label for="co-hover" class="btn">${icon('upload')}${tr('file.pick')}</label><span class="name mono" id="co-hover-name">${tr('land.nofile')}</span></div><div class="filepick-prev${UI.company.has_logo_hover?' has-hover-frame':''}" id="co-hover-prev"></div></div></div></div></div>
       <div class="fld" id="co-favicon-wrap"><label>${tr('company.favicon')}</label>
         <div class="togs" id="co-favicon-modes">
           <label class="tog"><input type="checkbox" id="co-fav-logo" value="logo"${coFavMode0==='logo'?' checked':''}>${tr('company.favicon.logo')}</label>
@@ -26907,7 +26914,6 @@ function settings(){
     }
     if(coHoverWrap) coHoverWrap.hidden=!has;
     if(!has){ coHoverDraft=''; coHoverClear=true; coHoverFrame=normHoverFrame(null); coHoverBuilt=false; syncCoHoverUi(); }
-    if(has&&!coFavTouched&&!UI.company.favicon_mode&&coFavMode!=='file') coFavMode='logo';
     if(!has&&coFavMode==='logo') coFavMode='original';
     syncCoFaviconUi();
   };
@@ -26945,7 +26951,7 @@ function settings(){
         prev.innerHTML=`<img class="co-favicon" alt="" src="${esc(src)}"><button type="button" class="icon sm ghost" id="co-favicon-rm" title="${esc(tr('Remove'))}" aria-label="${esc(tr('Remove'))}">${icon('x')}</button>`;
         const rm=q('#co-favicon-rm', prev);
         if(rm) rm.onclick=()=>{
-          coFavDraft=''; coFavClear=true; coFavTouched=true; coFavMode=coLogoDraft?'logo':'original';
+          coFavDraft=''; coFavClear=true; coFavTouched=true; coFavMode='original';
           const f=q('#co-favicon'); if(f) f.value='';
           const nm=q('#co-favicon-name'); if(nm) nm.textContent=tr('land.nofile');
           syncCoFaviconUi();
@@ -27046,7 +27052,7 @@ function settings(){
     const name=(q('#co-name')||{}).value||'';
     const favHas=!!(coFavDraft||(!coFavClear&&UI.company.has_favicon));
     let favMode=coFavMode;
-    if(favMode==='file'&&!favHas) favMode=coLogoDraft?'logo':'original';
+    if(favMode==='file'&&!favHas) favMode='original';
     if(favMode==='logo'&&!coLogoDraft) favMode='original';
     const body={cols:UI.cols,dash:UI.dash,company:{name,logo:coLogoDraft,has_logo_hover:UI.company.has_logo_hover,favicon_mode:favMode,...hoverFrameBody(coHoverFrame)}};
     if(coHoverDraft) body.company.logo_hover=coHoverDraft;

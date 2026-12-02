@@ -173,13 +173,29 @@ func TestCompanyFaviconUnsetStaysUnsetUntilSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Company.FaviconMode != "" {
-		t.Fatalf("legacy file must keep an empty mode, got %q", p.Company.FaviconMode)
+	if p.Company.FaviconMode != faviconModeOriginal {
+		t.Fatalf("unset mode with a logo reads as original, got %q", p.Company.FaviconMode)
 	}
-	if got := effectiveFaviconMode("", testIconPNG, false); got != faviconModeLogo {
-		t.Fatalf("empty mode with a logo draws from the logo, got %q", got)
+	rawAfter, err := os.ReadFile(uiPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rawAfter), `"favicon_mode"`) {
+		t.Fatalf("reading must not write a mode into the legacy file: %s", rawAfter)
+	}
+	if got := effectiveFaviconMode("", testIconPNG, false); got != faviconModeOriginal {
+		t.Fatalf("empty mode with a logo stays original, got %q", got)
 	}
 	if got := effectiveFaviconMode("", "", false); got != faviconModeOriginal {
 		t.Fatalf("empty mode without a logo is original, got %q", got)
+	}
+	if got := effectiveFaviconMode(faviconModeLogo, testIconPNG, false); got != faviconModeLogo {
+		t.Fatalf("explicit logo mode stays, got %q", got)
+	}
+	if got := effectiveFaviconMode(faviconModeFile, "", true); got != faviconModeFile {
+		t.Fatalf("explicit file mode with a file stays, got %q", got)
+	}
+	if got := storedFaviconMode(faviconModeFile, testIconPNG, false); got != faviconModeOriginal {
+		t.Fatalf("file mode without a file is original, got %q", got)
 	}
 }
