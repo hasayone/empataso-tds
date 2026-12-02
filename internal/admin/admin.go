@@ -144,8 +144,9 @@ type Config struct {
 	SpendPath    string
 	BotPath      string
 	UIPath       string
-	ViewsPath    string
-	Lists        ListsStore
+	ViewsPath       string
+	ProfileIconsDir string
+	Lists           ListsStore
 	Pages        PagesStore
 	Manifest     ManifestStore
 	Keys         KeysReader
@@ -708,6 +709,10 @@ func (s *Server) Handler() http.Handler {
 	s.handle(mux, "PUT /api/me/tz", http.HandlerFunc(s.handleMeTZ))
 	s.handle(mux, "GET /api/me/views", http.HandlerFunc(s.handleViewsGet))
 	s.handle(mux, "PUT /api/me/views", http.HandlerFunc(s.handleViewsPut))
+	s.handle(mux, "GET /api/me/icon", http.HandlerFunc(s.handleMeIconGet))
+	s.handle(mux, "PUT /api/me/icon", http.HandlerFunc(s.handleMeIconPut))
+	s.handle(mux, "GET /api/me/icon/image", http.HandlerFunc(s.handleMeIconImage))
+	s.handle(mux, "GET /api/me/icon/gif", http.HandlerFunc(s.handleMeIconGif))
 	s.handle(mux, "POST /api/password", http.HandlerFunc(s.handlePassword))
 	registerAPIKeys(s, mux)
 	registerUsers(s, mux)

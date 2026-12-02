@@ -222,6 +222,7 @@ func (s *Server) deleteUser(id string) error {
 	if err := s.dropUserViews(id); err != nil {
 		return err
 	}
+	_ = s.dropProfileIconForUser(id)
 	if err := s.users.Remove(id); err != nil {
 		return err
 	}

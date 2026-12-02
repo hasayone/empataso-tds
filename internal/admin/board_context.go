@@ -52,7 +52,9 @@ func boardsAllFrom(ctx context.Context) bool {
 var boardFreeRoutes = map[string]bool{
 	"GET /api/me": true, "POST /api/logout": true, "POST /api/password": true,
 	"PUT /api/me/lang": true, "PUT /api/me/tz": true,
-	"GET /api/me/views": true, "PUT /api/me/views": true, "GET /api/boards": true,
+	"GET /api/me/views": true, "PUT /api/me/views": true,
+	"GET /api/me/icon": true, "PUT /api/me/icon": true, "GET /api/me/icon/image": true, "GET /api/me/icon/gif": true,
+	"GET /api/boards": true,
 	"GET /api/ui": true, "GET /api/log-fields": true,
 }
 

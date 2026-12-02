@@ -239,6 +239,8 @@ func applyDataFiles(cfg *admin.Config, groupsFile string, log *slog.Logger) {
 	cfg.BotPath = getenv("EMTDS_BOT_FILE", filepath.Join(dir, "bot_protection.json"))
 	cfg.UIPath = getenv("EMTDS_UI_FILE", filepath.Join(dir, "ui.json"))
 	cfg.ViewsPath = getenv("EMTDS_VIEWS_FILE", filepath.Join(dir, "views.json"))
+	cfg.ProfileIconsDir = getenv("EMTDS_PROFILE_ICONS_DIR", filepath.Join(dir, "profile-icons"))
+	log.Info("profile icons dir", "path", cfg.ProfileIconsDir)
 	pagesDir := getenv("EMTDS_PAGES_DIR", filepath.Join(dir, "pages"))
 	cfg.Pages = admin.NewFilePages(pagesDir)
 	log.Info("pages dir", "path", pagesDir)
