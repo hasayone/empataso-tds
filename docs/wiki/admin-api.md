@@ -212,7 +212,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 
 Каждый защищённый маршрут описан в таблице `routeAccess` (`internal/admin/access.go`); маршрут без записи в ней не даёт админке стартовать. «Админ» значит только администратор: сессия администратора или ключ `ADMIN`; разделы `users`, `api_keys`, `integrations`, `automation`, `pages`, `bot_protection` и `settings` тоже только для них. «Кука» — маршрут закрыт любому ключу (`403`, код `cookie_required`). «Действие» — ключу нужно выданное действие. «Тяжёлый» — маршрут под дополнительным лимитом ключа.
 
-Без `routeAccess` и без сессии работают маршруты из `publicRoutes`: `GET /api/health`, `GET /healthz`, `GET /api/brand`, `GET /api/brand/hover`, `GET /api/brand/favicon` и вход (`GET` и `POST /api/setup`, `POST /api/login`, `POST /api/recover`); плюс `GET /assets/…` и сама страница `GET /`. Заголовок `Api-Key` они не читают.
+Без `routeAccess` и без сессии работают маршруты из `publicRoutes`: `GET /api/health`, `GET /healthz`, `GET /api/brand`, `GET /api/brand/hover`, `GET /api/brand/dark-hover`, `GET /api/brand/favicon` и вход (`GET` и `POST /api/setup`, `POST /api/login`, `POST /api/recover`); плюс `GET /assets/…` и сама страница `GET /`. Заголовок `Api-Key` они не читают.
 
 Список ниже собран из `routeDocs` и сверяется тестом `TestAdminAPIWikiMatchesTheRegistry`: при расхождении тест печатает блок целиком. Раздел маршрута и права ключа видны в `GET /api/openapi.json` (`x-emtds-section`, `x-emtds-admin`, `x-emtds-action`, `x-emtds-heavy`).
 
@@ -223,6 +223,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 | Маршрут | Что делает | Галочка ключа |
 | --- | --- | --- |
 | `GET /api/brand` | Название компании и логотип со страницы входа. |  |
+| `GET /api/brand/dark-hover` | Картинка при наведении на логотип тёмной темы (GIF, PNG, JPEG, WebP или SVG). |  |
 | `GET /api/brand/favicon` | Свой файл фавикона компании (PNG, JPEG, GIF, WebP или SVG). |  |
 | `GET /api/brand/hover` | Картинка при наведении на логотип компании (GIF, PNG, JPEG, WebP или SVG). |  |
 | `GET /api/docs.md` | Весь справочник API одним текстом Markdown. |  |
@@ -599,13 +600,15 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 
 `PUT /api/ui` — раздел `settings` (администратор или ключ `ADMIN`); сессии браузера нужен заголовок `X-CSRF-Token`, ключу — нет. Тело того же вида. Валидация (`ui.go`): ключи `cols` — `[a-z][a-z0-9_]{0,31}`, не больше 32 групп; в группе не больше 200 столбцов, id обязателен, не длиннее 64 символов, без дубликатов; `dash.panels` — не больше 64 строк по 64 символа; `dash.dim` — не длиннее 64 символов; `company.name` — после trim не длиннее 64, пустое остаётся пустым; `company.logo` — пустой или data-URL `image/png|jpeg|gif|webp|svg+xml` в base64, не длиннее 280 000 байт. Нарушение — `400` с текстом ошибки, `bad json` при невалидном JSON. Без настроенного пути к файлу — `503` «ui file not configured». Без сессии — `401`.
 
-`GET /api/brand` — без сессии. Ответ `{ "name", "logo", "has_logo_hover", "favicon_mode", "has_favicon" }`, заголовок `Cache-Control: no-store`. `favicon_mode` — `logo`, `file` или `original`. Если режим ещё не сохраняли, ответ `original`, даже когда логотип задан. Сохранённый `logo` и `file` при файле на месте не подменяются. `has_favicon` — true, когда свой файл фавикона лежит рядом с `ui.json`. Столбцы и панели не отдаются. Нужен экрану входа и шапке до авторизации.
+`GET /api/brand` — без сессии. Ответ `{ "name", "logo", "has_logo_hover", "logo_dark", "has_logo_dark_hover", "favicon_mode", "has_favicon" }` и кадры hover, заголовок `Cache-Control: no-store`. `logo_dark` — data-URL тёмного логотипа или пусто. `has_logo_dark_hover` — true, когда файл наведения тёмной пары лежит рядом с `ui.json`. `favicon_mode` — `logo`, `file` или `original`. Если режим ещё не сохраняли, ответ `original`, даже когда логотип задан. Сохранённый `logo` и `file` при файле на месте не подменяются. Фавикон от темы не зависит. `has_favicon` — true, когда свой файл фавикона лежит рядом с `ui.json`. Столбцы и панели не отдаются. Нужен экрану входа и шапке до авторизации.
 
 `GET /api/brand/hover` — без сессии. Тело — сохранённая картинка при наведении на логотип (GIF, PNG, JPEG, WebP или SVG). `404`, если логотипа или файла нет.
 
+`GET /api/brand/dark-hover` — без сессии. Тело — картинка при наведении на логотип тёмной темы. `404`, если тёмного логотипа или файла нет.
+
 `GET /api/brand/favicon` — без сессии. Тело — свой файл фавикона (PNG, JPEG, GIF, WebP или SVG). `404`, если файла нет. Опасный SVG при загрузке отвечает `400` и не сохраняется.
 
-В `PUT /api/ui` в объекте `company` можно передать `logo_hover` (data-URL GIF, PNG, JPEG, WebP или SVG до 500 КБ) или `clear_logo_hover: true`; файл хранится рядом с `ui.json`, в сам файл настроек не попадает. При пустом `logo` файл наведения снимается. Если файла нет, при наведении в шапке остаётся логотип. Туда же: `favicon_mode` (`logo`, `file`, `original`), `favicon` (свой файл тех же типов до 500 КБ) и `clear_favicon`. Байты фавикона пишутся в `company-favicon` рядом с `ui.json` и в git не попадают. Пустой `favicon_mode` сохраняется как `original` и не становится `logo` из‑за логотипа. Режим `file` без файла сохраняется как `original`. Опасный SVG — `400`.
+В `PUT /api/ui` в объекте `company` можно передать `logo_hover` (data-URL GIF, PNG, JPEG, WebP или SVG до 500 КБ) или `clear_logo_hover: true`; файл хранится рядом с `ui.json`, в сам файл настроек не попадает. При пустом `logo` файл наведения снимается. Если файла нет, при наведении в шапке остаётся логотип. `logo_dark` — такой же data-URL, в `ui.json`. `logo_dark_hover` и `clear_logo_dark_hover` пишут файл `company-logo-dark-hover` рядом с `ui.json`, не внутрь него; кадр — `hover_dark_frame_x/y/scale`, отдельно от светлого. Пустой `logo_dark` снимает тёмный файл наведения. Туда же: `favicon_mode` (`logo`, `file`, `original`), `favicon` (свой файл тех же типов до 500 КБ) и `clear_favicon`. Байты фавикона пишутся в `company-favicon` рядом с `ui.json` и в git не попадают. Пустой `favicon_mode` сохраняется как `original` и не становится `logo` из‑за логотипа. Режим `file` без файла сохраняется как `original`. Опасный SVG — `400`.
 
 ## Кампании (`/api/groups`)
 

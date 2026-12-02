@@ -295,22 +295,28 @@ func publicRouteDocs() map[string]routeDoc {
 			ID: "get_brand", Summary: "Get the company name and logo shown on the sign-in page.",
 			Description: "Needs no key. The logo is a data:image URL or an empty string. has_logo_hover is true when a hover animation file is stored. "+
 				"hover_frame_x, hover_frame_y and hover_frame_scale describe how the animation is framed in the logo box (pixels and scale). "+
+				"logo_dark is the optional dark-theme logo, the same kind of data:image URL. has_logo_dark_hover is true when that logo has its own hover file. "+
+				"hover_dark_frame_x, hover_dark_frame_y and hover_dark_frame_scale frame that file and do not change the light frame. "+
 				"favicon_mode is logo (centered company logo), file (GET /api/brand/favicon) or original (the product icon). "+
-				"An unsaved mode is returned as original even when a logo is set; a saved logo or file mode is kept. "+
+				"An unsaved mode is returned as original even when a logo is set; a saved logo or file mode is kept. The favicon does not follow the theme. "+
 				"has_favicon is true when an own favicon file is stored. The answer is never cached.",
 			RU: docOf("Название компании и логотип со страницы входа.",
 				"Ключ не нужен. Логотип — ссылка data:image или пустая строка. has_logo_hover — true, если сохранена анимация при наведении. "+
 					"Поля hover_frame_x, hover_frame_y и hover_frame_scale задают кадр анимации в прямоугольнике логотипа. "+
+					"logo_dark — необязательный логотип тёмной темы, такая же ссылка data:image. has_logo_dark_hover — true, если у него есть свой файл наведения. "+
+					"hover_dark_frame_x, hover_dark_frame_y и hover_dark_frame_scale задают кадр этого файла и не меняют светлый кадр. "+
 					"favicon_mode — logo (логотип по центру), file (GET /api/brand/favicon) или original (штатная иконка). "+
-					"Если режим не сохранён, ответ original, даже когда логотип задан; сохранённые logo и file не подменяются. "+
+					"Если режим не сохранён, ответ original, даже когда логотип задан; сохранённые logo и file не подменяются. Фавикон от темы не зависит. "+
 					"has_favicon — true, если сохранён свой файл фавикона. Ответ никогда не кэшируется."),
 			UK: docOf("Назва компанії та логотип зі сторінки входу.",
 				"Ключ не потрібен. Логотип — посилання data:image або порожній рядок. has_logo_hover — true, якщо збережена анімація при наведенні. "+
 					"Поля hover_frame_x, hover_frame_y і hover_frame_scale задають кадр анімації в прямокутнику логотипу. "+
+					"logo_dark — необов'язковий логотип темної теми, таке саме посилання data:image. has_logo_dark_hover — true, якщо в нього є свій файл наведення. "+
+					"hover_dark_frame_x, hover_dark_frame_y і hover_dark_frame_scale задають кадр цього файла і не змінюють світлий кадр. "+
 					"favicon_mode — logo (логотип по центру), file (GET /api/brand/favicon) або original (штатна іконка). "+
-					"Якщо режим не збережено, відповідь original, навіть коли логотип задано; збережені logo і file не підміняються. "+
+					"Якщо режим не збережено, відповідь original, навіть коли логотип задано; збережені logo і file не підміняються. Фавікон від теми не залежить. "+
 					"has_favicon — true, якщо збережено свій файл фавікона. Відповідь ніколи не кешується."),
-			Response: map[string]any{"name": "Example Ltd", "logo": "", "has_logo_hover": false, "hover_frame_x": 0, "hover_frame_y": 0, "hover_frame_scale": 1, "favicon_mode": "original", "has_favicon": false},
+			Response: map[string]any{"name": "Example Ltd", "logo": "", "has_logo_hover": false, "hover_frame_x": 0, "hover_frame_y": 0, "hover_frame_scale": 1, "logo_dark": "", "has_logo_dark_hover": false, "hover_dark_frame_x": 0, "hover_dark_frame_y": 0, "hover_dark_frame_scale": 1, "favicon_mode": "original", "has_favicon": false},
 		},
 		"GET /api/brand/hover": {
 			ID: "get_brand_hover", Summary: "Company logo hover image (GIF, PNG, JPEG, WebP, or SVG).",
@@ -319,6 +325,15 @@ func publicRouteDocs() map[string]routeDoc {
 				"Ключ не нужен. 404, если логотипа или файла наведения нет."),
 			UK: docOf("Зображення при наведенні на логотип компанії (GIF, PNG, JPEG, WebP або SVG).",
 				"Ключ не потрібен. 404, якщо логотипу або файлу наведення немає."),
+			Response: "(binary image body)", ResponseType: "image/gif",
+		},
+		"GET /api/brand/dark-hover": {
+			ID: "get_brand_dark_hover", Summary: "Dark-theme company logo hover image (GIF, PNG, JPEG, WebP, or SVG).",
+			Description: "Needs no key. 404 when the dark-theme logo or its hover file is missing. The light hover file is not served here.",
+			RU: docOf("Картинка при наведении на логотип тёмной темы (GIF, PNG, JPEG, WebP или SVG).",
+				"Ключ не нужен. 404, если тёмного логотипа или его файла наведения нет. Светлый файл здесь не отдаётся."),
+			UK: docOf("Зображення при наведенні на логотип темної теми (GIF, PNG, JPEG, WebP або SVG).",
+				"Ключ не потрібен. 404, якщо темного логотипу або його файлу наведення немає. Світлий файл тут не віддається."),
 			Response: "(binary image body)", ResponseType: "image/gif",
 		},
 		"GET /api/brand/favicon": {
@@ -692,6 +707,7 @@ func settingsRouteDocs() map[string]routeDoc {
 				"together. A column key is a lowercase name of up to 32 characters, at most 32 keys with 200 columns " +
 				"each; the company name is up to 64 characters and the logo is a data:image URL of up to 280000 bytes. " +
 				"company may also send logo_hover (data URL GIF, PNG, JPEG, WebP or SVG up to 500 KiB), clear_logo_hover, and hover_frame_x/y/scale. "+
+				"logo_dark is an optional dark-theme logo (the same data:image limit). logo_dark_hover, clear_logo_dark_hover and hover_dark_frame_x/y/scale store that pair beside the light one; an empty logo_dark removes its hover file. "+
 				"favicon_mode is logo, file or original. An empty mode is stored as original and does not follow the logo; file without a stored file is stored as original. favicon is an own icon (PNG, JPEG, GIF, WebP or SVG up to 500 KiB) stored beside ui.json, not inside it; clear_favicon removes that file. An unsafe SVG is 400. "+
 				"Answers with the saved document. 503 when the settings file is not set.",
 			RU: docOf("Замена настроек интерфейса, общих для всех аккаунтов.",
@@ -699,6 +715,7 @@ func settingsRouteDocs() map[string]routeDoc {
 					"вместе. Ключ колонок — имя из строчных символов до 32 знаков, не больше 32 ключей по 200 колонок; "+
 					"название компании — до 64 знаков, логотип — ссылка data:image до 280000 байт. "+
 					"В company можно передать logo_hover (GIF, PNG, JPEG, WebP или SVG до 500 КБ), clear_logo_hover и hover_frame_x/y/scale. "+
+					"logo_dark — необязательный логотип тёмной темы (тот же предел data:image). logo_dark_hover, clear_logo_dark_hover и hover_dark_frame_x/y/scale хранят эту пару отдельно от светлой; пустой logo_dark снимает её файл наведения. "+
 					"favicon_mode — logo, file или original. Пустой режим сохраняется как original и не следует за логотипом; file без файла сохраняется как original. favicon — свой файл (PNG, JPEG, GIF, WebP или SVG до 500 КБ) рядом с ui.json, не внутри него; clear_favicon снимает файл. Опасный SVG — 400. "+
 					"Отвечает сохранённым документом. 503, если файл настроек не задан."),
 			UK: docOf("Заміна налаштувань інтерфейсу, спільних для всіх акаунтів.",
@@ -706,6 +723,7 @@ func settingsRouteDocs() map[string]routeDoc {
 					"разом. Ключ колонок — ім'я з малих символів до 32 знаків, не більше 32 ключів по 200 колонок; "+
 					"назва компанії — до 64 знаків, логотип — посилання data:image до 280000 байт. "+
 					"У company можна передати logo_hover (GIF, PNG, JPEG, WebP або SVG до 500 КБ), clear_logo_hover і hover_frame_x/y/scale. "+
+					"logo_dark — необов'язковий логотип темної теми (та сама межа data:image). logo_dark_hover, clear_logo_dark_hover і hover_dark_frame_x/y/scale зберігають цю пару окремо від світлої; порожній logo_dark знімає її файл наведення. "+
 					"favicon_mode — logo, file або original. Порожній режим зберігається як original і не йде за логотипом; file без файла зберігається як original. favicon — свій файл (PNG, JPEG, GIF, WebP або SVG до 500 КБ) поруч із ui.json, не всередині нього; clear_favicon знімає файл. Небезпечний SVG — 400. "+
 					"Відповідає збереженим документом. 503, якщо файл налаштувань не заданий."),
 			Body: objectBody("cols (object of column lists {id, on} per table), dash {panels, dim}, company {name, logo}."),

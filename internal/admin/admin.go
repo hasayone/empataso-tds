@@ -776,6 +776,7 @@ func (s *Server) Handler() http.Handler {
 	s.handle(mux, "PUT /api/ui", http.HandlerFunc(s.handleUIPut))
 	s.handlePublic(mux, "GET /api/brand", s.handleBrandGet)
 	s.handlePublic(mux, "GET /api/brand/hover", s.handleBrandHover)
+	s.handlePublic(mux, "GET /api/brand/dark-hover", s.handleBrandDarkHover)
 	s.handlePublic(mux, "GET /api/brand/favicon", s.handleBrandFavicon)
 	s.handlePublic(mux, "GET /docs", s.docsGate(s.handleDocsPage))
 	s.handlePublic(mux, "GET /api/docs/openapi.json", s.docsGate(s.handleDocsOpenAPI))

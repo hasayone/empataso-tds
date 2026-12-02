@@ -22,8 +22,8 @@ const (
 )
 
 // uiPutMaxBody — потолок тела PUT /api/ui.
-// Влезают data-URL логотипа, файл hover и файл фавикона вместе.
-const uiPutMaxBody = 3 << 20
+// Влезают data-URL светлого и тёмного логотипов, оба файла hover и файл фавикона.
+const uiPutMaxBody = 6 << 20
 
 var uiMu sync.Mutex
 
@@ -48,10 +48,17 @@ type uiCompany struct {
 	HasLogoHover      bool     `json:"has_logo_hover,omitempty"`
 	LogoHover         *string  `json:"logo_hover,omitempty"`
 	ClearLogoHover    *bool    `json:"clear_logo_hover,omitempty"`
-	HoverFrameX       *float64 `json:"hover_frame_x,omitempty"`
-	HoverFrameY       *float64 `json:"hover_frame_y,omitempty"`
-	HoverFrameScale   *float64 `json:"hover_frame_scale,omitempty"`
-	FaviconMode       string   `json:"favicon_mode,omitempty"`
+	HoverFrameX         *float64 `json:"hover_frame_x,omitempty"`
+	HoverFrameY         *float64 `json:"hover_frame_y,omitempty"`
+	HoverFrameScale     *float64 `json:"hover_frame_scale,omitempty"`
+	LogoDark            string   `json:"logo_dark,omitempty"`
+	HasLogoDarkHover    bool     `json:"has_logo_dark_hover,omitempty"`
+	LogoDarkHover       *string  `json:"logo_dark_hover,omitempty"`
+	ClearLogoDarkHover  *bool    `json:"clear_logo_dark_hover,omitempty"`
+	HoverDarkFrameX     *float64 `json:"hover_dark_frame_x,omitempty"`
+	HoverDarkFrameY     *float64 `json:"hover_dark_frame_y,omitempty"`
+	HoverDarkFrameScale *float64 `json:"hover_dark_frame_scale,omitempty"`
+	FaviconMode         string   `json:"favicon_mode,omitempty"`
 	HasFavicon        bool     `json:"has_favicon,omitempty"`
 	Favicon           *string  `json:"favicon,omitempty"`
 	ClearFavicon      *bool    `json:"clear_favicon,omitempty"`
@@ -106,23 +113,34 @@ func readUI(path string) (uiPrefs, error) {
 }
 
 func companyForDisk(c uiCompany) uiCompany {
-	out := uiCompany{Name: c.Name, Logo: c.Logo, FaviconMode: c.FaviconMode}
-	if c.HoverFrameX != nil || c.HoverFrameY != nil || c.HoverFrameScale != nil {
-		x, y, s := float64(0), float64(0), float64(1)
-		if c.HoverFrameX != nil {
-			x = *c.HoverFrameX
-		}
-		if c.HoverFrameY != nil {
-			y = *c.HoverFrameY
-		}
-		if c.HoverFrameScale != nil {
-			s = *c.HoverFrameScale
-		}
-		out.HoverFrameX = &x
-		out.HoverFrameY = &y
-		out.HoverFrameScale = &s
+	out := uiCompany{Name: c.Name, Logo: c.Logo, LogoDark: c.LogoDark, FaviconMode: c.FaviconMode}
+	if x, y, s, ok := hoverFrameTriple(c.HoverFrameX, c.HoverFrameY, c.HoverFrameScale); ok {
+		out.HoverFrameX, out.HoverFrameY, out.HoverFrameScale = x, y, s
+	}
+	if x, y, s, ok := hoverFrameTriple(c.HoverDarkFrameX, c.HoverDarkFrameY, c.HoverDarkFrameScale); ok {
+		out.HoverDarkFrameX, out.HoverDarkFrameY, out.HoverDarkFrameScale = x, y, s
 	}
 	return out
+}
+
+// hoverFrameTriple copies a hover frame for ui.json.
+// x, y and scale are the request pointers. A missing axis becomes 0 and a missing scale becomes 1.
+// ok is false when the client sent no frame fields, so the stored frame is left out of the file.
+func hoverFrameTriple(x, y, scale *float64) (ox, oy, os *float64, ok bool) {
+	if x == nil && y == nil && scale == nil {
+		return nil, nil, nil, false
+	}
+	xv, yv, sv := float64(0), float64(0), float64(1)
+	if x != nil {
+		xv = *x
+	}
+	if y != nil {
+		yv = *y
+	}
+	if scale != nil {
+		sv = *scale
+	}
+	return &xv, &yv, &sv, true
 }
 
 // normalizeUI validates and normalizes p in place.
@@ -177,30 +195,17 @@ func normalizeUI(p *uiPrefs) error {
 	if utf8.RuneCountInString(p.Company.Name) > 64 {
 		return errors.New("company name too long")
 	}
-	logo := p.Company.Logo
-	if logo != "" {
-		if len(logo) > 280_000 {
-			return errors.New("company logo too large")
-		}
-		if !uiLogoRe.MatchString(logo) {
-			return errors.New("invalid company logo")
-		}
+	if err := rejectCompanyLogo(p.Company.Logo, "company logo too large", "invalid company logo"); err != nil {
+		return err
 	}
-	if p.Company.HoverFrameScale != nil {
-		s := *p.Company.HoverFrameScale
-		if s < hoverFrameScaleMin || s > hoverFrameScaleMax {
-			return errors.New("invalid hover frame scale")
-		}
+	if err := rejectCompanyLogo(p.Company.LogoDark, "company dark logo too large", "invalid company dark logo"); err != nil {
+		return err
 	}
-	if p.Company.HoverFrameX != nil {
-		if *p.Company.HoverFrameX < -500 || *p.Company.HoverFrameX > 500 {
-			return errors.New("invalid hover frame x")
-		}
+	if err := rejectHoverFrame(p.Company.HoverFrameX, p.Company.HoverFrameY, p.Company.HoverFrameScale); err != nil {
+		return err
 	}
-	if p.Company.HoverFrameY != nil {
-		if *p.Company.HoverFrameY < -500 || *p.Company.HoverFrameY > 500 {
-			return errors.New("invalid hover frame y")
-		}
+	if err := rejectHoverFrame(p.Company.HoverDarkFrameX, p.Company.HoverDarkFrameY, p.Company.HoverDarkFrameScale); err != nil {
+		return err
 	}
 	switch p.Company.FaviconMode {
 	case "", faviconModeLogo, faviconModeFile, faviconModeOriginal:
@@ -216,14 +221,52 @@ func normalizeUI(p *uiPrefs) error {
 func presentCompany(c uiCompany, uiPath string) uiCompany {
 	if uiPath != "" {
 		c.HasLogoHover = companyHoverStored(uiPath)
+		c.HasLogoDarkHover = companyDarkHoverStored(uiPath)
 		c.HasFavicon = companyFaviconStored(uiPath)
 	}
 	c.FaviconMode = storedFaviconMode(c.FaviconMode, c.Logo, c.HasFavicon)
 	c.LogoHover = nil
 	c.ClearLogoHover = nil
+	c.LogoDarkHover = nil
+	c.ClearLogoDarkHover = nil
 	c.Favicon = nil
 	c.ClearFavicon = nil
 	return c
+}
+
+// rejectCompanyLogo checks a company logo data URL.
+// raw is the logo or the dark-theme logo. tooLarge and invalid are the client-facing errors.
+// An empty raw is valid. A non-empty value must be a data:image URL no longer than 280000 bytes.
+func rejectCompanyLogo(raw, tooLarge, invalid string) error {
+	if raw == "" {
+		return nil
+	}
+	if len(raw) > 280_000 {
+		return errors.New(tooLarge)
+	}
+	if !uiLogoRe.MatchString(raw) {
+		return errors.New(invalid)
+	}
+	return nil
+}
+
+// rejectHoverFrame checks hover frame offsets and scale.
+// x and y are pixels in the header slot, scale is the uniform multiplier.
+// A nil pointer is left unset. Out-of-range values return a client-facing error.
+func rejectHoverFrame(x, y, scale *float64) error {
+	if scale != nil {
+		s := *scale
+		if s < hoverFrameScaleMin || s > hoverFrameScaleMax {
+			return errors.New("invalid hover frame scale")
+		}
+	}
+	if x != nil && (*x < -500 || *x > 500) {
+		return errors.New("invalid hover frame x")
+	}
+	if y != nil && (*y < -500 || *y > 500) {
+		return errors.New("invalid hover frame y")
+	}
+	return nil
 }
 
 func presentedUI(p uiPrefs, path string) uiPrefs {
@@ -269,11 +312,15 @@ func (s *Server) handleUIPut(w http.ResponseWriter, r *http.Request) {
 	}
 	hoverIn := p.Company.LogoHover
 	clearHover := p.Company.ClearLogoHover
+	darkHoverIn := p.Company.LogoDarkHover
+	clearDarkHover := p.Company.ClearLogoDarkHover
 	faviconIn := p.Company.Favicon
 	clearFavicon := p.Company.ClearFavicon
 	modeIn := p.Company.FaviconMode
 	p.Company.LogoHover = nil
 	p.Company.ClearLogoHover = nil
+	p.Company.LogoDarkHover = nil
+	p.Company.ClearLogoDarkHover = nil
 	p.Company.Favicon = nil
 	p.Company.ClearFavicon = nil
 	if err := normalizeUI(&p); err != nil {
@@ -287,6 +334,10 @@ func (s *Server) handleUIPut(w http.ResponseWriter, r *http.Request) {
 	uiMu.Lock()
 	defer uiMu.Unlock()
 	if err := applyCompanyHoverPut(s.cfg.UIPath, p.Company.Logo, hoverIn, clearHover); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := applyCompanyDarkHoverPut(s.cfg.UIPath, p.Company.LogoDark, darkHoverIn, clearDarkHover); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
