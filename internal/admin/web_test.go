@@ -259,7 +259,10 @@ func TestDashboardUIFiltersBrand(t *testing.T) {
 	must(t, html, "hover-frame-handle", "hover frame corner handle")
 	must(t, html, `data-corner="se"`, "southeast handle scales the frame")
 	must(t, html, "hover-frame-still", "card preview is the still slot")
-	must(t, html, `.co-brand-sep{flex:none;width:1px;align-self:stretch;background:var(--border-strong)}`, "vertical rule between logo and hover")
+	must(t, html, `.co-brand-sep{flex:none;width:1px;align-self:stretch;background:var(--border-strong)}`, "vertical rule between logo and hover uses the theme border")
+	must(t, html, `.co-brand-row>.fld{flex:1 0 calc(50% - 8px - 1px);width:calc(50% - 8px - 1px);min-width:calc(50% - 8px - 1px);max-width:100%;margin-bottom:0}`, "logo and hover each take half the row minus the gap and the rule")
+	must(t, html, `.co-brand-row:has(#co-hover-wrap[hidden])>.fld{flex:1 1 auto;width:100%;min-width:0;max-width:100%}`, "logo field fills the row when hover is hidden")
+	mustNot(t, html, `.co-brand-row>.fld{flex:0 0 auto;width:auto`, "logo field does not shrink to the image")
 	must(t, html, `.co-brand-row:has(#co-hover-wrap[hidden]) .co-brand-sep{display:none}`, "rule hides when the hover row is hidden")
 	must(t, set, `id="co-brand-sep"`, "rule sits in the brand row")
 	if logoAt, sepAt, hoverAt := strings.Index(set, `id="co-logo"`), strings.Index(set, `id="co-brand-sep"`), strings.Index(set, `id="co-hover-wrap"`); logoAt < 0 || sepAt < logoAt || hoverAt < sepAt {

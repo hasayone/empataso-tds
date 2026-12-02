@@ -629,12 +629,13 @@ try{var t=localStorage.getItem('emtds-theme');if(t)document.documentElement.setA
   .brand-hover-pop-wrap{position:absolute;left:0;top:50%;transform:translateY(-50%);height:26px;width:120px;max-width:120px;overflow:hidden;pointer-events:none;z-index:2}
   .brand-hover-pop-wrap .hover-media{pointer-events:none}
   .co-brand-row{display:flex;flex-wrap:nowrap;align-items:flex-start;gap:8px;width:100%;max-width:360px;margin-bottom:14px}
-  .co-brand-row>.fld{flex:0 0 auto;width:auto;max-width:100%;margin-bottom:0;min-width:0}
+  .co-brand-row>.fld{flex:1 0 calc(50% - 8px - 1px);width:calc(50% - 8px - 1px);min-width:calc(50% - 8px - 1px);max-width:100%;margin-bottom:0}
   .co-brand-row .filepick-slot,.co-brand-row .filepick,.co-brand-row .filepick-prev,.co-brand-row .filepick-pick{width:auto;max-width:100%;min-width:0}
   .co-brand-row .filepick-prev{align-items:center}
   .co-brand-row .name{max-width:72px}
   .co-brand-row:has(#co-hover-wrap[hidden]) .filepick,.co-brand-row:has(#co-hover-wrap[hidden]) .filepick-slot{width:100%;max-width:360px}
   .co-brand-row:has(#co-hover-wrap[hidden]) .name{max-width:none}
+  .co-brand-row:has(#co-hover-wrap[hidden])>.fld{flex:1 1 auto;width:100%;min-width:0;max-width:100%}
   .co-brand-sep{flex:none;width:1px;align-self:stretch;background:var(--border-strong)}
   .co-brand-row:has(#co-hover-wrap[hidden]) .co-brand-sep{display:none}
   .hover-frame-row{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;width:auto;max-width:100%}
