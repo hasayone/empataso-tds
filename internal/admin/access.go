@@ -102,7 +102,10 @@ type routeRule struct {
 // cookieRoutes lists the routes closed to Api-Key sessions: sessions, accounts,
 // keys, roles, integration secrets, domain connection and update write actions.
 var cookieRoutes = append([]string{
-	"POST /api/logout", "GET /api/me", "PUT /api/me/lang", "PUT /api/me/tz", "GET /api/me/views", "PUT /api/me/views", "POST /api/password",
+	"POST /api/logout", "GET /api/me", "PUT /api/me/lang", "PUT /api/me/tz",
+	"GET /api/me/views", "PUT /api/me/views",
+	"GET /api/me/icon", "PUT /api/me/icon", "GET /api/me/icon/image", "GET /api/me/icon/gif",
+	"POST /api/password",
 	"GET /api/api-keys", "POST /api/api-keys", "POST /api/api-keys/{id}/rotate",
 	"PUT /api/api-keys/{id}", "DELETE /api/api-keys/{id}",
 	"GET /api/users", "POST /api/users", "GET /api/users/{id}", "PUT /api/users/{id}",

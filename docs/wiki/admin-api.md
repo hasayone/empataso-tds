@@ -443,9 +443,16 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 - `GET /api/docs/settings` — Открыта ли документация API без входа.
 - `GET /api/keitaro/settings` — Адрес Keitaro и признак заданного ключа.
 - `GET /api/me` — Текущий аккаунт, его разделы панели и доски.
+- `GET /api/me/icon` — Метаданные иконки профиля для вошедшего аккаунта.
+- `GET /api/me/icon/gif` — GIF при наведении для вошедшего аккаунта.
+- `GET /api/me/icon/image` — Файл иконки-профиля для вошедшего аккаунта при kind image.
 - `GET /api/me/views` — Сохранённые виды страниц аккаунта.
 - `GET /api/partner-drivers` — Список драйверов партнёрок.
 - `GET /api/partners` — Сети с драйвером партнёрки и балансом.
+- `GET /api/partners/totals` — Сводные балансы партнёрок в USD.
+- `GET /api/partners/{id}/balance` — Живой баланс одной сети у партнёрки.
+- `GET /api/partners/{id}/conversions` — Отчёт конверсий одной сети у партнёрки.
+- `GET /api/partners/{id}/offers` — Список офферов партнёрки одной сети.
 - `GET /api/partners/{id}/stats` — Отчёт статистики одной сети у партнёрки.
 - `GET /api/registrars/namecheap` — Настройки аккаунта Namecheap.
 - `GET /api/roles` — Список ролей.
@@ -499,6 +506,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 - `PUT /api/cloudflare` — Сохранение токена и id аккаунта Cloudflare.
 - `PUT /api/docs/settings` — Открыть или закрыть публичную документацию API.
 - `PUT /api/keitaro/settings` — Сохранить адрес и ключ Keitaro.
+- `PUT /api/me/icon` — Задать или изменить иконку профиля и необязательную GIF при наведении.
 - `PUT /api/me/lang` — Язык панели этого аккаунта.
 - `PUT /api/me/tz` — Часовой пояс статистики этого аккаунта.
 - `PUT /api/me/views` — Сохранение видов страниц аккаунта.

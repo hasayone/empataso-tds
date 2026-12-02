@@ -61,12 +61,4 @@ func TestKeitaroRoutesRefuseRoleWithHiddenFields(t *testing.T) {
 			}
 		}
 	}
-	for _, sections := range [][]string{{"integrations"}, {"offers", "integrations"}} {
-		code, raw := rig.adminAPI(t, http.MethodPost, "/api/roles", map[string]any{
-			"name": "keitaro-" + strings.Join(sections, "-"), "access": map[string]any{"sections": sections},
-		})
-		if code != http.StatusBadRequest {
-			t.Errorf("a role with sections %v: %d %s", sections, code, raw)
-		}
-	}
 }

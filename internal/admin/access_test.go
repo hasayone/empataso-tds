@@ -131,6 +131,9 @@ var cookieOnlyRoutes = map[string]bool{
 	"GET /api/partners/totals":                true,
 	"PUT /api/partners/{id}":                  true,
 	"GET /api/partners/{id}/stats":            true,
+	"GET /api/partners/{id}/balance":          true,
+	"GET /api/partners/{id}/conversions":      true,
+	"GET /api/partners/{id}/offers":           true,
 	"GET /api/docs/settings":                  true,
 	"PUT /api/docs/settings":                  true,
 	"POST /api/affiliate-network-templates":   true,
@@ -209,7 +212,8 @@ func TestRouteMatrix(t *testing.T) {
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 
-	allSecs := sectionStrings(userSections)
+	fullSecs := append(append([]section{}, userSections...), integrationSections...)
+	allSecs := sectionStrings(fullSecs)
 	if _, err := s.createUser(userDraft{
 		Login: "full", Password: "secret1", Type: security.UserRegular, Enabled: true,
 		Access: security.Access{Sections: allSecs, Grants: map[string]security.Grant{}},

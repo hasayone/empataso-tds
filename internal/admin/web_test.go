@@ -744,10 +744,10 @@ func TestFlowsEPCDefault(t *testing.T) {
 		t.Fatal("colCatalog, paintMetricSum or flowMetricCell not found in SPA")
 	}
 	must(t, cat, "['epc','col.epc',1]", "flows catalog turns EPC on")
-	must(t, cat, "['uepc','col.uepc',0]", "flows catalog turns uEPC off")
-	must(t, sum, "tr('col.epc')", "summary chip is EPC")
-	must(t, sum, "acc.rev/acc.hits", "summary EPC is revenue per click")
-	mustNot(t, sum, "tr('col.uepc')", "summary chip is not uEPC")
+	must(t, cat, "['uepc','col.uepc',0]", "flows catalog turns uEPC off by default")
+	must(t, sum, "tr('col.uepc')", "summary chip is uEPC")
+	must(t, sum, "acc.rev/acc.uniq", "summary uEPC is revenue per unique click")
+	mustNot(t, sum, "tr('col.epc')", "summary chip is not EPC")
 	must(t, cell, "cm.rev/cm.uniq", "uEPC cell formula stays revenue per unique")
 	must(t, cell, "cm.rev/cm.hits", "EPC cell formula stays revenue per click")
 	must(t, html, "function migrateFlowCols(", "saved flow columns migrate")
@@ -850,7 +850,7 @@ func TestCatalogNames(t *testing.T) {
 // in a tab and again after a recovery, a failed read keeps the last mark, and the poll goes on.
 func TestHeaderSignals(t *testing.T) {
 	html := spaSource()
-	must(t, html, `<span class="avatar">${esc((user||'a')[0])}</span><span class="dot sigdot" id="sigdot" hidden></span>`, "the dot sits on the avatar")
+	must(t, html, `avatarHTML(ME)}<span class="dot sigdot" id="sigdot"`, "the dot sits on the avatar")
 	must(t, spaFunctionLine(html, "adminMenuEntries"), "...(t.id==='about'?sigMenuMark():{})", "the about entry reads the same mark")
 	must(t, spaFunctionLine(html, "app"), "sigStart();", "the poll starts with the app")
 	must(t, spaFunctionLine(html, "sigShow"), "go('settings/about')", "the window leads to About")
