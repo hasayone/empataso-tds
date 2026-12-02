@@ -223,7 +223,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 | Маршрут | Что делает | Галочка ключа |
 | --- | --- | --- |
 | `GET /api/brand` | Название компании и логотип со страницы входа. |  |
-| `GET /api/brand/hover` | Анимация при наведении на логотип компании (GIF, WebP или SVG). |  |
+| `GET /api/brand/hover` | Картинка при наведении на логотип компании (GIF, PNG, JPEG, WebP или SVG). |  |
 | `GET /api/docs.md` | Весь справочник API одним текстом Markdown. |  |
 | `GET /api/docs/openapi.json` | Документ OpenAPI со всеми маршрутами. |  |
 | `GET /api/docs/postman.json` | Коллекция Postman со всеми маршрутами. |  |
@@ -600,7 +600,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 
 `GET /api/brand` — без сессии. Ответ `{ "name", "logo", "has_logo_hover" }`, заголовок `Cache-Control: no-store`. Столбцы и панели не отдаются. Нужен экрану входа и шапке до авторизации.
 
-`GET /api/brand/hover` — без сессии. Тело — сохранённая анимация при наведении на логотип (GIF, WebP или SVG). `404`, если логотипа или файла анимации нет.
+`GET /api/brand/hover` — без сессии. Тело — сохранённая картинка при наведении на логотип (GIF, PNG, JPEG, WebP или SVG). `404`, если логотипа или файла нет.
 
 В `PUT /api/ui` в объекте `company` можно передать `logo_hover` (data-URL GIF, PNG, JPEG, WebP или SVG до 500 КБ) или `clear_logo_hover: true`; файл хранится рядом с `ui.json`, в сам файл настроек не попадает. При пустом `logo` файл наведения снимается. Если файла нет, при наведении в шапке остаётся логотип.
 
