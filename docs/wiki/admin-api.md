@@ -212,7 +212,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 
 Каждый защищённый маршрут описан в таблице `routeAccess` (`internal/admin/access.go`); маршрут без записи в ней не даёт админке стартовать. «Админ» значит только администратор: сессия администратора или ключ `ADMIN`; разделы `users`, `api_keys`, `integrations`, `automation`, `pages`, `bot_protection` и `settings` тоже только для них. «Кука» — маршрут закрыт любому ключу (`403`, код `cookie_required`). «Действие» — ключу нужно выданное действие. «Тяжёлый» — маршрут под дополнительным лимитом ключа.
 
-Без `routeAccess` и без сессии работают маршруты из `publicRoutes`: `GET /api/health`, `GET /healthz`, `GET /api/brand` и вход (`GET` и `POST /api/setup`, `POST /api/login`, `POST /api/recover`); плюс `GET /assets/…` и сама страница `GET /`. Заголовок `Api-Key` они не читают.
+Без `routeAccess` и без сессии работают маршруты из `publicRoutes`: `GET /api/health`, `GET /healthz`, `GET /api/brand`, `GET /api/brand/hover`, `GET /api/brand/favicon` и вход (`GET` и `POST /api/setup`, `POST /api/login`, `POST /api/recover`); плюс `GET /assets/…` и сама страница `GET /`. Заголовок `Api-Key` они не читают.
 
 Список ниже собран из `routeDocs` и сверяется тестом `TestAdminAPIWikiMatchesTheRegistry`: при расхождении тест печатает блок целиком. Раздел маршрута и права ключа видны в `GET /api/openapi.json` (`x-emtds-section`, `x-emtds-admin`, `x-emtds-action`, `x-emtds-heavy`).
 
@@ -223,6 +223,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 | Маршрут | Что делает | Галочка ключа |
 | --- | --- | --- |
 | `GET /api/brand` | Название компании и логотип со страницы входа. |  |
+| `GET /api/brand/favicon` | Свой файл фавикона компании (PNG, JPEG, GIF, WebP или SVG). |  |
 | `GET /api/brand/hover` | Картинка при наведении на логотип компании (GIF, PNG, JPEG, WebP или SVG). |  |
 | `GET /api/docs.md` | Весь справочник API одним текстом Markdown. |  |
 | `GET /api/docs/openapi.json` | Документ OpenAPI со всеми маршрутами. |  |
