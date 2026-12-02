@@ -812,19 +812,13 @@ func affiseConvStatus(raw json.RawMessage) string {
 	return text
 }
 
-// affiseOffersBody is the answer of GET /3.0/partner/offers with only the list fields used.
-type affiseOffersBody struct {
-	Status     int             `json:"status"`
-	Offers     json.RawMessage `json:"offers"`
-	Data       json.RawMessage `json:"data"`
-	Pagination struct {
-		TotalCount int `json:"total_count"`
-		NextPage   int `json:"next_page"`
-	} `json:"pagination"`
-}
+// affiseOfferListKeys are the keys that may hold the offer list of an answer.
+var affiseOfferListKeys = []string{"offers", "data", "items", "rows"}
 
 // FetchOffers asks GET /3.0/partner/offers of creds.Site page by page.
 // Only id, title and a short status are returned; payment blocks from the answer are not read.
+// It returns ErrFormat for an answer with no offer list, ErrPartnerAuth for HTTP 401 and 403 and
+// the errors of get otherwise.
 func (d *affiseDriver) FetchOffers(ctx context.Context, creds Creds) ([]OfferRow, error) {
 	var out []OfferRow
 	for page := 1; page <= affiseListMaxPages; page++ {
@@ -848,49 +842,85 @@ func (d *affiseDriver) FetchOffers(ctx context.Context, creds Creds) ([]OfferRow
 }
 
 // parseAffiseOffers decodes one page of GET /3.0/partner/offers.
-// The list may sit in offers or data; status on a row may be a string or a number.
+// status may be missing, a number or a text; the list sits in offers, data, items or rows, at the
+// top of the answer or inside data or result; an empty or null list is a page without offers; ids
+// and titles may be numbers or texts, and a field written as an empty list is an empty field.
+// It returns the rows, the total_count and the next page, and ErrFormat when the body is not
+// JSON, status is a failure, or the answer has no offer list at all.
 func parseAffiseOffers(raw []byte) ([]OfferRow, int, int, error) {
-	var body affiseOffersBody
-	if json.Unmarshal(raw, &body) != nil || body.Status != 1 {
-		return nil, 0, 0, ErrFormat
-	}
-	list, ok := body.offerItems()
+	env, ok := parseAffiseEnvelope(raw, affiseOfferListKeys...)
 	if !ok {
+		if affiseEmptyOfferPage(raw) {
+			return []OfferRow{}, 0, 0, nil
+		}
 		return nil, 0, 0, ErrFormat
 	}
-	out := make([]OfferRow, 0, len(list))
-	for _, o := range list {
-		out = append(out, OfferRow{ID: o.ID, Title: o.Title, Status: affiseOfferStatusRaw(o.Status, o.StopAt, o.RequiredApproval)})
+	var items []json.RawMessage
+	if json.Unmarshal(env.list, &items) != nil {
+		return nil, 0, 0, ErrFormat
 	}
-	total := body.Pagination.TotalCount
+	out := make([]OfferRow, 0, len(items))
+	for _, item := range items {
+		var o affiseOfferItem
+		if json.Unmarshal(item, &o) != nil {
+			continue
+		}
+		out = append(out, o.row())
+	}
+	total := env.total
 	if total == 0 {
 		total = len(out)
 	}
-	return out, total, body.Pagination.NextPage, nil
+	return out, total, env.next, nil
 }
 
+// affiseEmptyOfferPage reports whether raw is a successful answer whose offer list is written as
+// nothing: null, an empty list or an empty object, which PHP writes for an empty list.
+func affiseEmptyOfferPage(raw []byte) bool {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(raw, &top) != nil || top == nil || !affiseStatusOK(top["status"]) {
+		return false
+	}
+	for _, key := range affiseOfferListKeys {
+		v, present := top[key]
+		if !present {
+			continue
+		}
+		if affiseEmptyJSON(v) || strings.TrimSpace(string(v)) == "{}" {
+			return true
+		}
+	}
+	return false
+}
+
+// affiseOfferItem is one offer of the list. Every field stays loose: ids and texts may be numbers,
+// and status, stop_at and required_approval differ between cabinets.
 type affiseOfferItem struct {
-	ID               int             `json:"id"`
-	Title            string          `json:"title"`
-	StopAt           string          `json:"stop_at"`
-	RequiredApproval bool            `json:"required_approval"`
-	Status           json.RawMessage `json:"status"`
+	ID               affiseFlexString `json:"id"`
+	OfferID          affiseFlexString `json:"offer_id"`
+	Title            json.RawMessage  `json:"title"`
+	Name             json.RawMessage  `json:"name"`
+	StopAt           affiseFlexString `json:"stop_at"`
+	RequiredApproval json.RawMessage  `json:"required_approval"`
+	Status           json.RawMessage  `json:"status"`
 }
 
-// offerItems returns the offer rows of one Affise list page. The second value is false when JSON is not a list.
-func (b affiseOffersBody) offerItems() ([]affiseOfferItem, bool) {
-	raw := b.Offers
-	if len(raw) == 0 || string(raw) == "null" {
-		raw = b.Data
+// row turns the offer into a list row. The id is zero when it is not a number.
+func (o affiseOfferItem) row() OfferRow {
+	id := o.ID.String()
+	if id == "" {
+		id = o.OfferID.String()
 	}
-	if len(raw) == 0 || string(raw) == "null" {
-		return nil, true
+	n, _ := strconv.Atoi(id)
+	title := affiseNamed(o.Title)
+	if title == "" {
+		title = affiseNamed(o.Name)
 	}
-	var list []affiseOfferItem
-	if json.Unmarshal(raw, &list) != nil {
-		return nil, false
+	approval := strings.ToLower(strings.Trim(strings.TrimSpace(string(o.RequiredApproval)), `"`))
+	return OfferRow{
+		ID: n, Title: title,
+		Status: affiseOfferStatusRaw(o.Status, o.StopAt.String(), approval == "true" || approval == "1" || approval == "yes"),
 	}
-	return list, true
 }
 
 // affiseOfferStatus builds a short status line for the offer list.
@@ -907,23 +937,28 @@ func affiseOfferStatus(status, stopAt string, needApproval bool) string {
 	return "active"
 }
 
-// affiseOfferStatusRaw builds a short status from a JSON status field that may be a string or code.
+// affiseOfferStatusRaw builds a short status from a JSON status field that may be a text, a code
+// (also as a text), a boolean, null or an empty list. Code 1 is active and 0 is paused; any other
+// text stays as it is, and a missing status falls back to stop_at and required_approval.
 func affiseOfferStatusRaw(status json.RawMessage, stopAt string, needApproval bool) string {
-	if len(status) > 0 {
+	text := strings.TrimSpace(string(status))
+	if text != "" && text[0] != '[' && text[0] != '{' {
 		var s string
-		if json.Unmarshal(status, &s) == nil && strings.TrimSpace(s) != "" {
-			return s
-		}
-		var n int
-		if json.Unmarshal(status, &n) == nil {
-			switch n {
-			case 1:
-				return "active"
-			case 0:
-				return "paused"
-			default:
-				return strconv.Itoa(n)
+		if text[0] == '"' {
+			if json.Unmarshal(status, &s) != nil {
+				s = ""
 			}
+		} else {
+			s = text
+		}
+		switch s = strings.TrimSpace(s); strings.ToLower(s) {
+		case "", "null":
+		case "1", "true":
+			return "active"
+		case "0", "false":
+			return "paused"
+		default:
+			return s
 		}
 	}
 	return affiseOfferStatus("", stopAt, needApproval)
