@@ -202,6 +202,38 @@ func TestProfileIconHoverTooLargeRejected(t *testing.T) {
 	}
 }
 
+func TestProfileIconLetterLatin(t *testing.T) {
+	_, c, csrf, base := profileIconServer(t)
+	put := func(text string) (int, []byte) {
+		t.Helper()
+		body, err := json.Marshal(map[string]string{"kind": "letter", "text": text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, string(body))
+	}
+	code, raw := put("e")
+	if code != http.StatusOK || !strings.Contains(string(raw), `"text":"E"`) {
+		t.Fatalf("lower want E, got %d %s", code, raw)
+	}
+	code, raw = put("ab")
+	if code != http.StatusOK || !strings.Contains(string(raw), `"text":"A"`) {
+		t.Fatalf("cut want A, got %d %s", code, raw)
+	}
+	code, raw = put("1b")
+	if code != http.StatusOK || !strings.Contains(string(raw), `"text":"B"`) {
+		t.Fatalf("skip digit want B, got %d %s", code, raw)
+	}
+	code, raw = put("я")
+	if code != http.StatusBadRequest {
+		t.Fatalf("cyrillic want 400 got %d %s", code, raw)
+	}
+	code, raw = put("7")
+	if code != http.StatusBadRequest {
+		t.Fatalf("digit want 400 got %d %s", code, raw)
+	}
+}
+
 func TestMeIncludesIconFields(t *testing.T) {
 	_, c, csrf, base := profileIconServer(t)
 	code, _ := userJSON(t, c, http.MethodPut, base+"/api/me/icon", csrf, `{"kind":"emoji","text":"🎉"}`)

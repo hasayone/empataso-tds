@@ -602,7 +602,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 
 `GET /api/brand/hover` — без сессии. Тело — сохранённая анимация при наведении на логотип (GIF, WebP или SVG). `404`, если логотипа или файла анимации нет.
 
-В `PUT /api/ui` в объекте `company` можно передать `logo_hover` (data-URL GIF/WebP/SVG до 500 КБ) или `clear_logo_hover: true`; файл хранится рядом с `ui.json`, в сам файл настроек не попадает. При пустом `logo` анимация снимается.
+В `PUT /api/ui` в объекте `company` можно передать `logo_hover` (data-URL GIF, PNG, JPEG, WebP или SVG до 500 КБ) или `clear_logo_hover: true`; файл хранится рядом с `ui.json`, в сам файл настроек не попадает. При пустом `logo` файл наведения снимается. Если файла нет, при наведении в шапке остаётся логотип.
 
 ## Кампании (`/api/groups`)
 

@@ -70,6 +70,37 @@ func TestCompanyLogoHoverPutAndGet(t *testing.T) {
 	}
 }
 
+func TestCompanyHoverPNG(t *testing.T) {
+	dir := t.TempDir()
+	uiPath := filepath.Join(dir, "ui.json")
+	srv := uiServer(t, uiPath)
+	c, csrf := authedClient(t, srv.URL)
+	body := uiPrefs{
+		Cols: map[string][]uiCol{},
+		Company: uiCompany{
+			Name:      "Co",
+			Logo:      testIconPNG,
+			LogoHover: strPtr(testIconPNG),
+		},
+	}
+	resp := csrfDo(t, c, http.MethodPut, srv.URL+"/api/ui", csrf, body)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT png hover: %d", resp.StatusCode)
+	}
+	resp, err := c.Get(srv.URL + "/api/brand/hover")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET png hover: %d", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "image/png" {
+		t.Fatalf("content-type %q", ct)
+	}
+}
+
 func TestCompanyHoverFramePersistedInUI(t *testing.T) {
 	dir := t.TempDir()
 	uiPath := filepath.Join(dir, "ui.json")

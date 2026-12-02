@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"unicode"
 
 	"github.com/hasayone/empataso-tds/internal/security"
 )
@@ -175,20 +174,35 @@ func decodeProfileHoverDataURL(raw string) (mime string, data []byte, err error)
 	return mime, data, nil
 }
 
+// profileLatinLetter returns the first Latin letter A–Z in text, in upper case.
+// text is the raw icon string. The letter is one rune. ok is false when text has no such letter.
+func profileLatinLetter(text string) (letter string, ok bool) {
+	for _, r := range text {
+		switch {
+		case r >= 'a' && r <= 'z':
+			return string(r - 'a' + 'A'), true
+		case r >= 'A' && r <= 'Z':
+			return string(r), true
+		}
+	}
+	return "", false
+}
+
+// validateProfileIconText checks icon text for kind.
+// kind is "letter" or "emoji". text is the raw value.
+// A letter becomes the first Latin A–Z in upper case. Emoji text is returned unchanged when it fits.
+// It returns an error when a letter has no Latin character, or when emoji text is empty or too long.
 func validateProfileIconText(kind, text string) (string, error) {
 	text = strings.TrimSpace(text)
 	if kind == "letter" {
 		if text == "" {
 			return "", errors.New("text required")
 		}
-		r := []rune(text)
-		if len(r) != 1 {
-			return "", errors.New("letter must be one character")
-		}
-		if !unicode.IsLetter(r[0]) && !unicode.IsDigit(r[0]) {
+		letter, ok := profileLatinLetter(text)
+		if !ok {
 			return "", errors.New("invalid letter")
 		}
-		return string(r[0]), nil
+		return letter, nil
 	}
 	if kind == "emoji" {
 		if text == "" {

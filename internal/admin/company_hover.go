@@ -7,8 +7,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
+
+// companyHoverRe matches a company hover data URL: GIF, PNG, JPEG, WebP or SVG.
+var companyHoverRe = regexp.MustCompile(`^data:image/(gif|png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$`)
 
 type companyHoverMeta struct {
 	Mime string `json:"mime,omitempty"`
@@ -106,11 +110,27 @@ func applyCompanyHoverPut(uiPath string, logo string, hover *string, clear *bool
 	if raw == "" {
 		return dropCompanyHover(uiPath)
 	}
-	mime, data, err := decodeProfileHoverDataURL(raw)
+	mime, data, err := decodeCompanyHoverDataURL(raw)
 	if err != nil {
 		return err
 	}
 	return writeCompanyHover(uiPath, mime, data)
+}
+
+// decodeCompanyHoverDataURL checks a company hover data URL and returns its MIME type and bytes.
+// raw is the data URL from PUT /api/ui. SVG is rejected when it can run script or load a remote file.
+// It returns an error when the URL is not a GIF, PNG, JPEG, WebP or SVG, or when it is too large.
+func decodeCompanyHoverDataURL(raw string) (mime string, data []byte, err error) {
+	mime, data, err = decodeProfileDataURL(companyHoverRe, raw, profileIconMaxHoverURL, profileIconMaxHoverBytes)
+	if err != nil {
+		return "", nil, err
+	}
+	if strings.EqualFold(mime, "image/svg+xml") {
+		if err := validateProfileHoverSVG(data); err != nil {
+			return "", nil, err
+		}
+	}
+	return mime, data, nil
 }
 
 func (s *Server) handleBrandHover(w http.ResponseWriter, r *http.Request) {

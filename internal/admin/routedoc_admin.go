@@ -304,12 +304,12 @@ func publicRouteDocs() map[string]routeDoc {
 			Response: map[string]any{"name": "Example Ltd", "logo": "", "has_logo_hover": false, "hover_frame_x": 0, "hover_frame_y": 0, "hover_frame_scale": 1},
 		},
 		"GET /api/brand/hover": {
-			ID: "get_brand_hover", Summary: "Company logo hover animation (GIF, WebP, or SVG).",
+			ID: "get_brand_hover", Summary: "Company logo hover image (GIF, PNG, JPEG, WebP, or SVG).",
 			Description: "Needs no key. 404 when the company logo or hover file is missing.",
-			RU: docOf("Анимация при наведении на логотип компании (GIF, WebP или SVG).",
-				"Ключ не нужен. 404, если логотипа или файла анимации нет."),
-			UK: docOf("Анімація при наведенні на логотип компанії (GIF, WebP або SVG).",
-				"Ключ не потрібен. 404, якщо логотипу або файлу анімації немає."),
+			RU: docOf("Картинка при наведении на логотип компании (GIF, PNG, JPEG, WebP или SVG).",
+				"Ключ не нужен. 404, если логотипа или файла наведения нет."),
+			UK: docOf("Зображення при наведенні на логотип компанії (GIF, PNG, JPEG, WebP або SVG).",
+				"Ключ не потрібен. 404, якщо логотипу або файлу наведення немає."),
 			Response: "(binary image body)", ResponseType: "image/gif",
 		},
 		"POST /api/login": cookieDoc("login",
@@ -673,18 +673,19 @@ func settingsRouteDocs() map[string]routeDoc {
 			Description: "Administrator key only. The body replaces the whole document: send cols, dash and company " +
 				"together. A column key is a lowercase name of up to 32 characters, at most 32 keys with 200 columns " +
 				"each; the company name is up to 64 characters and the logo is a data:image URL of up to 280000 bytes. " +
-				"company may also send logo_hover (data URL GIF/WebP/SVG up to 500 KiB), clear_logo_hover, and hover_frame_x/y/scale. "+
+				"company may also send logo_hover (data URL GIF, PNG, JPEG, WebP or SVG up to 500 KiB), clear_logo_hover, and hover_frame_x/y/scale. "+
 				"Answers with the saved document. 503 when the settings file is not set.",
 			RU: docOf("Замена настроек интерфейса, общих для всех аккаунтов.",
 				"Только для ключа администратора. Тело заменяет документ целиком: передавайте cols, dash и company "+
 					"вместе. Ключ колонок — имя из строчных символов до 32 знаков, не больше 32 ключей по 200 колонок; "+
 					"название компании — до 64 знаков, логотип — ссылка data:image до 280000 байт. "+
-					"В company можно передать logo_hover (GIF/WebP/SVG до 500 КБ), clear_logo_hover и hover_frame_x/y/scale. "+
+					"В company можно передать logo_hover (GIF, PNG, JPEG, WebP или SVG до 500 КБ), clear_logo_hover и hover_frame_x/y/scale. "+
 					"Отвечает сохранённым документом. 503, если файл настроек не задан."),
 			UK: docOf("Заміна налаштувань інтерфейсу, спільних для всіх акаунтів.",
 				"Лише для ключа адміністратора. Тіло замінює документ цілком: передавайте cols, dash і company "+
 					"разом. Ключ колонок — ім'я з малих символів до 32 знаків, не більше 32 ключів по 200 колонок; "+
 					"назва компанії — до 64 знаків, логотип — посилання data:image до 280000 байт. "+
+					"У company можна передати logo_hover (GIF, PNG, JPEG, WebP або SVG до 500 КБ), clear_logo_hover і hover_frame_x/y/scale. "+
 					"Відповідає збереженим документом. 503, якщо файл налаштувань не заданий."),
 			Body: objectBody("cols (object of column lists {id, on} per table), dash {panels, dim}, company {name, logo}."),
 			Example: map[string]any{
