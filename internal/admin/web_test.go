@@ -259,6 +259,8 @@ func TestDashboardUIFiltersBrand(t *testing.T) {
 	must(t, html, "hover-frame-handle", "hover frame corner handle")
 	must(t, html, `data-corner="se"`, "southeast handle scales the frame")
 	must(t, html, "hover-frame-still", "card preview is the 120×26 slot")
+	must(t, html, `id="co-hover-frame" title="${esc(tr('company.hover.frame'))}" aria-label="${esc(tr('company.hover.frame'))}">${icon('scan')}`, "frame control is an icon with a short label")
+	mustNot(t, html, `id="co-hover-frame">${esc(tr('company.hover.frame'))}</button>`, "frame control has no word")
 	must(t, html, "function placeHoverFrameHandles(", "handles follow the image")
 	must(t, html, "function clampHoverScale(", "one scale range for the frame")
 	must(t, spaFunctionLine(html, "applyHoverFrameToMedia"), "scale(${f.s})", "one CSS scale keeps the aspect")

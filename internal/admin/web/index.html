@@ -26871,7 +26871,7 @@ function settings(){
   const buildCoHoverPreview=()=>{
     if(!coHoverPrev) return;
     coHoverPrev.classList.add('has-hover-frame');
-    coHoverPrev.innerHTML=`<div class="hover-frame-row"><div class="hover-frame-viewport hover-frame-still" id="co-hover-still" title="${esc(tr('company.hover.frame'))}"><img class="hover-media" alt="" draggable="false"></div><div class="hover-frame-acts"><button type="button" id="co-hover-frame">${esc(tr('company.hover.frame'))}</button><button type="button" class="icon sm ghost" id="co-hover-rm" title="${esc(tr('Remove'))}" aria-label="${esc(tr('Remove'))}">${icon('x')}</button></div></div>`;
+    coHoverPrev.innerHTML=`<div class="hover-frame-row"><div class="hover-frame-viewport hover-frame-still" id="co-hover-still" title="${esc(tr('company.hover.frame'))}"><img class="hover-media" alt="" draggable="false"></div><div class="hover-frame-acts"><button type="button" class="icon sm ghost" id="co-hover-frame" title="${esc(tr('company.hover.frame'))}" aria-label="${esc(tr('company.hover.frame'))}">${icon('scan')}</button><button type="button" class="icon sm ghost" id="co-hover-rm" title="${esc(tr('Remove'))}" aria-label="${esc(tr('Remove'))}">${icon('x')}</button></div></div>`;
     const frameBtn=q('#co-hover-frame',coHoverPrev), still=q('#co-hover-still',coHoverPrev), rm=q('#co-hover-rm',coHoverPrev);
     if(frameBtn) frameBtn.onclick=openCoHoverFrame;
     if(still) still.onclick=openCoHoverFrame;
