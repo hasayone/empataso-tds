@@ -70,15 +70,16 @@ func TestHideOffIndex(t *testing.T) {
 	off := spaFunctionLine(html, "offers")
 	flows := spaFunctionLine(html, "flows")
 	net := spaFunctionLine(html, "networks")
-	hideAt := strings.Index(net, "hideOffBtn('off-hide'")
-	linkedAt := strings.Index(net, `id="net-linked"`)
-	if hideAt < 0 || linkedAt < 0 || hideAt > linkedAt {
-		t.Fatal("the hide-disabled eye is not immediately left of the integration filter")
+	if strings.Contains(net, "hideOffBtn('off-hide'") || strings.Contains(net, `id="off-hide"`) {
+		t.Fatal("the networks toolbar still has the hide-disabled eye")
+	}
+	if strings.Index(net, `id="net-linked"`) < 0 {
+		t.Fatal("the integration filter is gone")
 	}
 	if strings.Index(flows, "hideOffBtn('flow-hide'") < 0 || strings.Index(flows, "hideOffBtn('flow-hide'") > strings.Index(flows, "groupHeadBtn('flow-groups')") {
 		t.Fatal("the campaigns eye is not immediately left of groups")
 	}
-	must(t, off, "hide_off=1", "the offers page asks the index to leave disabled rows out")
+	mustNot(t, off, "hide_off=1", "the offers page does not hide disabled rows without a button")
 	must(t, spaFunctionLine(html, "ensureFlowList"), "hide_off=1", "the campaigns page asks the index to leave disabled rows out")
 	collect := spaFunctionLine(html, "collectPageViews")
 	must(t, collect, "out.flows.hide=true", "the campaigns eye is stored with the campaigns page")

@@ -60,6 +60,7 @@ var affiseSites = []struct{ id, title, host string }{
 	{"3snet", "3snet", "api-3snet.affise.com"},
 	{"limitedclub", "Limited Club", "api-limitedclub.affise.com"},
 	{"triangles", "Triangles", "api-triangles.affise.com"},
+	{"slotscity", "Affiliate City", "api-slotscity.affise.com"},
 }
 
 // affiseStatSlices maps a statistics slice id to the Affise API path.

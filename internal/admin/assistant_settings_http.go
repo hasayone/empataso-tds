@@ -90,6 +90,8 @@ type aiSettingsView struct {
 	Perms           aiPerms              `json:"perms"`
 	PermResources   []aiPermResource     `json:"perm_resources"`
 	Docs            aiDocsView           `json:"docs"`
+	// AutoApply is the stored switch for applying a safe proposal during the turn.
+	AutoApply bool `json:"auto_apply"`
 }
 
 // aiPricedModels returns the models the settings view prices: allowed_models and the
@@ -119,6 +121,7 @@ func (s *Server) aiSettingsView(st aiSettings, loadErr error, sess security.Sess
 		Perms:         aiPerms{Preset: st.Perms.Preset, Resources: st.Perms.levels()},
 		PermResources: aiPermResources,
 		Docs:          s.aiDocsViewOf(),
+		AutoApply:     st.AutoApply,
 	}
 	if loadErr != nil {
 		v.Error = loadErr.Error()
@@ -326,6 +329,8 @@ type aiStatusView struct {
 	PriceUnknown bool            `json:"price_unknown"`
 	Usage        *aiStatusUsage  `json:"usage,omitempty"`
 	TestEndpoint bool            `json:"test_endpoint"`
+	// AutoApply is true when the user turned on auto-approve of safe edits. It is a setting, not a secret.
+	AutoApply bool `json:"auto_apply"`
 }
 
 // handleAIStatus tells the panel whether the assistant is on and open to the user.
@@ -343,6 +348,7 @@ func (s *Server) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	lim := st.limits()
 	v.Provider, v.Model = st.Provider, st.Model
+	v.AutoApply = st.AutoApply
 	v.Models = st.AllowedModels
 	v.ModelInfo = s.aiStatusModels(st)
 	if st.Model != "" {

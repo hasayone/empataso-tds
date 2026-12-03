@@ -27,6 +27,14 @@ const (
 	cellxpertCmdCommissions   = "commissions"
 )
 
+// cellxpertSites lists the Cellxpert cabinets whose API host is already known.
+// The title is the network name the panel matches. A network that is not here still uses
+// the address typed in the integration. No login or key is stored here.
+var cellxpertSites = []struct{ id, title, host string }{
+	{"coolaffs", "Coolaffs", "track.coolaffs.com"},
+	{"fcp", "FCP", "go.firstclass-partners.com"},
+}
+
 // cellxpertMediaExtra are MediaReport fields copied into StatRow.Extra.
 // Commission is the profit and is not copied again.
 var cellxpertMediaExtra = []string{
@@ -49,8 +57,13 @@ var (
 
 // Spec describes Cellxpert.
 // The affiliate id is Creds.Login and the access key is Creds.Token. Both are headers.
-// The cabinet origin is required. There is no site list, no balance and no offer list.
+// A known site carries its host. base_url stays optional for a cabinet that is not in the list.
+// There is no balance and no offer list.
 func (cellxpertDriver) Spec() DriverSpec {
+	sites := make([]DriverSite, 0, len(cellxpertSites))
+	for _, s := range cellxpertSites {
+		sites = append(sites, DriverSite{ID: s.id, Title: s.title, Host: s.host})
+	}
 	return DriverSpec{
 		ID:          cellxpertID,
 		Title:       "Cellxpert",
@@ -60,7 +73,8 @@ func (cellxpertDriver) Spec() DriverSpec {
 		Stats:       true,
 		Conversions: true,
 		Offers:      false,
-		BaseURLMode: baseURLRequired,
+		Sites:       sites,
+		BaseURLMode: baseURLOptional,
 	}
 }
 
@@ -72,7 +86,7 @@ func (cellxpertDriver) FetchBalance(context.Context, Creds) (BalanceSnap, error)
 
 // FetchStats loads the media report for the inclusive days from through to.
 // ctx cancels the call. creds.Login is the affiliate id, creds.Token the access key,
-// creds.BaseURL the cabinet origin. creds.Site is ignored.
+// creds.BaseURL the cabinet origin. creds.Site selects a known host when the origin is empty.
 // Profit is the Commission text of a day row. A span wider than cellxpertMaxDays is read in chunks.
 // It returns ErrPartnerAuth for HTTP 401 and 403 and for the collection's authentication text,
 // ErrFormat when a successful body is not the media report, and a plain error otherwise.
@@ -186,22 +200,41 @@ func (d cellxpertDriver) call(ctx context.Context, creds Creds, q url.Values) ([
 	return raw, nil
 }
 
+// cellxpertHost returns the fixed host of site, or empty when site is not a known cabinet.
+// site is the id saved on the network. It does not return an error.
+func cellxpertHost(site string) string {
+	for _, s := range cellxpertSites {
+		if s.id == site {
+			return s.host
+		}
+	}
+	return ""
+}
+
 // origin resolves the scheme and host of the call.
-// creds.BaseURL is the cabinet origin. d.base, when set, replaces it for tests.
-// It returns an error that does not include the origin when the origin is missing or not https.
+// d.base, when set, replaces the origin for tests. Otherwise a non-empty creds.BaseURL is the
+// cabinet origin, and an empty one uses the host of creds.Site from cellxpertSites.
+// It returns an error that does not include the origin when neither is available.
 func (d cellxpertDriver) origin(creds Creds) (string, string, error) {
 	if d.base != "" {
 		return pdrvOrigin(d.base, "")
 	}
-	origin, err := partnerBaseOrigin(creds.BaseURL)
-	if err != nil {
+	if strings.TrimSpace(creds.BaseURL) != "" {
+		origin, err := partnerBaseOrigin(creds.BaseURL)
+		if err != nil {
+			return "", "", errors.New("cellxpert: no base_url")
+		}
+		u, err := url.Parse(origin)
+		if err != nil || u.Host == "" {
+			return "", "", errors.New("cellxpert: no base_url")
+		}
+		return u.Scheme, u.Host, nil
+	}
+	host := cellxpertHost(creds.Site)
+	if host == "" {
 		return "", "", errors.New("cellxpert: no base_url")
 	}
-	u, err := url.Parse(origin)
-	if err != nil || u.Host == "" {
-		return "", "", errors.New("cellxpert: no base_url")
-	}
-	return u.Scheme, u.Host, nil
+	return "https", host, nil
 }
 
 // cellxpertPeriod is the query of one report command for the inclusive days from and to.

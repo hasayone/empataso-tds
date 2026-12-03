@@ -45,7 +45,7 @@ func TestAlanbaseSpecAndOrigin(t *testing.T) {
 	}
 	spec := d.Spec()
 	if spec.Title != "Alanbase" || spec.Auth != AuthHeader || spec.NeedsLogin || spec.Balance || !spec.Stats || !spec.Conversions || !spec.Offers ||
-		len(spec.Sites) != 0 || spec.BaseURLMode != baseURLRequired {
+		len(spec.Sites) != 1 || spec.Sites[0].ID != "fcp-latam" || spec.Sites[0].Host != "firstclasspartners.partner.alanbase.com" || spec.BaseURLMode != baseURLOptional {
 		t.Fatalf("spec %+v", spec)
 	}
 	scheme, host, err := (alanbaseDriver{}).origin(Creds{BaseURL: "https://Partner.Example/"})

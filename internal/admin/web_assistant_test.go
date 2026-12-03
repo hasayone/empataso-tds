@@ -186,7 +186,7 @@ eq(aiPageContext().range, {id:'dates'}, 'a failed period read keeps the id');
 func TestAssistantWidgetPlainText(t *testing.T) {
 	html := spaSource()
 	widget := assistantWidgetSrc(t)
-	for _, fn := range []string{"aiEl", "aiAddMessage", "aiPlaceCard", "aiFoot", "aiPaintLog", "aiDiffEl", "aiCardEl", "aiPaintUse", "aiPaintModels", "aiOnEvent", "aiGroup", "aiModelPicker"} {
+	for _, fn := range []string{"aiEl", "aiAddMessage", "aiPlaceCard", "aiShowChange", "aiFitPlan", "aiAutoInput", "aiFoot", "aiPaintLog", "aiDiffEl", "aiCardEl", "aiPaintUse", "aiPaintModels", "aiOnEvent", "aiGroup", "aiModelPicker"} {
 		body := spaFunctionLine(html, fn)
 		if body == "" {
 			t.Fatalf("%s not found", fn)
@@ -272,6 +272,7 @@ const aiStep = s => log.push(['step', s]);
 const aiAddMessage = m => log.push(['msg', m.id, m.text]);
 const aiUpsertChange = v => log.push(['change', v.id]);
 const aiPlaceCard = v => log.push(['card', v.id]);
+const aiShowChange = v => aiPlaceCard(v);
 const aiStatusLoad = () => log.push(['status-load']);
 `
 	assistantNode(t, []string{"aiSSEParse", "aiOnEvent"}, prelude, `
@@ -351,6 +352,12 @@ func TestAssistantWidgetDeleteNeedsSecondConfirmation(t *testing.T) {
 	must(t, card, "aiChangeCall(c,'revert',undefined)", "revert has no body")
 	must(t, card, "AI.cerr[c.id]", "an action failure is shown inside the card")
 	must(t, spaFunctionLine(html, "aiChangeCall"), "'/api/ai/changes/'+encodeURIComponent(c.id)+'/'+action", "the change route")
+	must(t, spaFunctionLine(html, "aiCardEl"), "const batch=!!inPlan&&c.op!=='delete'&&!c.external_host_change", "a safe card inside a plan has no second Apply")
+	must(t, spaFunctionLine(html, "aiFitPlan"), "list.length<2", "one edit stays a card")
+	must(t, spaFunctionLine(html, "aiFitPlan"), "tr('ai.chat.plan.confirm')", "several edits share one confirm button")
+	must(t, spaFunctionLine(html, "aiConfirmPlan"), "c.op!=='delete'&&!c.external_host_change", "the plan does not confirm a delete or a new host")
+	must(t, spaFunctionLine(html, "aiAutoSave"), "{auto_apply:!!on}", "the switch writes the setting")
+	must(t, spaFunctionLine(html, "aiShellHTML"), `id="ai-auto"`, "the switch is in the panel")
 	must(t, spaFunctionLine(html, "aiRevertAll"), "'/api/ai/messages/'+encodeURIComponent(mid)+'/revert',{chat_id:AI.chat.id}", "revert of a whole reply")
 	must(t, spaFunctionLine(html, "aiFoot"), "done<2", "the revert-all button needs two applied edits")
 	must(t, card, "c.landing_files", "landing volume is shown")

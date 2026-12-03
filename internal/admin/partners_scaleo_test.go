@@ -43,7 +43,7 @@ func TestScaleoSpecAndRegistry(t *testing.T) {
 	}
 	spec := d.Spec()
 	if spec.Title != "Scaleo" || spec.Auth != AuthQuery || spec.NeedsLogin || !spec.Balance || !spec.Stats || !spec.Conversions || !spec.Offers ||
-		spec.BaseURLMode != baseURLRequired || len(spec.Sites) != 0 {
+		spec.BaseURLMode != baseURLOptional || len(spec.Sites) != 4 || spec.Sites[0].Host != "cityaffiliate.sclapi.com" {
 		t.Fatalf("spec %+v", spec)
 	}
 	if _, ok := d.(StatsDriver); !ok {
@@ -53,8 +53,8 @@ func TestScaleoSpecAndRegistry(t *testing.T) {
 	if len(custom.Sites) != 2 || custom.Sites[0].ID != "a" || custom.Sites[1].Title != "B" {
 		t.Fatalf("sites %+v", custom.Sites)
 	}
-	if len(scaleoSites) != 0 {
-		t.Fatalf("scaleo hosts are listed in code: %+v", scaleoSites)
+	if len(scaleoSites) != 4 || scaleoSites[2].host != "kingspartner.sclapi.com" || scaleoSites[3].host != "snakex.sclapi.com" {
+		t.Fatalf("scaleo hosts %+v", scaleoSites)
 	}
 	raw, err := (&scaleoDriver{}).scaleoURL(Creds{Token: scaleoTestKey, BaseURL: "https://City.Example/"}, scaleoBalancePath, 0, 0)
 	if err != nil {

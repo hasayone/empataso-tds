@@ -214,10 +214,11 @@ func TestAffiseIsOneEngineWithSites(t *testing.T) {
 		"3snet":       "api-3snet.affise.com",
 		"limitedclub": "api-limitedclub.affise.com",
 		"triangles":   "api-triangles.affise.com",
+		"slotscity":   "api-slotscity.affise.com",
 	}
 	titles := map[string]string{
 		"q3": "Q3", "gulfstream": "Gulfstream", "kultra": "Kultra", "3snet": "3snet",
-		"limitedclub": "Limited Club", "triangles": "Triangles",
+		"limitedclub": "Limited Club", "triangles": "Triangles", "slotscity": "Affiliate City",
 	}
 	d, ok := driverByID("affise")
 	if !ok {
@@ -1184,14 +1185,14 @@ func TestPartnerDriversRoute(t *testing.T) {
 	}
 	aff := got["affise"]
 	if aff.Title != "Affise" || !aff.Balance || !aff.Stats || !aff.Conversions || !aff.Offers || len(aff.StatsSlices) != 4 ||
-		aff.Auth != AuthHeader || len(aff.Sites) != 6 {
+		aff.Auth != AuthHeader || len(aff.Sites) != 7 {
 		t.Fatalf("affise: %+v", aff)
 	}
 	ids := []string{}
 	for _, s := range aff.Sites {
 		ids = append(ids, s.ID+"="+s.Title)
 	}
-	if strings.Join(ids, ",") != "q3=Q3,gulfstream=Gulfstream,kultra=Kultra,3snet=3snet,limitedclub=Limited Club,triangles=Triangles" {
+	if strings.Join(ids, ",") != "q3=Q3,gulfstream=Gulfstream,kultra=Kultra,3snet=3snet,limitedclub=Limited Club,triangles=Triangles,slotscity=Affiliate City" {
 		t.Fatalf("affise sites %v", ids)
 	}
 	afk := got["affilka"]
@@ -1212,15 +1213,15 @@ func TestPartnerDriversRoute(t *testing.T) {
 		t.Fatalf("affise base url mode %q", aff.BaseURLMode)
 	}
 	sc := got["scaleo"]
-	if sc.BaseURLMode != baseURLRequired || len(sc.Sites) != 0 || !sc.Balance || !sc.Offers {
+	if sc.BaseURLMode != baseURLOptional || len(sc.Sites) != 4 || !sc.Balance || !sc.Offers || sc.Sites[0].Host != "cityaffiliate.sclapi.com" {
 		t.Fatalf("scaleo %+v", sc)
 	}
 	cx := got["cellxpert"]
-	if cx.Title != "Cellxpert" || cx.BaseURLMode != baseURLRequired || !cx.NeedsLogin || cx.Balance || !cx.Stats || !cx.Conversions || cx.Offers || len(cx.Sites) != 0 {
+	if cx.Title != "Cellxpert" || cx.BaseURLMode != baseURLOptional || !cx.NeedsLogin || cx.Balance || !cx.Stats || !cx.Conversions || cx.Offers || len(cx.Sites) != 2 || cx.Sites[1].Host != "go.firstclass-partners.com" {
 		t.Fatalf("cellxpert %+v", cx)
 	}
 	ab := got["alanbase"]
-	if ab.Title != "Alanbase" || ab.BaseURLMode != baseURLRequired || ab.NeedsLogin || ab.Balance || !ab.Stats || !ab.Conversions || !ab.Offers || len(ab.Sites) != 0 {
+	if ab.Title != "Alanbase" || ab.BaseURLMode != baseURLOptional || ab.NeedsLogin || ab.Balance || !ab.Stats || !ab.Conversions || !ab.Offers || len(ab.Sites) != 1 || ab.Sites[0].Host != "firstclasspartners.partner.alanbase.com" {
 		t.Fatalf("alanbase %+v", ab)
 	}
 	for _, id := range []string{"vortex", "gambit", "xbet", "growe", "maggico"} {

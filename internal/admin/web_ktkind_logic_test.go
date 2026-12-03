@@ -62,8 +62,9 @@ func TestKeitaroKindTone(t *testing.T) {
 		t.Fatal("the pure helpers block is not in the SPA")
 	}
 	pill := spaFunctionLine(html, "ktKindPill")
-	if pill == "" {
-		t.Fatal("ktKindPill not found in SPA")
+	groups := spaFunctionLine(html, "ktLossGroups")
+	if pill == "" || groups == "" {
+		t.Fatal("ktKindPill or ktLossGroups not found in SPA")
 	}
 	kinds := goLossKinds(t, ".", filepath.Join("..", "bridge", "ktimport"))
 	for _, k := range kinds {
@@ -96,10 +97,23 @@ eq(streamNoteParts('keitaro_stream_id=5'), {id:'5', rest:'', skipped:''}, 'plain
 eq(streamNoteParts('keitaro_stream_id=5; ручная пометка; не перенесены фильтры Keitaro: bot, limit'), {id:'5', rest:'ручная пометка', skipped:'bot, limit'}, 'note with a hand mark and skipped filters');
 eq(streamNoteParts('keitaro_stream_id=30001; не перенесены фильтры Keitaro: country'), {id:'30001', rest:'', skipped:'country'}, 'note with skipped filters');
 eq(streamNoteParts(' my note '), {id:'', rest:'my note', skipped:''}, 'any other note stays');
+const grouped = ktLossGroups([
+  {kind:'approximated', ref:'a', detail:'rounded'},
+  {kind:'approximated', ref:'b', detail:'rounded'},
+  {kind:'approximated', ref:'c', detail:'rounded'},
+  {kind:'approximated', ref:'d', detail:'rounded'},
+  {kind:'conflict', ref:'camp-c', detail:'id taken'},
+  {kind:'skipped', ref:'offer 9', detail:'no url'}
+]);
+eq(grouped.filter(g => g.kind==='approximated').length, 1, 'the same approximated reason is one row');
+eq(grouped.find(g => g.kind==='approximated').count, 4, 'the grouped reason keeps the count');
+eq(grouped.find(g => g.kind==='approximated').names.length, 3, 'a grouped reason shows only a few names');
+eq(grouped.filter(g => g.kind==='conflict' && g.full && g.detail==='id taken' && g.names[0]==='camp-c').length, 1, 'a conflict stays a full row');
+eq(grouped.filter(g => g.kind==='skipped' && g.full && g.detail==='no url').length, 1, 'a skip stays a full row');
 if (failed) { console.log(failed + ' check(s) failed'); process.exit(1); }
 `
 	f := filepath.Join(t.TempDir(), "ktkind.js")
-	if err := os.WriteFile(f, []byte(m[1]+"\n"+pill+checks), 0o644); err != nil {
+	if err := os.WriteFile(f, []byte(m[1]+"\n"+pill+"\n"+groups+checks), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := exec.Command(node, f).CombinedOutput(); err != nil {

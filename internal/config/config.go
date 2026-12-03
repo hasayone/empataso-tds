@@ -49,6 +49,24 @@ type Secrets struct {
 // admin's simulator follows the same limit.
 const MaxGroupHops = 3
 
+// NamedURL is one labeled address stored on a campaign.
+// Name is the text shown beside the address. URL is the address itself.
+// The engine does not read it. A zero value is omitted from JSON.
+type NamedURL struct {
+	Name string `json:"name,omitempty"`
+	URL  string `json:"url,omitempty"`
+}
+
+// CustomLinkKey is the JSON name of labeled-link slot i.
+// i is zero-based: 0 is custom_url, 1 is custom_url_2 and 9 is custom_url_10.
+// An i below zero returns custom_url.
+func CustomLinkKey(i int) string {
+	if i <= 0 {
+		return "custom_url"
+	}
+	return "custom_url_" + strconv.Itoa(i+1)
+}
+
 // Group is a group of streams.
 // Empty optional fields are omitted from JSON. ID, Name and Status are always written.
 type Group struct {
@@ -136,7 +154,31 @@ type Group struct {
 	// id шаблонов из общего каталога s2s.json.
 	PostbackIDs []string `json:"postback_ids,omitempty"`
 
+	// CustomURL is the first labeled link of the campaign, JSON key custom_url.
+	// CustomURL2 through CustomURL10 are the rest, keys custom_url_2 … custom_url_10, in that order.
+	// An empty pair is omitted. The engine does not read them.
+	CustomURL   NamedURL `json:"custom_url,omitzero"`
+	CustomURL2  NamedURL `json:"custom_url_2,omitzero"`
+	CustomURL3  NamedURL `json:"custom_url_3,omitzero"`
+	CustomURL4  NamedURL `json:"custom_url_4,omitzero"`
+	CustomURL5  NamedURL `json:"custom_url_5,omitzero"`
+	CustomURL6  NamedURL `json:"custom_url_6,omitzero"`
+	CustomURL7  NamedURL `json:"custom_url_7,omitzero"`
+	CustomURL8  NamedURL `json:"custom_url_8,omitzero"`
+	CustomURL9  NamedURL `json:"custom_url_9,omitzero"`
+	CustomURL10 NamedURL `json:"custom_url_10,omitzero"`
+
 	Streams []Stream `json:"streams"`
+}
+
+// CustomLinkSlots returns the ten labeled links of g, custom_url first.
+// The pointers address the fields of g, so a write is kept on g.
+// It does not fail. g must not be nil.
+func (g *Group) CustomLinkSlots() []*NamedURL {
+	return []*NamedURL{
+		&g.CustomURL, &g.CustomURL2, &g.CustomURL3, &g.CustomURL4, &g.CustomURL5,
+		&g.CustomURL6, &g.CustomURL7, &g.CustomURL8, &g.CustomURL9, &g.CustomURL10,
+	}
 }
 
 // FirewallRule is a request limit from a single IP per window.

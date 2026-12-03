@@ -286,10 +286,16 @@ func aiBadPatch(text string) *aiError {
 }
 
 // aiAutoApply decides whether a proposal is applied without the user pressing Apply.
-// The proposal is ignored. It always returns false: the first release applies nothing on its
-// own. It is the only place a later policy of safe automatic changes is switched on, and a
-// caller that wants to apply must go through applyChange after asking it.
-func aiAutoApply(_ aiProposal) bool { return false }
+// on is the auto_apply setting. externalHost is true when the proposal points a link at a
+// host the record did not have. It returns true only when on is set and the proposal is a
+// create or an update that does not change an external host. A delete and a new external
+// host stay manual (confirm_delete and confirm_host). It is the only place that policy is decided.
+func aiAutoApply(p aiProposal, externalHost, on bool) bool {
+	if !on || externalHost || p.Op == aiOpDelete {
+		return false
+	}
+	return p.Op == aiOpCreate || p.Op == aiOpUpdate
+}
 
 // aiChgNewID returns a random 24-character id of a change, a chat or a message.
 // It returns a 500 error when the system has no randomness; no id is made then.

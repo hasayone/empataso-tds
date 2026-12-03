@@ -515,6 +515,67 @@ func TestProgressSnapshotKeepsGroupCursor(t *testing.T) {
 	}
 }
 
+// TestKeitaroJobSnapshotKeepsLossDetail checks that a running import keeps each loss reason
+// in the same job snapshot the panel polls. The key passed to publish must not appear in the text.
+func TestKeitaroJobSnapshotKeepsLossDetail(t *testing.T) {
+	j := newKeitaroJob()
+	if msg := j.beginImport(); msg != "" {
+		t.Fatal(msg)
+	}
+	j.publish(map[string]int{"groups": 2}, []ktimport.Loss{
+		{Kind: "approximated", Ref: "camp-a", Detail: "rounded payout"},
+		{Kind: "approximated", Ref: "camp-b", Detail: "rounded payout"},
+		{Kind: "conflict", Ref: "camp-c", Detail: "id taken"},
+		{Kind: "skipped", Ref: "offer 9", Detail: "no url"},
+	}, "secret-key")
+	view := j.snapshot()
+	if !view.Running || len(view.Losses) != 4 {
+		t.Fatalf("snapshot running=%v losses=%v", view.Running, view.Losses)
+	}
+	if view.Losses[0].Kind != "approximated" || view.Losses[0].Detail != "rounded payout" || view.Losses[0].Ref != "camp-a" {
+		t.Fatalf("approximated %+v", view.Losses[0])
+	}
+	if view.Losses[2].Kind != "conflict" || view.Losses[2].Detail != "id taken" || view.Losses[3].Kind != "skipped" || view.Losses[3].Detail != "no url" {
+		t.Fatalf("details %+v", view.Losses)
+	}
+	for _, loss := range view.Losses {
+		if strings.Contains(loss.Ref, "secret-key") || strings.Contains(loss.Detail, "secret-key") {
+			t.Fatalf("key leaked into %+v", loss)
+		}
+	}
+}
+
+// TestKeitaroJobSnapshotLossesGrow checks that a later publish while the import is still running
+// replaces the loss list the panel polls, so the open warning list can show rows that appeared mid-run.
+// t is the test handle. It returns nothing. It fails when the second snapshot drops a row or ends the run.
+func TestKeitaroJobSnapshotLossesGrow(t *testing.T) {
+	j := newKeitaroJob()
+	if msg := j.beginImport(); msg != "" {
+		t.Fatal(msg)
+	}
+	j.publish(map[string]int{"groups": 1}, []ktimport.Loss{
+		{Kind: "conflict", Ref: "camp-a", Detail: "id taken"},
+	}, "")
+	first := j.snapshot()
+	if !first.Running || len(first.Losses) != 1 || first.Losses[0].Ref != "camp-a" {
+		t.Fatalf("first %+v running=%v", first.Losses, first.Running)
+	}
+	j.publish(map[string]int{"groups": 2}, []ktimport.Loss{
+		{Kind: "conflict", Ref: "camp-a", Detail: "id taken"},
+		{Kind: "skipped", Ref: "offer 9", Detail: "no url"},
+		{Kind: "approximated", Ref: "stream 2", Detail: "rounded"},
+		{Kind: "disabled", Ref: "stream 3", Detail: "off"},
+	}, "")
+	second := j.snapshot()
+	if !second.Running || second.Stage == "done" || second.Stage == "failed" {
+		t.Fatalf("second ended %+v", second)
+	}
+	if len(second.Losses) != 4 || second.Losses[1].Kind != "skipped" || second.Losses[1].Ref != "offer 9" ||
+		second.Losses[2].Kind != "approximated" || second.Losses[3].Kind != "disabled" || second.Losses[3].Detail != "off" {
+		t.Fatalf("second %+v", second.Losses)
+	}
+}
+
 // writeDeadlineJournal writes a stopped click import. interrupted marks an admin restart.
 func writeDeadlineJournal(t *testing.T, path string, interrupted bool, errMsg string) {
 	t.Helper()

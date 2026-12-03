@@ -46,9 +46,15 @@ var scaleoStatExtra = []string{
 // host of its cabinet. The host is the tracking domain of the network, not its dashboard.
 type scaleoSite struct{ id, title, host string }
 
-// scaleoSites is empty. A Scaleo cabinet is addressed by the integration origin, not by a host
-// list in this file.
-var scaleoSites = []scaleoSite{}
+// scaleoSites lists the Scaleo cabinets whose API host is already known.
+// The host is the tracking API host of that network. A network that is not here still uses
+// the address typed in the integration.
+var scaleoSites = []scaleoSite{
+	{"city-affiliate", "City Affiliate", "cityaffiliate.sclapi.com"},
+	{"tandem", "Tandem", "tndm.sclapi.com"},
+	{"jacklead", "Jacklead", "kingspartner.sclapi.com"},
+	{"snakex", "SnakeX", "snakex.sclapi.com"},
+}
 
 // scaleoDriver reads the affiliate cabinet of a Scaleo network chosen by Creds.Site.
 // sites is the table of networks. base replaces the origin and is set by tests only.
@@ -65,17 +71,17 @@ var (
 )
 
 // Spec describes Scaleo: the key travels as the api-key query parameter, there is no login, and
-// the engine offers balance, statistics, conversions and offers. The cabinet origin is required
-// and comes from the integration. d.sites is not used as a host list.
+// the engine offers balance, statistics, conversions and offers. A known site carries its host.
+// base_url stays optional: an empty site is the manual cabinet address, a chosen site uses its host.
 func (d *scaleoDriver) Spec() DriverSpec {
 	var sites []DriverSite
 	for _, s := range d.sites {
-		sites = append(sites, DriverSite{ID: s.id, Title: s.title})
+		sites = append(sites, DriverSite{ID: s.id, Title: s.title, Host: s.host})
 	}
 	return DriverSpec{
 		ID: scaleoID, Title: "Scaleo", Auth: AuthQuery,
 		Balance: true, Stats: true, Conversions: true, Offers: true,
-		Sites: sites, BaseURLMode: baseURLRequired,
+		Sites: sites, BaseURLMode: baseURLOptional,
 	}
 }
 

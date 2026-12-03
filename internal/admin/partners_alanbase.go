@@ -40,6 +40,13 @@ const (
 	alanbaseMaxDays = 90
 )
 
+// alanbaseSites lists the Alanbase cabinets whose API host is already known.
+// The title is the network name the panel matches. A network that is not here still uses
+// the address typed in the integration. No key is stored here.
+var alanbaseSites = []struct{ id, title, host string }{
+	{"fcp-latam", "FCP Latam", "firstclasspartners.partner.alanbase.com"},
+}
+
 // alanbaseDriver reads one Alanbase partner cabinet.
 // base replaces the origin. Empty means the origin in Creds.BaseURL.
 // Tests set base to an httptest server. A user request never does.
@@ -55,9 +62,13 @@ var (
 )
 
 // Spec describes Alanbase.
-// The key is the API-KEY header. There is no login and no site list.
-// The cabinet origin is required. Balance is not in the partner API.
+// The key is the API-KEY header. There is no login. A known site carries its host.
+// base_url stays optional for a cabinet that is not in the list. Balance is not in the partner API.
 func (alanbaseDriver) Spec() DriverSpec {
+	sites := make([]DriverSite, 0, len(alanbaseSites))
+	for _, s := range alanbaseSites {
+		sites = append(sites, DriverSite{ID: s.id, Title: s.title, Host: s.host})
+	}
 	return DriverSpec{
 		ID:          alanbaseID,
 		Title:       "Alanbase",
@@ -67,7 +78,8 @@ func (alanbaseDriver) Spec() DriverSpec {
 		Stats:       true,
 		Conversions: true,
 		Offers:      true,
-		BaseURLMode: baseURLRequired,
+		Sites:       sites,
+		BaseURLMode: baseURLOptional,
 	}
 }
 
@@ -228,9 +240,21 @@ func (d alanbaseDriver) call(ctx context.Context, creds Creds, path string, q ur
 	return pdrvRead(pdrvClient(d.base), req, token, "alanbase")
 }
 
+// alanbaseHost returns the fixed host of site, or empty when site is not a known cabinet.
+// site is the id saved on the network. It does not return an error.
+func alanbaseHost(site string) string {
+	for _, s := range alanbaseSites {
+		if s.id == site {
+			return s.host
+		}
+	}
+	return ""
+}
+
 // origin resolves the scheme and host of the call.
-// creds.BaseURL is the cabinet origin. d.base, when set, replaces it for tests.
-// It returns an error that does not include the origin when the origin is missing or not https.
+// d.base, when set, replaces the origin for tests. Otherwise a non-empty creds.BaseURL is the
+// cabinet origin, and an empty one uses the host of creds.Site from alanbaseSites.
+// It returns an error that does not include the origin when neither is available.
 func (d alanbaseDriver) origin(creds Creds) (string, string, error) {
 	if d.base != "" {
 		scheme, host, err := pdrvOrigin(d.base, "")
@@ -239,15 +263,22 @@ func (d alanbaseDriver) origin(creds Creds) (string, string, error) {
 		}
 		return scheme, host, nil
 	}
-	origin, err := partnerBaseOrigin(creds.BaseURL)
-	if err != nil {
+	if strings.TrimSpace(creds.BaseURL) != "" {
+		origin, err := partnerBaseOrigin(creds.BaseURL)
+		if err != nil {
+			return "", "", errors.New("no base_url")
+		}
+		u, err := url.Parse(origin)
+		if err != nil || u.Host == "" {
+			return "", "", errors.New("no base_url")
+		}
+		return u.Scheme, u.Host, nil
+	}
+	host := alanbaseHost(creds.Site)
+	if host == "" {
 		return "", "", errors.New("no base_url")
 	}
-	u, err := url.Parse(origin)
-	if err != nil || u.Host == "" {
-		return "", "", errors.New("no base_url")
-	}
-	return u.Scheme, u.Host, nil
+	return "https", host, nil
 }
 
 // alanbaseSpan returns the inclusive UTC days of from and to.

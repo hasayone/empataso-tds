@@ -107,8 +107,16 @@ func (s *Server) handleGroupsSave(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, "groups store unavailable")
 		return
 	}
+	raw, ok := readLimitedBody(w, r, maxGroupsBody)
+	if !ok {
+		return
+	}
+	if key := rejectedCustomLinkKey(raw); key != "" {
+		writeErr(w, http.StatusBadRequest, "unknown custom link "+key)
+		return
+	}
 	var body []config.Group
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxGroupsBody)).Decode(&body); err != nil {
+	if err := json.Unmarshal(raw, &body); err != nil {
 		writeBodyErr(w, err)
 		return
 	}
@@ -151,8 +159,16 @@ func (s *Server) handleGroupPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	raw, ok := readLimitedBody(w, r, maxGroupBody)
+	if !ok {
+		return
+	}
+	if key := rejectedCustomLinkKey(raw); key != "" {
+		writeErr(w, http.StatusBadRequest, "unknown custom link "+key)
+		return
+	}
 	var body config.Group
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxGroupBody)).Decode(&body); err != nil {
+	if err := json.Unmarshal(raw, &body); err != nil {
 		writeBodyErr(w, err)
 		return
 	}
@@ -676,6 +692,9 @@ func prepareGroups(groups []config.Group) string {
 			return "notes are longer than 10000 characters: " + groups[i].ID
 		}
 		if msg := prepareGroupParams(&groups[i]); msg != "" {
+			return msg
+		}
+		if msg := prepareCustomLinks(&groups[i]); msg != "" {
 			return msg
 		}
 	}

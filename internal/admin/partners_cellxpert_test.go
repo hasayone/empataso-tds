@@ -46,7 +46,7 @@ func TestCellxpertSpecAndOrigin(t *testing.T) {
 		t.Fatal("cellxpert is not registered")
 	}
 	spec := d.Spec()
-	if !spec.NeedsLogin || spec.Auth != AuthHeader || spec.Balance || !spec.Stats || !spec.Conversions || spec.Offers || len(spec.Sites) != 0 || spec.BaseURLMode != baseURLRequired {
+	if !spec.NeedsLogin || spec.Auth != AuthHeader || spec.Balance || !spec.Stats || !spec.Conversions || spec.Offers || len(spec.Sites) != 2 || spec.BaseURLMode != baseURLOptional || spec.Sites[0].Host != "track.coolaffs.com" || spec.Sites[1].Host != "go.firstclass-partners.com" {
 		t.Fatalf("spec %+v", spec)
 	}
 	if _, ok := d.(OffersDriver); ok {

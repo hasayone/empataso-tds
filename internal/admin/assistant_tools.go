@@ -287,7 +287,8 @@ const aiCatalogPagingNote = "The answer is {items, total, offset, limit, next_of
 // aiCampaignListNote describes list_campaigns to the model in place of the route text, which
 // promises every campaign with its streams.
 const aiCampaignListNote = "List the campaigns the user may see. Each item is a summary {id, num, name, status, aliases, " +
-	"folder, board_id, domain_id, source_id, streams_total, streams_active}; id is the slug of the campaign page. " +
+	"folder, board_id, domain_id, source_id, streams_total, streams_active, custom_url, custom_url_2, …, custom_url_10}; " +
+	"a custom_url slot is {name, url} and is omitted when empty. id is the slug of the campaign page. " +
 	"To read the streams of a campaign pass ids with at most 5 ids: those campaigns come whole. " +
 	"The list can hold thousands of campaigns: take large pages, the summaries are small, and read page after page " +
 	"with offset = next_offset until it is missing, and never call a partial list all campaigns. " +

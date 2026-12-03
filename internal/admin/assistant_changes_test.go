@@ -960,7 +960,7 @@ func TestAssistantChangesStored(t *testing.T) {
 	if recs[0].Proposal.UID != "env-admin" || recs[0].Proposal.ChatID != "c1" || recs[0].Proposal.MessageID != "m1" {
 		t.Fatalf("proposal %+v", recs[0].Proposal)
 	}
-	if aiAutoApply(recs[0].Proposal) {
+	if aiAutoApply(recs[0].Proposal, recs[0].ExternalHost, false) {
 		t.Fatal("auto apply is on")
 	}
 }

@@ -314,7 +314,9 @@ var catalogDocs = []catalogDoc{
 var campaignSample = map[string]any{
 	"id": "promo", "num": 1, "name": "Spring promo", "status": true, "aliases": []any{"spring"},
 	"redirect": "stop", "uniq_method": "ip", "uniq_seconds": 86400,
-	"streams": []any{map[string]any{"name": "Default", "status": true}},
+	"custom_url":   map[string]any{"name": "Notion URL", "url": "https://example.com/notion"},
+	"custom_url_2": map[string]any{"name": "Bundle ID", "url": "https://example.com/app"},
+	"streams":      []any{map[string]any{"name": "Default", "status": true}},
 }
 
 // postbackSample is an outbound postback template as the campaign and S2S routes show it.
@@ -339,14 +341,17 @@ func campaignCoreDocs() map[string]routeDoc {
 	return map[string]routeDoc{
 		"GET /api/groups": {
 			ID: "list_campaigns", Summary: "List campaigns.", MCP: mcpRead,
-			Description: "Returns every campaign (group) the caller may see, with its streams.",
+			Description: "Returns every campaign (group) the caller may see, with its streams. " +
+				"Labeled links are custom_url and custom_url_2 through custom_url_10, each {name, url}, omitted when empty.",
 			RU: docText{
-				Summary:     "Список кампаний.",
-				Description: "Возвращает все кампании (группы), доступные вызывающему, вместе с потоками.",
+				Summary: "Список кампаний.",
+				Description: "Возвращает все кампании (группы), доступные вызывающему, вместе с потоками. " +
+					"Свои ссылки — custom_url и custom_url_2 … custom_url_10, у каждой {name, url}; пустая пара не пишется.",
 			},
 			UK: docText{
-				Summary:     "Список кампаній.",
-				Description: "Повертає всі кампанії (групи), доступні викликачу, разом із потоками.",
+				Summary: "Список кампаній.",
+				Description: "Повертає всі кампанії (групи), доступні викликачу, разом із потоками. " +
+					"Власні посилання — custom_url і custom_url_2 … custom_url_10, у кожного {name, url}; порожня пара не пишеться.",
 			},
 			Query: []queryParam{
 				strQ("shared", "1 returns {groups, lists, refs}: every long list filter of a stream (1 KB of text or more) is cut down to its flag, "+
@@ -434,7 +439,8 @@ func campaignCoreDocs() map[string]routeDoc {
 					"зберігається з цією адресою як посиланням на кампанію з тим самим ключем тут; тоді у відповіді ці кампанії перелічено ще й у \"relinked\".",
 			},
 			Body: objectBody("Campaign record. Key fields: id, name, status (boolean), aliases, redirect, uniq_method (legacy ip or cookie), " +
-				"uniq_by (ip or ip_ua), uniq_cookie (boolean), uniq_seconds, weight (boolean), streams (list of streams with name, on, rules and out)."),
+				"uniq_by (ip or ip_ua), uniq_cookie (boolean), uniq_seconds, weight (boolean), streams (list of streams with name, on, rules and out). " +
+				"custom_url and custom_url_2 through custom_url_10 are labeled links {name, url}. name is required when url is set. An empty pair is omitted. custom_url_11 and custom_url2 without the underscore are rejected."),
 			Example:  campaignSample,
 			Response: catalogSavedAnswer,
 			Errors:   []int{400, 403, 404, 409, 413, 500, 503},

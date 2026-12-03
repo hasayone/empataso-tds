@@ -409,7 +409,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 | `GET /api/keitaro/job` | Состояние задачи переноса из Keitaro. |  |
 | `GET /api/keitaro/status` | Заданы ли адрес и ключ Keitaro. |  |
 | `POST /api/keitaro/import` | Запуск задачи переноса из Keitaro. | `keitaro_import` |
-| `POST /api/keitaro/purge` | Удаление выбранных видов, которые принёс перенос из Keitaro. Пустой список видов отклоняется. | `keitaro_purge` |
+| `POST /api/keitaro/purge` | Удаление выбранных видов, которые принёс перенос из Keitaro. | `keitaro_purge` |
 
 ### Версия и обновления
 

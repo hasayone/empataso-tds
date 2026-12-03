@@ -93,6 +93,9 @@ type aiSettings struct {
 	GroupBudgetUSD  map[string]float64 `json:"group_budget_usd,omitempty"`
 	Prices          map[string]aiPrice `json:"prices,omitempty"`
 	Perms           aiPerms            `json:"perms"`
+	// AutoApply applies a proposal during the turn when it is not a delete and does not
+	// change an external host. It is a setting, not a secret. False leaves every card for the user.
+	AutoApply bool `json:"auto_apply,omitempty"`
 }
 
 // aiProposal is a change the model asked for. It is stored, not executed: the

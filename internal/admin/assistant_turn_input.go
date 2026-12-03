@@ -142,6 +142,12 @@ func (s *Server) aiOpenTurn(chat *aiChat, t *aiTurn, text string, ctxJSON []byte
 		return nil, err
 	}
 	turnText := aiUserTurnText(text, ctxJSON, time.Now())
+	if wiki := aiWikiBlock(text, t.secrets); wiki != "" {
+		trial := turnText + "\n\n" + wiki
+		if t.estimate([]aiTurnMsg{{Role: aiRoleUser, Text: trial}}) <= t.st.limits().TurnInput {
+			turnText = trial
+		}
+	}
 	limit := t.st.limits().TurnInput
 	current := []aiTurnMsg{{Role: aiRoleUser, Text: turnText}}
 	fixed := t.estimate(current)

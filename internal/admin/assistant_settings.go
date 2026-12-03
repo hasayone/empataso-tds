@@ -325,6 +325,8 @@ type aiSettingsPut struct {
 	Prices          *map[string]aiPrice `json:"prices"`
 	Perms           *aiPerms            `json:"perms"`
 	Docs            *aiDocsPut          `json:"docs"`
+	// AutoApply, when set, stores whether safe proposals are applied during the turn.
+	AutoApply *bool `json:"auto_apply"`
 }
 
 // aiDailyPut is one daily limit of a PUT body. Set is true when the field is in the body;
@@ -466,6 +468,9 @@ func aiMergeSettings(cur aiSettings, p aiSettingsPut) (aiSettings, error) {
 			return cur, err
 		}
 		next.Perms = perms
+	}
+	if p.AutoApply != nil {
+		next.AutoApply = *p.AutoApply
 	}
 	if next.Enabled && len(next.AllowedModels) == 0 {
 		return cur, aiBadRequest("allowed_models", aiReasonRequired, "allowed_models is required while the assistant is enabled")

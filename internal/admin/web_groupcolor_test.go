@@ -27,7 +27,7 @@ func TestGroupColor(t *testing.T) {
 	must(t, html, `'grp.color':'Цвет'`, "colour in Russian")
 	must(t, html, `'grp.color':'Колір'`, "colour in Ukrainian")
 	must(t, html, `hideOffBtn('flow-hide'`, "the campaigns eye stays")
-	must(t, html, `hideOffBtn('off-hide'`, "the offers eye stays")
+	mustNot(t, html, `hideOffBtn('off-hide'`, "the offers eye is not on the networks toolbar")
 	mustNot(t, spaFunctionLine(html, "groupBadge"), `background:transparent`, "an empty color is not a transparent fill")
 
 	node, err := exec.LookPath("node")

@@ -17,6 +17,10 @@ var macroSkipFields = map[string]bool{
 	"ID": true, "Name": true, "Comment": true, "Folder": true, "Notes": true, "Group": true, "PostbackURL": true, "BoardID": true,
 }
 
+// guardedNamedType is the campaign link pair: its Name is free text shown beside the
+// address, so it is checked like the address instead of being skipped as a label.
+var guardedNamedType = reflect.TypeOf(config.NamedURL{})
+
 // curlyMaxLen is the longest name render reads between curly braces.
 const curlyMaxLen = 24
 
@@ -26,8 +30,8 @@ const curlyMaxLen = 24
 type textAt struct{ place, text string }
 
 // textsOf collects every string held by v with its place: strings, struct fields, list
-// items and map values, at any depth. Fields in macroSkipFields are left out.
-// v is not modified.
+// items and map values, at any depth. Fields in macroSkipFields are left out, except
+// inside guardedNamedType. v is not modified.
 func textsOf(v any) []textAt {
 	var out []textAt
 	collectTexts(reflect.ValueOf(v), "", &out)
@@ -57,7 +61,7 @@ func collectTexts(rv reflect.Value, place string, out *[]textAt) {
 	case reflect.Struct:
 		t := rv.Type()
 		for i := 0; i < rv.NumField(); i++ {
-			if f := t.Field(i); f.IsExported() && !macroSkipFields[f.Name] {
+			if f := t.Field(i); f.IsExported() && (!macroSkipFields[f.Name] || t == guardedNamedType) {
 				collectTexts(rv.Field(i), place+"."+f.Name, out)
 			}
 		}

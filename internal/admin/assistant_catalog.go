@@ -36,6 +36,27 @@ type aiCampaignRow struct {
 	SourceID      string   `json:"source_id,omitempty"`
 	StreamsTotal  int      `json:"streams_total"`
 	StreamsActive int      `json:"streams_active"`
+	// CustomURL is the first labeled link. CustomURL2 through CustomURL10 are the rest.
+	// An empty pair is omitted. These are the same keys as on the campaign.
+	CustomURL   config.NamedURL `json:"custom_url,omitzero"`
+	CustomURL2  config.NamedURL `json:"custom_url_2,omitzero"`
+	CustomURL3  config.NamedURL `json:"custom_url_3,omitzero"`
+	CustomURL4  config.NamedURL `json:"custom_url_4,omitzero"`
+	CustomURL5  config.NamedURL `json:"custom_url_5,omitzero"`
+	CustomURL6  config.NamedURL `json:"custom_url_6,omitzero"`
+	CustomURL7  config.NamedURL `json:"custom_url_7,omitzero"`
+	CustomURL8  config.NamedURL `json:"custom_url_8,omitzero"`
+	CustomURL9  config.NamedURL `json:"custom_url_9,omitzero"`
+	CustomURL10 config.NamedURL `json:"custom_url_10,omitzero"`
+}
+
+// customSlots returns the ten labeled-link fields of row, custom_url first.
+// The pointers address the fields of row. It does not fail.
+func (row *aiCampaignRow) customSlots() []*config.NamedURL {
+	return []*config.NamedURL{
+		&row.CustomURL, &row.CustomURL2, &row.CustomURL3, &row.CustomURL4, &row.CustomURL5,
+		&row.CustomURL6, &row.CustomURL7, &row.CustomURL8, &row.CustomURL9, &row.CustomURL10,
+	}
 }
 
 // rows returns one entry per group of groups, in order: the whole group when its id is in full,
@@ -55,6 +76,11 @@ func (v aiCampaignView) rows(groups []config.Group) []any {
 			if st.Status {
 				row.StreamsActive++
 			}
+		}
+		src := g.CustomLinkSlots()
+		dst := row.customSlots()
+		for i := range dst {
+			*dst[i] = *src[i]
 		}
 		out = append(out, row)
 	}
