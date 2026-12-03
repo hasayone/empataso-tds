@@ -825,3 +825,60 @@ func TestSPAAIIntegrationBrowserFixes(t *testing.T) {
 		mustNot(t, html, old, "a second name of the assistant: "+old)
 	}
 }
+
+// TestPartnersPanelCloseReady checks the partners card: the intro is a normal block with a gap,
+// the selected network can be closed, a ready engine is marked from its methods, and the key-page
+// link exists only for a known cabinet page.
+// t is the test handle. It returns nothing and fails when that markup regresses.
+func TestPartnersPanelCloseReady(t *testing.T) {
+	html := spaSource()
+	must(t, html, "#pt-intro{display:block;position:static;margin:0;padding:0 0 18px}", "the hint is a normal block with a gap under it")
+	must(t, html, "#pt-intro>.callout{margin:0}", "the hint does not keep the callout margin that the card rule clears")
+	must(t, html, "#pt-intro{display:none}", "a narrow screen hides the hint where the tabs take its place")
+	page := dictBetween(t, html, "async function partnersPanel(host,live){", "\n}\n")
+	must(t, page, `data-ptclose=`, "the selected network has a close control")
+	must(t, page, `tr('pt.close')`, "the close control is labelled through tr")
+	must(t, page, "added.delete(id)", "a network opened from the menu without a saved engine leaves the row")
+	must(t, page, "const keep=!!(r&&r.enabled)||!!(r&&String(r.driver_id||'').trim());", "an enabled network or one with a saved engine stays in the list")
+	must(t, page, "select('');", "closing clears the selection")
+	mustNot(t, page, `tr('pt.ready')`, "a network tab does not carry the ready mark")
+	must(t, html, "function partnerLightBundle(name, drivers){", "one network has at most one light bundle")
+	must(t, html, "return hits.length===1?hits[0]:null;", "several matches or none are not light")
+	must(t, html, "if(!sites.length) return;", "an engine without sites is not light by itself")
+	must(t, html, `tr('pt.light')`, "the light mark is translated")
+	must(t, html, "function partnerSiteHost(spec, siteId){", "a chosen site shows the host from the driver list")
+	must(t, html, "data-pt-hostbox", "the fixed host is a line, not an input")
+	must(t, html, "base.hidden=!(partnerBaseEngine(sel.value)&&!host);", "a chosen site hides the address input")
+	must(t, html, `placeholder="https://api.example"`, "the example placeholder is not a cabinet host")
+	must(t, html, "function partnerEdgeScroll(strip){", "partner tab strips can scroll past a clipped edge")
+	must(t, html, "b.addEventListener('pointerenter', ()=>start(d));", "hover keeps scrolling while the pointer stays")
+	must(t, html, "b.addEventListener('pointerleave', stop);", "leaving the arrow stops the scroll")
+	must(t, html, "strip.scrollLeft+=d*clickPx;", "a click jumps further than the hover")
+	must(t, html, "left.hidden=x<=2;", "the arrow hides when that side has nothing left")
+	must(t, page, "partnerEdgeScroll(q('#ptlay .intnav', host));", "the narrow network strip gets the same arrows")
+	mustNot(t, html, "partnerEdgeScroll(q('#intnav'", "the integration sidebar is not given these arrows")
+	must(t, html, "function partnerDriverReady(spec){", "readiness is derived from the driver list")
+	must(t, html, "spec.balance||spec.stats||spec.conversions||spec.offers", "a ready engine has an implemented method")
+	key := dictBetween(t, html, "function partnerKeyPageURL(spec, base){", "\n}\n")
+	must(t, key, "if(!partnerDriverReady(spec)) return '';", "a stub has no key page")
+	must(t, key, "origin+'/v2/profile/api-key'", "Affise opens the partner panel path")
+	must(t, key, "partnerAffiseApiHost(origin)", "an Affise API host is not the panel")
+	must(t, key, "if(spec.id==='scaleo') return origin;", "Scaleo opens the cabinet origin")
+	for _, id := range []string{"cellxpert", "alanbase", "vortex", "gambit", "xbet", "growe", "maggico", "fame"} {
+		mustNot(t, key, id, "no invented key page for "+id)
+	}
+	must(t, html, `target="_blank" rel="noopener"`, "the key page opens in a new tab")
+	must(t, html, `tr('pt.key.page')`, "the key page label is translated")
+	must(t, html, "function partnerSectionState(rows){", "the Partners tab badge has one function")
+	must(t, html, "if(!r||!r.enabled||!r.driver_id||!r.has_token) return false;", "an unsaved network is not an error")
+	must(t, html, "r.status==='auth_error'||r.status==='format_changed'||r.status==='platform_error'", "a refused key, a changed answer or a platform error is an error")
+	must(t, html, "return r.status==='stale'&&!!r.error;", "a stale call is an error only when the cabinet call failed")
+	must(t, html, "status:async()=>partnerSectionState(await get('/api/partners',null))", "the tab badge uses that function")
+	for _, lang := range []string{"en", "ru", "uk"} {
+		for _, k := range []string{"pt.close", "pt.light", "pt.unpicked", "pt.key.page", "pt.scroll.left", "pt.scroll.right"} {
+			if !trKeyDefined(html, lang, k) {
+				t.Errorf("%q missing for lang %q", k, lang)
+			}
+		}
+	}
+}

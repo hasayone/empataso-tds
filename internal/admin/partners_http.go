@@ -135,6 +135,29 @@ func mergePartner(cur partnerSettings, body partnerPut) (next partnerSettings, m
 	if body.Site != nil {
 		setSite(strings.TrimSpace(*body.Site))
 	}
+	if body.BaseURL != nil {
+		raw := strings.TrimSpace(*body.BaseURL)
+		nextURL := ""
+		if raw != "" {
+			norm, err := partnerBaseOrigin(raw)
+			if err != nil {
+				return cur, "base_url is not valid"
+			}
+			nextURL = norm
+		}
+		if nextURL != next.BaseURL {
+			next.BaseURL, next.Token, next.Login = nextURL, "", ""
+		}
+	}
+	if next.BaseURL != "" && next.DriverID != "" {
+		d, ok := driverByID(next.DriverID)
+		if !ok || d.Spec().BaseURLMode == "" {
+			if body.BaseURL != nil && strings.TrimSpace(*body.BaseURL) != "" {
+				return cur, "base_url is not used"
+			}
+			next.BaseURL = ""
+		}
+	}
 	if next.Site != "" {
 		d, ok := driverByID(next.DriverID)
 		if !ok || !d.Spec().hasSite(next.Site) {
@@ -225,7 +248,7 @@ func (s *Server) handlePartnerPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.settings = settings
-	cabinetChanged := next.DriverID != cur.DriverID || next.Site != cur.Site || next.Token != cur.Token || next.Login != cur.Login
+	cabinetChanged := next.DriverID != cur.DriverID || next.Site != cur.Site || next.BaseURL != cur.BaseURL || next.Token != cur.Token || next.Login != cur.Login
 	if cabinetChanged || next.enabled() != cur.enabled() {
 		if _, had := p.snaps[id]; had && cabinetChanged {
 			snaps := maps.Clone(p.snaps)
@@ -302,7 +325,7 @@ func (s *Server) handlePartnerStats(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), partnersFetchTimeout)
 	defer cancel()
-	creds := Creds{Token: set.Token, Login: set.Login, Site: set.Site}
+	creds := set.creds()
 	var rows []StatRow
 	var err error
 	if ms, multi := d.(StatsSliceDriver); multi && slice != "" {

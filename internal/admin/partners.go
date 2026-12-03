@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"net/url"
 	"os"
 	"slices"
 	"sort"
@@ -27,11 +28,21 @@ const (
 	AuthQuery AuthMode = "query"
 )
 
+// How an engine takes the cabinet origin from the integration field base_url.
+const (
+	// baseURLOptional means a saved origin replaces the site host. An empty origin keeps the site.
+	baseURLOptional = "optional"
+	// baseURLRequired means the engine has no site list and every call needs an origin.
+	baseURLRequired = "required"
+)
+
 // DriverSite is one site (cabinet) of an engine that serves several: the stable id saved in
-// partners.json and the short caption shown next to the engine name.
+// partners.json, the short caption shown next to the engine name, and the fixed API host when
+// the driver has one. Host is empty when this site has no fixed host.
 type DriverSite struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
+	Host  string `json:"host,omitempty"`
 }
 
 // DriverSpec describes one partner driver (an engine) to the panel.
@@ -40,7 +51,8 @@ type DriverSite struct {
 // Balance, Stats, Conversions and Offers tell which cabinet methods the driver offers.
 // StatsSlices lists the statistics slice ids the engine can load when Stats is true; empty for a single-slice engine.
 // Sites lists the sites of an engine that has more than one cabinet; nil for an engine without any.
-// Each site has a fixed host inside the driver; no address is ever typed by a user.
+// Each site has a fixed host inside the driver. BaseURLMode is optional or required when the
+// engine also reads the cabinet origin from the integration field base_url, and empty when it does not.
 type DriverSpec struct {
 	ID          string       `json:"id"`
 	Title       string       `json:"title"`
@@ -52,6 +64,7 @@ type DriverSpec struct {
 	Offers      bool         `json:"offers"`
 	StatsSlices []string     `json:"stats_slices,omitempty"`
 	Sites       []DriverSite `json:"sites,omitempty"`
+	BaseURLMode string       `json:"base_url_mode,omitempty"`
 }
 
 // hasSite reports whether id is one of the sites of the engine.
@@ -69,10 +82,17 @@ func (s DriverSpec) siteTitle(id string) string {
 	return ""
 }
 
-// Creds are the secrets and the site of one network handed to a driver call. The driver never
-// stores them. Site is the chosen site id of an engine with sites and empty for any other.
+// Creds are the secrets, the site and the cabinet origin of one network handed to a driver call.
+// The driver never stores them. Site is the chosen site id of an engine with sites and empty for
+// any other. BaseURL is the saved cabinet origin; empty when the call uses a fixed host.
 type Creds struct {
-	Token, Login, Site string
+	Token, Login, Site, BaseURL string
+}
+
+// creds is the driver call credentials of the saved network. The token and the login stay in memory
+// only for the call.
+func (p partnerSettings) creds() Creds {
+	return Creds{Token: p.Token, Login: p.Login, Site: p.Site, BaseURL: p.BaseURL}
 }
 
 // legacyDrivers maps the driver ids saved before the sites became a setting of one engine to the
@@ -232,6 +252,7 @@ const (
 	partnerNoMethod     = "no_method"
 	partnerDisabled     = "disabled"
 	partnerNoSite       = "no_site"
+	partnerNoLogin      = "no_login"
 	partnerOK           = "ok"
 	partnerAuthError    = "auth_error"
 	partnerFormatChange  = "format_changed"
@@ -263,11 +284,13 @@ const (
 
 // partnerSettings is the record of one network in partners.json, keyed by network id.
 // DriverID is the engine and Site the site of an engine that has sites.
-// Token and Login are secrets and never leave the server. ShowBalance nil means on.
+// BaseURL is the cabinet origin for an engine that reads one. Token and Login are secrets and
+// never leave the server. ShowBalance nil means on.
 // Enabled is the integration flag of the network; nil is a record saved before the flag existed.
 type partnerSettings struct {
 	DriverID     string `json:"driver_id"`
 	Site         string `json:"site,omitempty"`
+	BaseURL      string `json:"base_url,omitempty"`
 	TemplateSlug string `json:"template_slug,omitempty"`
 	Token        string `json:"token,omitempty"`
 	Login        string `json:"login,omitempty"`
@@ -352,6 +375,7 @@ type partnerRow struct {
 	DriverTitle  string             `json:"driver_title"`
 	Site         string             `json:"site"`
 	SiteTitle    string             `json:"site_title"`
+	BaseURL      string             `json:"base_url"`
 	Enabled      bool               `json:"enabled"`
 	Caps         partnerCaps        `json:"caps"`
 	ShowBalance  bool               `json:"show_balance"`
@@ -372,11 +396,13 @@ type partnerRow struct {
 
 // partnerPut is the body of PUT /api/partners/{id}.
 // DriverID nil keeps the engine and an empty string clears it. Site nil keeps the site and an empty
-// string clears it. An empty or masked Token keeps the stored token. An empty Login clears the login
+// string clears it. BaseURL nil keeps the origin and an empty string clears it. An empty or masked
+// Token keeps the stored token. An empty Login clears the login
 // only together with LoginSet true. ShowBalance, Enabled and TemplateSlug nil keep the stored value.
 type partnerPut struct {
 	DriverID     *string `json:"driver_id"`
 	Site         *string `json:"site"`
+	BaseURL      *string `json:"base_url"`
 	Token        string  `json:"token"`
 	Login        string  `json:"login"`
 	LoginSet     bool    `json:"login_set"`
@@ -513,10 +539,12 @@ func (s *Server) partnerStatus(set partnerSettings, snap partnerSnap, hasSnap bo
 	switch {
 	case !set.enabled():
 		return partnerDisabled
-	case !siteChosen(spec, set.Site):
+	case !partnerAddressReady(spec, set.Site, set.BaseURL):
 		return partnerNoSite
 	case set.Token == "":
 		return partnerNoToken
+	case spec.NeedsLogin && strings.TrimSpace(set.Login) == "":
+		return partnerNoLogin
 	case !spec.Balance && !spec.Stats && !spec.Conversions && !spec.Offers:
 		return partnerNoMethod
 	case !hasSnap || snap.Status == "":
@@ -534,13 +562,62 @@ func siteChosen(spec DriverSpec, site string) bool {
 	return spec.hasSite(site)
 }
 
+// partnerAddressReady reports whether the engine can be called with site and baseURL.
+// spec is the engine. A required cabinet origin is ready only when baseURL is a valid https
+// origin and site is empty. An optional origin is ready with that origin (site empty or one of
+// the engine's sites) and, when the origin is empty, by siteChosen. Any other engine uses siteChosen.
+// It returns false when baseURL is set but not a valid origin.
+func partnerAddressReady(spec DriverSpec, site, baseURL string) bool {
+	baseURL = strings.TrimSpace(baseURL)
+	if spec.BaseURLMode != "" && baseURL != "" {
+		if _, err := partnerBaseOrigin(baseURL); err != nil {
+			return false
+		}
+		if len(spec.Sites) == 0 {
+			return site == ""
+		}
+		return site == "" || spec.hasSite(site)
+	}
+	if spec.BaseURLMode == baseURLRequired {
+		return false
+	}
+	return siteChosen(spec, site)
+}
+
+// partnerBaseOrigin checks a cabinet origin typed into the integration.
+// raw is the field. The scheme must be https, the host must be present, and the URL must not
+// carry a path, a query, a fragment or userinfo (a key must not ride in the address).
+// It returns the origin without a trailing slash, or an error that does not repeat raw.
+func partnerBaseOrigin(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.ContainsAny(raw, "?#") || strings.Contains(raw, "@") || strings.Contains(raw, "\\") {
+		return "", errors.New("base_url is not a valid address")
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" || u.Hostname() == "" || u.User != nil {
+		return "", errors.New("base_url is not a valid address")
+	}
+	if u.Scheme != "https" {
+		return "", errors.New("base_url must use https")
+	}
+	if u.Path != "" && u.Path != "/" {
+		return "", errors.New("base_url must not have a path")
+	}
+	if u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("base_url must not have a query")
+	}
+	u.Host = strings.ToLower(u.Host)
+	u.Path, u.RawPath, u.RawQuery, u.Fragment = "", "", "", ""
+	return u.String(), nil
+}
+
 // partnerRowFor builds the list row of network n. The caller holds partners.mu for reading.
 // The balance maps are copied in only for a state that can show data.
 func (s *Server) partnerRowFor(n config.AffiliateNetwork, now time.Time) partnerRow {
 	set := s.partners.settings[n.ID]
 	snap, hasSnap := s.partners.snaps[n.ID]
 	row := partnerRow{
-		NetworkID: n.ID, Name: n.Name, DriverID: set.DriverID, Site: set.Site, Enabled: set.enabled(), ShowBalance: set.showBalance(),
+		NetworkID: n.ID, Name: n.Name, DriverID: set.DriverID, Site: set.Site, BaseURL: set.BaseURL, Enabled: set.enabled(), ShowBalance: set.showBalance(),
 		HasToken: set.Token != "", HasLogin: set.Login != "", TemplateSlug: set.TemplateSlug,
 		Status: s.partnerStatus(set, snap, hasSnap, now),
 	}
@@ -751,7 +828,10 @@ func (s *Server) partnerPollable(set partnerSettings) bool {
 		return false
 	}
 	spec := d.Spec()
-	if !siteChosen(spec, set.Site) {
+	if !partnerAddressReady(spec, set.Site, set.BaseURL) {
+		return false
+	}
+	if spec.NeedsLogin && strings.TrimSpace(set.Login) == "" {
 		return false
 	}
 	if spec.Balance && set.showBalance() {

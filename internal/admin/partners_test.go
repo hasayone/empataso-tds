@@ -206,14 +206,19 @@ func TestAffiseDefaultClientRefusesPrivateAddress(t *testing.T) {
 	}
 }
 
-func TestAffiseIsOneEngineWithFourSites(t *testing.T) {
+func TestAffiseIsOneEngineWithSites(t *testing.T) {
 	hosts := map[string]string{
-		"q3":         "api-nsqnetwork.affise.com",
-		"gulfstream": "api-gulfstream.affise.com",
-		"kultra":     "api-kultra.affise.com",
-		"3snet":      "api-3snet.affise.com",
+		"q3":          "api-nsqnetwork.affise.com",
+		"gulfstream":  "api-gulfstream.affise.com",
+		"kultra":      "api-kultra.affise.com",
+		"3snet":       "api-3snet.affise.com",
+		"limitedclub": "api-limitedclub.affise.com",
+		"triangles":   "api-triangles.affise.com",
 	}
-	titles := map[string]string{"q3": "Q3", "gulfstream": "Gulfstream", "kultra": "Kultra", "3snet": "3snet"}
+	titles := map[string]string{
+		"q3": "Q3", "gulfstream": "Gulfstream", "kultra": "Kultra", "3snet": "3snet",
+		"limitedclub": "Limited Club", "triangles": "Triangles",
+	}
 	d, ok := driverByID("affise")
 	if !ok {
 		t.Fatal("affise is not registered")
@@ -229,10 +234,10 @@ func TestAffiseIsOneEngineWithFourSites(t *testing.T) {
 	}
 	for _, site := range spec.Sites {
 		host, known := hosts[site.ID]
-		if !known || site.Title != titles[site.ID] {
+		if !known || site.Title != titles[site.ID] || site.Host != host {
 			t.Fatalf("site %+v", site)
 		}
-		got, err := ad.requestURL(site.ID, affiseBalancePath, nil)
+		got, err := ad.requestURL(site.ID, "", affiseBalancePath, nil)
 		if err != nil || got != "https://"+host+"/3.0/balance" {
 			t.Fatalf("%s url %q err %v", site.ID, got, err)
 		}
@@ -243,7 +248,7 @@ func TestAffiseIsOneEngineWithFourSites(t *testing.T) {
 		}
 	}
 	for _, site := range []string{"", "other", "api-nsqnetwork.affise.com"} {
-		if _, err := ad.requestURL(site, affiseBalancePath, nil); err == nil {
+		if _, err := ad.requestURL(site, "", affiseBalancePath, nil); err == nil {
 			t.Fatalf("site %q got an address", site)
 		}
 	}
@@ -1179,14 +1184,14 @@ func TestPartnerDriversRoute(t *testing.T) {
 	}
 	aff := got["affise"]
 	if aff.Title != "Affise" || !aff.Balance || !aff.Stats || !aff.Conversions || !aff.Offers || len(aff.StatsSlices) != 4 ||
-		aff.Auth != AuthHeader || len(aff.Sites) != 4 {
+		aff.Auth != AuthHeader || len(aff.Sites) != 6 {
 		t.Fatalf("affise: %+v", aff)
 	}
 	ids := []string{}
 	for _, s := range aff.Sites {
 		ids = append(ids, s.ID+"="+s.Title)
 	}
-	if strings.Join(ids, ",") != "q3=Q3,gulfstream=Gulfstream,kultra=Kultra,3snet=3snet" {
+	if strings.Join(ids, ",") != "q3=Q3,gulfstream=Gulfstream,kultra=Kultra,3snet=3snet,limitedclub=Limited Club,triangles=Triangles" {
 		t.Fatalf("affise sites %v", ids)
 	}
 	afk := got["affilka"]
@@ -1201,6 +1206,26 @@ func TestPartnerDriversRoute(t *testing.T) {
 	for id := range got {
 		if strings.HasPrefix(id, "affise-") || strings.HasPrefix(id, "affilka-") {
 			t.Fatalf("a site is listed as an engine: %s", id)
+		}
+	}
+	if aff.BaseURLMode != baseURLOptional {
+		t.Fatalf("affise base url mode %q", aff.BaseURLMode)
+	}
+	sc := got["scaleo"]
+	if sc.BaseURLMode != baseURLRequired || len(sc.Sites) != 0 || !sc.Balance || !sc.Offers {
+		t.Fatalf("scaleo %+v", sc)
+	}
+	cx := got["cellxpert"]
+	if cx.Title != "Cellxpert" || cx.BaseURLMode != baseURLRequired || !cx.NeedsLogin || cx.Balance || !cx.Stats || !cx.Conversions || cx.Offers || len(cx.Sites) != 0 {
+		t.Fatalf("cellxpert %+v", cx)
+	}
+	ab := got["alanbase"]
+	if ab.Title != "Alanbase" || ab.BaseURLMode != baseURLRequired || ab.NeedsLogin || ab.Balance || !ab.Stats || !ab.Conversions || !ab.Offers || len(ab.Sites) != 0 {
+		t.Fatalf("alanbase %+v", ab)
+	}
+	for _, id := range []string{"vortex", "gambit", "xbet", "growe", "maggico"} {
+		if d := got[id]; d.BaseURLMode != "" {
+			t.Fatalf("%s gained a cabinet url %q", id, d.BaseURLMode)
 		}
 	}
 }

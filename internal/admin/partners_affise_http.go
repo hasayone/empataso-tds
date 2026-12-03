@@ -33,11 +33,18 @@ func (s *Server) partnerGate(w http.ResponseWriter, r *http.Request, id string, 
 	case !set.enabled():
 		writeErr(w, http.StatusConflict, "integration disabled")
 		return partnerSettings{}, nil, false
+	case !partnerAddressReady(d.Spec(), set.Site, set.BaseURL):
+		msg := "no site"
+		if d.Spec().BaseURLMode == baseURLRequired && strings.TrimSpace(set.BaseURL) == "" {
+			msg = "no base_url"
+		}
+		writeErr(w, http.StatusConflict, msg)
+		return partnerSettings{}, nil, false
 	case set.Token == "":
 		writeErr(w, http.StatusConflict, "no token")
 		return partnerSettings{}, nil, false
-	case !siteChosen(d.Spec(), set.Site):
-		writeErr(w, http.StatusConflict, "no site")
+	case d.Spec().NeedsLogin && strings.TrimSpace(set.Login) == "":
+		writeErr(w, http.StatusConflict, "no login")
 		return partnerSettings{}, nil, false
 	}
 	return set, d, true
@@ -90,7 +97,7 @@ func (s *Server) handlePartnerConversions(w http.ResponseWriter, r *http.Request
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), partnersFetchTimeout)
 	defer cancel()
-	rows, err := cd.FetchConversions(ctx, Creds{Token: set.Token, Login: set.Login, Site: set.Site}, from, to)
+	rows, err := cd.FetchConversions(ctx, set.creds(), from, to)
 	if err != nil {
 		partnerFail(w, s, id, set, err)
 		return
@@ -118,7 +125,7 @@ func (s *Server) handlePartnerOffers(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), partnersFetchTimeout)
 	defer cancel()
-	rows, err := od.FetchOffers(ctx, Creds{Token: set.Token, Login: set.Login, Site: set.Site})
+	rows, err := od.FetchOffers(ctx, set.creds())
 	if err != nil {
 		partnerFail(w, s, id, set, err)
 		return

@@ -211,7 +211,7 @@ func TestOfferRowActions(t *testing.T) {
 	must(t, html, "#offers-grid td.acts,#offers-grid th.acts{padding-left:4px;padding-right:8px}", "the cell is narrow")
 	must(t, spaBetween(html, "const netActs=", "\n"), `data-nmore="${esc(n.id)}" title="${tr('More')}"`, "networks have the same More button")
 	must(t, html, "{label:tr('Delete'),icon:'trash',danger:true,on:()=>deleteNet(n)}", "and delete lives in their menu")
-	must(t, spaFunctionLine(html, "networkRowHTML"), "<td>${esc(n.name||'')}</td>${acts||''}", "the network cell follows the name")
+	must(t, spaFunctionLine(html, "networkRowHTML"), `<td><span class="netname">${esc(n.name||'')}${netCurBtn(n)}</span></td>${acts||''}`, "the network cell follows the name")
 	offers := spaFunctionLine(html, "colCatalog")
 	start := strings.Index(offers, "if(kind==='offers') return [")
 	if start < 0 {

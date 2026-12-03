@@ -128,11 +128,49 @@ func pdrvRedact(msg, secret string) string {
 // HTTP 401 and 403 are ErrPartnerAuth. The error does not contain rawURL.
 // Redirects are not followed.
 func pdrvGet(ctx context.Context, client *http.Client, rawURL, token, who string) ([]byte, error) {
+	return pdrvDo(ctx, client, http.MethodGet, rawURL, nil, token, who)
+}
+
+// pdrvGetBearer performs one GET and sends Authorization: Bearer token.
+// ctx cancels the call. rawURL is the full address. token is the bearer secret and is
+// removed from any error text. who is the driver name used as the error prefix.
+// It returns the errors of pdrvGet. The token is not written into the URL.
+// Redirects are not followed.
+func pdrvGetBearer(ctx context.Context, client *http.Client, rawURL, token, who string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, errors.New(pdrvRedact(who+": request not built", token))
 	}
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	return pdrvRead(client, req, token, who)
+}
+
+// pdrvDo performs one request and returns the body.
+// method is the HTTP method. body is sent as application/json when it is not nil.
+// The other arguments and the errors are those of pdrvGet.
+func pdrvDo(ctx context.Context, client *http.Client, method, rawURL string, body []byte, token, who string) ([]byte, error) {
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, rawURL, reader)
+	if err != nil {
+		return nil, errors.New(pdrvRedact(who+": request not built", token))
+	}
+	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return pdrvRead(client, req, token, who)
+}
+
+// pdrvRead performs req and returns the body.
+// token is removed from error text. who prefixes the error.
+// It returns ErrPartnerAuth for HTTP 401 and 403, an error for any other status outside
+// 200–299, for a body over pdrvBodyLimit and for a transport failure.
+// The URL of req is not copied into the error. Redirects are not followed by the client.
+func pdrvRead(client *http.Client, req *http.Request, token, who string) ([]byte, error) {
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, pdrvFail(who, err, token)

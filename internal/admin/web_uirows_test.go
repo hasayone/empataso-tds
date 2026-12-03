@@ -69,7 +69,7 @@ func TestNetworkRowActions(t *testing.T) {
 	del := spaBetween(html, "const deleteNet=async(n)=>{", "const networkRows=")
 	must(t, del, "ask(tr('Delete network')+' '+n.id+'?','',tr('Delete'),true)", "the confirmation stays")
 	must(t, del, "'DELETE','/api/affiliate-networks/'+encodeURIComponent(n.id)", "the same request")
-	must(t, spaFunctionLine(html, "networkRowHTML"), "<td>${esc(n.name||'')}</td>${acts||''}", "the actions cell follows the name")
+	must(t, spaFunctionLine(html, "networkRowHTML"), `<td><span class="netname">${esc(n.name||'')}${netCurBtn(n)}</span></td>${acts||''}`, "the actions cell follows the name")
 	must(t, spaFunctionLine(html, "networkRowHTML"), "return networkCells(m, c.id);", "the percent and money cells are untouched")
 	must(t, html, "#networks-grid td.acts,#networks-grid th.acts{padding-left:4px;padding-right:8px}", "the cell is narrow")
 }

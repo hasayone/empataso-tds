@@ -8,7 +8,7 @@ import "net/http"
 func partnerRouteDocs() map[string]routeDoc {
 	row := map[string]any{
 		"network_id": "3", "name": "Q3.network", "template_slug": "q3-network",
-		"driver_id": "affise", "driver_title": "Affise", "site": "q3", "site_title": "Q3", "enabled": true,
+		"driver_id": "affise", "driver_title": "Affise", "site": "q3", "site_title": "Q3", "base_url": "", "enabled": true,
 		"caps": map[string]any{
 			"balance": true, "stats": true, "conversions": true, "offers": true,
 			"stats_slices": []string{"getbydate", "getbyhour", "getbysub", "custom"},
@@ -20,21 +20,37 @@ func partnerRouteDocs() map[string]routeDoc {
 	return map[string]routeDoc{
 		"GET /api/partner-drivers": cookieDoc("list_partner_drivers",
 			docOf("List the partner drivers.",
-				"Returns id, title, auth, needs_login, balance, stats and sites (id and title of each cabinet of an engine that has several) of every registered engine, sorted by title."),
+				"Returns id, title, auth, needs_login, balance, stats, sites and base_url_mode of every registered engine, sorted by title. A site may include host, the fixed API host of that cabinet. base_url_mode is optional or required when the cabinet origin is typed in the integration, and absent when the host is fixed in the driver."),
 			docOf("Список драйверов партнёрок.",
-				"Возвращает id, title, auth, needs_login, balance, stats и sites (id и title каждой площадки движка с несколькими кабинетами) каждого зарегистрированного движка, по названию."),
+				"Возвращает id, title, auth, needs_login, balance, stats, sites и base_url_mode каждого зарегистрированного движка, по названию. У площадки может быть host — зашитый хост API этого кабинета. base_url_mode равен optional или required, если адрес кабинета вводится в интеграции, и отсутствует, если хост зашит в драйвере."),
 			docOf("Перелік драйверів партнерок.",
-				"Повертає id, title, auth, needs_login, balance, stats і sites (id та title кожного майданчика рушія з кількома кабінетами) кожного зареєстрованого рушія, за назвою.")).
-			withResponse([]map[string]any{{"id": "affise", "title": "Affise", "auth": "header", "needs_login": false, "balance": true, "stats": true,
-				"conversions": true, "offers": true, "stats_slices": []string{"getbydate", "getbyhour", "getbysub", "custom"},
-				"sites": []map[string]any{{"id": "q3", "title": "Q3"}, {"id": "gulfstream", "title": "Gulfstream"}, {"id": "kultra", "title": "Kultra"}, {"id": "3snet", "title": "3snet"}}}}),
+				"Повертає id, title, auth, needs_login, balance, stats, sites і base_url_mode кожного зареєстрованого рушія, за назвою. У майданчика може бути host — зашитий хост API цього кабінету. base_url_mode дорівнює optional або required, якщо адресу кабінету вводять в інтеграції, і відсутній, якщо хост зашитий у драйвері.")).
+			withResponse([]map[string]any{
+				{"id": "affise", "title": "Affise", "auth": "header", "needs_login": false, "balance": true, "stats": true,
+					"conversions": true, "offers": true, "stats_slices": []string{"getbydate", "getbyhour", "getbysub", "custom"},
+					"base_url_mode": "optional",
+					"sites": []map[string]any{{"id": "q3", "title": "Q3", "host": "api-nsqnetwork.affise.com"}, {"id": "gulfstream", "title": "Gulfstream", "host": "api-gulfstream.affise.com"}, {"id": "kultra", "title": "Kultra", "host": "api-kultra.affise.com"}, {"id": "3snet", "title": "3snet", "host": "api-3snet.affise.com"}, {"id": "limitedclub", "title": "Limited Club", "host": "api-limitedclub.affise.com"}, {"id": "triangles", "title": "Triangles", "host": "api-triangles.affise.com"}}},
+				{"id": "xbet", "title": "1xBet / Melbet", "auth": "query", "needs_login": false, "balance": false, "stats": true,
+					"conversions": false, "offers": false,
+					"sites": []map[string]any{{"id": "1xbet", "title": "1xBet", "host": "1xpartners.com"}, {"id": "melbet", "title": "Melbet", "host": "melbetpartners.com"}}},
+				{"id": "scaleo", "title": "Scaleo", "auth": "query", "needs_login": false, "balance": true, "stats": true,
+					"conversions": true, "offers": true, "base_url_mode": "required"},
+				{"id": "cellxpert", "title": "Cellxpert", "auth": "header", "needs_login": true, "balance": false, "stats": true,
+					"conversions": true, "offers": false, "base_url_mode": "required"},
+				{"id": "alanbase", "title": "Alanbase", "auth": "header", "needs_login": false, "balance": false, "stats": true,
+					"conversions": true, "offers": true, "base_url_mode": "required"},
+				{"id": "vortex", "title": "Vortex", "auth": "header", "needs_login": false, "balance": true, "stats": true,
+					"conversions": true, "offers": true},
+				{"id": "gambit", "title": "Gambit", "auth": "header", "needs_login": false, "balance": false, "stats": true,
+					"conversions": true, "offers": false},
+			}),
 		"GET /api/partners": cookieDoc("list_partners",
 			docOf("List the networks with their partner driver and balance.",
-				"One row per network: driver_id, driver_title, site, site_title, enabled, caps, show_balance, has_token, has_login, status, age and the balance, hold and available maps by currency. A secret is never returned."),
+				"One row per network: driver_id, driver_title, site, site_title, base_url, enabled, caps, show_balance, has_token, has_login, status, age and the balance, hold and available maps by currency. A secret is never returned."),
 			docOf("Сети с драйвером партнёрки и балансом.",
-				"По строке на сеть: driver_id, driver_title, site, site_title, enabled, caps, show_balance, has_token, has_login, status, age и карты balance, hold и available по валютам. Секреты не возвращаются."),
+				"По строке на сеть: driver_id, driver_title, site, site_title, base_url, enabled, caps, show_balance, has_token, has_login, status, age и карты balance, hold и available по валютам. Секреты не возвращаются."),
 			docOf("Мережі з драйвером партнерки та балансом.",
-				"По рядку на мережу: driver_id, driver_title, site, site_title, enabled, caps, show_balance, has_token, has_login, status, age і мапи balance, hold та available за валютами. Секрети не повертаються.")).
+				"По рядку на мережу: driver_id, driver_title, site, site_title, base_url, enabled, caps, show_balance, has_token, has_login, status, age і мапи balance, hold та available за валютами. Секрети не повертаються.")).
 			withResponse([]any{row}),
 		"GET /api/partners/totals": cookieDoc("get_partner_totals",
 			docOf("USD totals of partner balances across connected networks.",
@@ -49,16 +65,16 @@ func partnerRouteDocs() map[string]routeDoc {
 			}),
 		"PUT /api/partners/{id}": cookieDoc("put_partner",
 			docOf("Save the engine, the site, the integration flag and the key of one network.",
-				"Body driver_id (empty clears it; a legacy id such as affise-q3 means the engine affise with the site q3), site (one of the sites of the engine), enabled, token, login, login_set, show_balance and template_slug. An empty or masked token keeps the stored one; an empty login clears it only with login_set true. "+
-					"A new or cleared engine and a new site erase the stored token and login. 400 for an unknown driver_id, a site the engine does not have or a token without a driver; 404 for an unknown network; 503 when the settings file is not set. Answers with the row."),
-			docOf("Сохранение движка, площадки, флага интеграции и ключа одной сети.",
-				"Тело: driver_id (пустой снимает выбор; старый id вроде affise-q3 значит движок affise и площадку q3), site (одна из площадок движка), enabled, token, login, login_set, show_balance и template_slug. Пустой или замаскированный token оставляет прежний; пустой login стирает его только при login_set равном true. "+
-					"Новый или снятый движок и новая площадка стирают сохранённые token и login. 400 при неизвестном driver_id, площадке, которой нет у движка, или токене без движка; 404 для неизвестной сети; 503, если файл настроек не задан. Ответ — строка сети."),
-			docOf("Збереження рушія, майданчика, прапора інтеграції та ключа однієї мережі.",
-				"Тіло: driver_id (порожній знімає вибір; старий id на кшталт affise-q3 означає рушій affise і майданчик q3), site (один із майданчиків рушія), enabled, token, login, login_set, show_balance і template_slug. Порожній або замаскований token залишає попередній; порожній login стирає його лише з login_set, рівним true. "+
-					"Новий або знятий рушій і новий майданчик стирають збережені token і login. 400 за невідомого driver_id, майданчика, якого немає в рушія, або токена без рушія; 404 для невідомої мережі; 503, якщо файл налаштувань не заданий. Відповідь — рядок мережі.")).
-			withBody(objectBody("driver_id, site, enabled, token, login, login_set, show_balance, template_slug"),
-				map[string]any{"driver_id": "affise", "site": "q3", "enabled": true, "token": "em_example", "show_balance": true},
+				"Body driver_id (empty clears it; a legacy id such as affise-q3 means the engine affise with the site q3), site (one of the sites of the engine), base_url (https origin, no path, query, fragment or userinfo; empty clears it), enabled, token, login, login_set, show_balance and template_slug. An empty or masked token keeps the stored one; an empty login clears it only with login_set true. "+
+					"A new or cleared engine, a new site and a new base_url erase the stored token and login. 400 for an unknown driver_id, a site the engine does not have, a base_url the engine does not use, a base_url that is not an https origin, or a token without a driver; 404 for an unknown network; 503 when the settings file is not set. Answers with the row."),
+			docOf("Сохранение движка, площадки, адреса кабинета, флага интеграции и ключа одной сети.",
+				"Тело: driver_id (пустой снимает выбор; старый id вроде affise-q3 значит движок affise и площадку q3), site (одна из площадок движка), base_url (origin https без пути, query, фрагмента и userinfo; пустой стирает), enabled, token, login, login_set, show_balance и template_slug. Пустой или замаскированный token оставляет прежний; пустой login стирает его только при login_set равном true. "+
+					"Новый или снятый движок, новая площадка и новый base_url стирают сохранённые token и login. 400 при неизвестном driver_id, площадке, которой нет у движка, base_url, который движок не принимает, base_url не в виде origin https, или токене без движка; 404 для неизвестной сети; 503, если файл настроек не задан. Ответ — строка сети."),
+			docOf("Збереження рушія, майданчика, адреси кабінету, прапора інтеграції та ключа однієї мережі.",
+				"Тіло: driver_id (порожній знімає вибір; старий id на кшталт affise-q3 означає рушій affise і майданчик q3), site (один із майданчиків рушія), base_url (origin https без шляху, query, фрагмента і userinfo; порожній стирає), enabled, token, login, login_set, show_balance і template_slug. Порожній або замаскований token залишає попередній; порожній login стирає його лише з login_set, рівним true. "+
+					"Новий або знятий рушій, новий майданчик і новий base_url стирають збережені token і login. 400 за невідомого driver_id, майданчика, якого немає в рушія, base_url, якого рушій не приймає, base_url не у вигляді origin https, або токена без рушія; 404 для невідомої мережі; 503, якщо файл налаштувань не заданий. Відповідь — рядок мережі.")).
+			withBody(objectBody("driver_id, site, base_url, enabled, token, login, login_set, show_balance, template_slug"),
+				map[string]any{"driver_id": "affise", "site": "q3", "base_url": "https://cabinet.example", "enabled": true, "token": "em_example", "show_balance": true},
 				http.StatusBadRequest, http.StatusNotFound, http.StatusServiceUnavailable).
 			withResponse(row),
 		"GET /api/partners/{id}/stats": cookieDoc("get_partner_stats",

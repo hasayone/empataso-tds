@@ -69,8 +69,11 @@ func TestHideOffIndex(t *testing.T) {
 	must(t, eye, "icon('eye')", "the button uses the existing eye")
 	off := spaFunctionLine(html, "offers")
 	flows := spaFunctionLine(html, "flows")
-	if strings.Index(off, "hideOffBtn('off-hide'") < 0 || strings.Index(off, "hideOffBtn('off-hide'") > strings.Index(off, "groupHeadBtn('off-groups')") {
-		t.Fatal("the offers eye is not immediately left of groups")
+	net := spaFunctionLine(html, "networks")
+	hideAt := strings.Index(net, "hideOffBtn('off-hide'")
+	linkedAt := strings.Index(net, `id="net-linked"`)
+	if hideAt < 0 || linkedAt < 0 || hideAt > linkedAt {
+		t.Fatal("the hide-disabled eye is not immediately left of the integration filter")
 	}
 	if strings.Index(flows, "hideOffBtn('flow-hide'") < 0 || strings.Index(flows, "hideOffBtn('flow-hide'") > strings.Index(flows, "groupHeadBtn('flow-groups')") {
 		t.Fatal("the campaigns eye is not immediately left of groups")

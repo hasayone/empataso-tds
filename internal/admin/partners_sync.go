@@ -23,7 +23,7 @@ func (s *Server) partnerSyncOne(ctx context.Context, id string) {
 		return
 	}
 	spec := d.Spec()
-	creds := Creds{Token: set.Token, Login: set.Login, Site: set.Site}
+	creds := set.creds()
 	now := s.partnerNow()
 	today := now.UTC().Truncate(24 * time.Hour)
 	todayKey := today.Format("2006-01-02")
@@ -187,7 +187,7 @@ func (s *Server) partnerSyncActive(id string, set partnerSettings) bool {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	cur := p.settings[id]
-	if cur.DriverID != set.DriverID || cur.Site != set.Site || cur.Token != set.Token || cur.Login != set.Login || !cur.enabled() {
+	if cur.DriverID != set.DriverID || cur.Site != set.Site || cur.BaseURL != set.BaseURL || cur.Token != set.Token || cur.Login != set.Login || !cur.enabled() {
 		return false
 	}
 	return s.partnerPollable(cur)
@@ -199,7 +199,7 @@ func (s *Server) partnerSyncFinish(id string, set partnerSettings, now time.Time
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	cur := p.settings[id]
-	if cur.DriverID != set.DriverID || cur.Site != set.Site || cur.Token != set.Token || cur.Login != set.Login || !cur.enabled() {
+	if cur.DriverID != set.DriverID || cur.Site != set.Site || cur.BaseURL != set.BaseURL || cur.Token != set.Token || cur.Login != set.Login || !cur.enabled() {
 		return
 	}
 	if snap.FetchedAt.IsZero() {

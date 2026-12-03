@@ -641,6 +641,11 @@ eq(cronCardOrder(cronIds, ['geo_db','geo_db','telegram']), ['geo_db','telegram',
   eq(applyPageViews({ domains: { buy: true } }, def).domains.buy, true, 'domain purchase consent is read');
   eq(collectPageViews(applyPageViews({ domains: { buy: true } }, def)).domains.buy, true, 'domain purchase consent is stored');
   eq(applyPageViews({ domains: { buy: 'yes' } }, def).domains.buy, false, 'a non-boolean consent is ignored');
+  eq(def.networks.net_linked, false, 'the integration filter starts off');
+  eq(applyPageViews({ networks: { net_linked: true } }, def).networks.net_linked, true, 'the integration filter is read');
+  eq(collectPageViews(applyPageViews({ networks: { net_linked: true } }, def)).networks.net_linked, true, 'the integration filter is stored');
+  eq(applyPageViews({ networks: { net_linked: 'yes' } }, def).networks.net_linked, false, 'a non-boolean integration filter is ignored');
+  eq(collectPageViews(def).networks.net_linked, false, 'the integration filter is off in every body');
   eq(collectPageViews({ flows: { page: '12', view: 'list', compact: 1 }, logs: { page: -3 } }).flows, { sort: { k: '', dir: -1 }, q: '', state: 'all', source: '', folder: '', view: 'table', compact: false, traffic: '', page: 1000 }, 'collect falls back on bad values');
   eq(collectPageViews(applyPageViews({ flows: { traffic: 'desc' } }, def)).flows.traffic, 'desc', 'the canvas traffic order is read and collected');
   eq(collectPageViews(applyPageViews({ flows: { traffic: 'rev-asc' } }, def)).flows.traffic, 'rev-asc', 'the canvas revenue order is read and collected');

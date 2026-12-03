@@ -58,6 +58,8 @@ var affiseSites = []struct{ id, title, host string }{
 	{"gulfstream", "Gulfstream", "api-gulfstream.affise.com"},
 	{"kultra", "Kultra", "api-kultra.affise.com"},
 	{"3snet", "3snet", "api-3snet.affise.com"},
+	{"limitedclub", "Limited Club", "api-limitedclub.affise.com"},
+	{"triangles", "Triangles", "api-triangles.affise.com"},
 }
 
 // affiseStatSlices maps a statistics slice id to the Affise API path.
@@ -93,14 +95,14 @@ var (
 func newAffiseDriver() *affiseDriver {
 	sites := make([]DriverSite, 0, len(affiseSites))
 	for _, s := range affiseSites {
-		sites = append(sites, DriverSite{ID: s.id, Title: s.title})
+		sites = append(sites, DriverSite{ID: s.id, Title: s.title, Host: s.host})
 	}
 	return &affiseDriver{
 		spec: DriverSpec{
 			ID: affiseID, Title: "Affise", Auth: AuthHeader,
 			Balance: true, Stats: true, Conversions: true, Offers: true,
 			StatsSlices: []string{"getbydate", "getbyhour", "getbysub", "custom"},
-			Sites:       sites,
+			Sites:       sites, BaseURLMode: baseURLOptional,
 		},
 	}
 }
@@ -140,22 +142,31 @@ func (d *affiseDriver) httpClient() *http.Client {
 	return affiseDefaultClient()
 }
 
-// requestURL returns the address of path on the cabinet of site. query is added when not empty.
-// The host comes from affiseSites only; the one exception is d.base, set by tests.
-// It returns an error when the site is not one of the engine's, so no request is made for it.
-func (d *affiseDriver) requestURL(site, path string, query url.Values) (string, error) {
+// requestURL returns the address of path. query is added when not empty.
+// d.base, set by tests, replaces the origin. Otherwise a non-empty baseURL is the cabinet
+// origin and the site is not required. An empty baseURL uses the host of site from affiseSites.
+// It returns an error when baseURL is set but not a valid origin, or when no origin and no site
+// host is available. The error does not contain an address or a key.
+func (d *affiseDriver) requestURL(site, baseURL, path string, query url.Values) (string, error) {
 	origin := d.base
 	if origin == "" {
-		host := ""
-		for _, s := range affiseSites {
-			if s.id == site {
-				host = s.host
+		if strings.TrimSpace(baseURL) != "" {
+			var err error
+			if origin, err = partnerBaseOrigin(baseURL); err != nil {
+				return "", errors.New("partner: base_url is not valid")
 			}
+		} else {
+			host := ""
+			for _, s := range affiseSites {
+				if s.id == site {
+					host = s.host
+				}
+			}
+			if host == "" {
+				return "", errors.New("partner: site is not chosen")
+			}
+			origin = "https://" + host
 		}
-		if host == "" {
-			return "", errors.New("partner: site is not chosen")
-		}
-		origin = "https://" + host
 	}
 	if len(query) == 0 {
 		return origin + path, nil
@@ -262,7 +273,7 @@ func (d *affiseDriver) getLimited(ctx context.Context, creds Creds, path string,
 	if token == "" {
 		return nil, errors.New("partner: token is empty")
 	}
-	target, err := d.requestURL(creds.Site, path, query)
+	target, err := d.requestURL(creds.Site, creds.BaseURL, path, query)
 	if err != nil {
 		return nil, err
 	}
