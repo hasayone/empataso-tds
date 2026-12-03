@@ -121,6 +121,9 @@ func keitaroRouteDocs() map[string]routeDoc {
 				"conversions are read again; 409 nothing to resume when there is no such run, 400 with any other field. " +
 				"A start with the very same body as that failed transfer continues it the same way, and the campaign streams already read are not requested again. " +
 				"An admin restart does not end a transfer: when the process starts, a transfer cut by the restart or by a timeout continues by itself from the saved place, at most five restart pickups in a row, and waits while an update is pending. " +
+				"overwrite {kind, id} alone replaces one local record that the last transfer reported as a conflict with the reason that the id is taken by a local record (entity and keitaro_id in GET /api/keitaro/job losses). " +
+				"kind is groups, offers, landings, networks, sources or domains. It runs as the same job, reads only that record from Keitaro, keeps the other rows of the report and touches no clicks or conversions; " +
+				"409 when the last transfer has no such conflict or can still be resumed, 400 with any other field. Without overwrite a conflict keeps the local record. " +
 				"409 while a transfer, a purge, a catch-up or an update is running; 503 when Keitaro or a store is not set up.",
 			RU: docOf("Запуск задачи переноса из Keitaro.",
 				"Работает в фоне; ход виден в GET /api/keitaro/job. Одновременно идёт одна задача, второй запуск вернёт 409 и не стартует вторую. "+
@@ -140,6 +143,9 @@ func keitaroRouteDocs() map[string]routeDoc {
 					"без повторов cid, конверсии читаются заново; 409 nothing to resume, если продолжать нечего, 400 с другими полями. "+
 					"Запуск с тем же телом, что у оборванного переноса, продолжает его так же, а потоки кампаний, уже прочитанные, второй раз не запрашиваются. "+
 					"Перезапуск admin перенос не заканчивает: при старте процесса перенос, оборванный перезапуском или таймаутом, продолжается сам с сохранённого места, не больше пяти подхватов после перезапуска подряд, и ждёт, пока идёт обновление. "+
+					"Одно поле overwrite {kind, id} заменяет одну локальную запись, о которой последний перенос сообщил конфликт «id занят локальной записью» (entity и keitaro_id в losses GET /api/keitaro/job). "+
+					"kind — groups, offers, landings, networks, sources или domains. Это та же задача: из Keitaro читается только эта запись, остальные строки отчёта остаются, клики и конверсии не трогаются; "+
+					"409, если такого конфликта в последнем переносе нет или его ещё можно продолжить, 400 с другими полями. Без overwrite конфликт оставляет локальную запись. "+
 					"409, пока идут перенос, чистка, догрузка или обновление; 503, если Keitaro или хранилище не настроены."),
 			UK: docOf("Запуск завдання перенесення з Keitaro.",
 				"Працює у фоні; перебіг видно в GET /api/keitaro/job. Одночасно йде одне завдання, другий запуск поверне 409 і не стартує друге. "+
@@ -159,12 +165,16 @@ func keitaroRouteDocs() map[string]routeDoc {
 					"без повторів cid, конверсії читаються заново; 409 nothing to resume, якщо продовжувати нічого, 400 з іншими полями. "+
 					"Запуск із тим самим тілом, що в обірваного перенесення, продовжує його так само, а потоки кампаній, уже прочитані, вдруге не запитуються. "+
 					"Перезапуск admin перенесення не закінчує: під час старту процесу перенесення, обірване перезапуском або таймаутом, продовжується само зі збереженого місця, не більше п'яти підхоплень після перезапуску поспіль, і чекає, поки йде оновлення. "+
+					"Одне поле overwrite {kind, id} замінює один локальний запис, про який останнє перенесення повідомило конфлікт «id зайнятий локальним записом» (entity і keitaro_id у losses GET /api/keitaro/job). "+
+					"kind — groups, offers, landings, networks, sources або domains. Це те саме завдання: з Keitaro читається лише цей запис, решта рядків звіту лишається, кліки й конверсії не змінюються; "+
+					"409, якщо такого конфлікту в останньому перенесенні немає або його ще можна продовжити, 400 з іншими полями. Без overwrite конфлікт лишає локальний запис. "+
 					"409, поки йдуть перенесення, чистка, догрузка або оновлення; 503, якщо Keitaro чи сховище не налаштовані."),
 			Body: objectBody("Flags domains, networks, offers, landings, sources, campaigns, users, clicks, conversions (booleans); " +
 				"from and to (YYYY-MM-DD) for clicks and conversions; board_id; campaign_id (Keitaro campaign id, " +
 				"not combined with users, clicks or conversions); parameters_only with campaign_ids or all_imported " +
 				"(fills empty campaign parameter names and tokens, does not read clicks or rewrite streams); " +
-				"resume (boolean, alone: continue the last failed transfer)."),
+				"resume (boolean, alone: continue the last failed transfer); " +
+				"overwrite (object with kind and id, alone: replace one local record of an id conflict)."),
 			Example: map[string]any{
 				"domains": true, "networks": true, "offers": true, "landings": true, "sources": true, "campaigns": true,
 			},

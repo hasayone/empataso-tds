@@ -423,11 +423,19 @@ type CatDomain struct {
 }
 
 // Loss — строка отчёта о потере, выключении или приближении.
+// Entity и KeitaroID заполнены только у конфликта «id занят локальной записью»:
+// Entity — вид записи (KindGroups, KindOffers и другие Kind* каталога), KeitaroID — id записи в Keitaro.
+// По ним перенос может перезаписать эту одну запись. У других строк оба поля пустые.
 type Loss struct {
-	Kind   string `json:"kind"`
-	Ref    string `json:"ref"`
-	Detail string `json:"detail"`
+	Kind      string `json:"kind"`
+	Ref       string `json:"ref"`
+	Detail    string `json:"detail"`
+	Entity    string `json:"entity,omitempty"`
+	KeitaroID int    `json:"keitaro_id,omitempty"`
 }
+
+// LossIDTaken — причина конфликта, когда id привезённой записи уже занят локальной.
+const LossIDTaken = "id занят локальной записью"
 
 // Result — каталоги, группы и отчёт одного прогона.
 // Pages — имя файла HTML → текст. В out потока пишется @page: и это имя.

@@ -188,7 +188,11 @@ func (s *Server) importGroups(ctx context.Context, incoming []ktimport.Group, pr
 	if err != nil {
 		return 0, append(losses, extra...), err
 	}
-	losses = append(losses, extra...)
+	keitaroNum := map[string]int{}
+	for _, g := range incoming {
+		keitaroNum[g.ID] = g.Num
+	}
+	losses = append(losses, markIDConflicts(extra, ktimport.KindGroups, func(id string) int { return keitaroNum[id] })...)
 	offers, err := s.offerList(ctx)
 	if err != nil {
 		return 0, losses, err

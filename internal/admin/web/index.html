@@ -6773,12 +6773,15 @@ function ktKindPill(kind, tail, dry){
 }
 /** KT_LOSS_OPEN is true while the import card shows each warning, not only the counts. It is not saved. */
 let KT_LOSS_OPEN=false;
+/** KT_ID_TAKEN is the server reason of a conflict whose id is taken by a local record. */
+const KT_ID_TAKEN='id занят локальной записью';
 /**
  * ktLossGroups folds job losses for the open list.
  * conflict and skipped stay one row each, with the entity and the reason.
  * Other kinds that share a detail become one row: the reason, the count and the first names.
+ * entity is set only on a conflict whose id is taken by a local record; such a row can be overwritten.
  * @param {object[]} losses job losses
- * @returns {Array<{kind:string,full:boolean,detail:string,count:number,names:string[]}>} rows in category order
+ * @returns {Array<{kind:string,full:boolean,detail:string,count:number,names:string[],entity:string}>} rows in category order
  */
 function ktLossGroups(losses){
   const KT_LOSS_EXAMPLES=3;
@@ -6792,13 +6795,14 @@ function ktLossGroups(losses){
     const detail=String(r&&r.detail||'');
     const ref=String(r&&r.ref||'');
     if(KT_LOSS_FULL[kind]){
-      rows.push({kind, full:true, detail, count:1, names:ref?[ref]:[]});
+      const entity=kind==='conflict'&&detail===KT_ID_TAKEN&&ref?String(r&&r.entity||''):'';
+      rows.push({kind, full:true, detail, count:1, names:ref?[ref]:[], entity});
       return;
     }
     const key=kind+'\n'+detail;
     let g=buckets.get(key);
     if(!g){
-      g={kind, full:false, detail, count:0, names:[]};
+      g={kind, full:false, detail, count:0, names:[], entity:''};
       buckets.set(key, g);
       rows.push(g);
     }
@@ -6811,11 +6815,13 @@ function ktLossGroups(losses){
 }
 /**
  * ktLossListHTML draws the open warning list, one category at a time.
+ * A conflict whose id is taken by a local record gets an overwrite button; it is disabled while a job runs.
  * @param {object[]} losses job losses
  * @param {boolean} dry true for a dry-run job
+ * @param {boolean} [running] true while an import job runs
  * @returns {string} HTML
  */
-function ktLossListHTML(losses, dry){
+function ktLossListHTML(losses, dry, running){
   const rows=ktLossGroups(losses);
   let html='', kind='';
   rows.forEach(g=>{
@@ -6826,7 +6832,8 @@ function ktLossListHTML(losses, dry){
     }
     if(g.full){
       const name=g.names[0]||'';
-      html+=`<li><b>${esc(name||tr('kt.loss.item'))}</b>${g.detail?` <span class="sub">${esc(g.detail)}</span>`:''}</li>`;
+      const over=g.entity?` <button type="button" class="ghost sm" data-ktover data-kind="${esc(g.entity)}" data-id="${esc(name)}"${running?' disabled':''}>${esc(tr('kt.over'))}</button>`:'';
+      html+=`<li><b>${esc(name||tr('kt.loss.item'))}</b>${g.detail?` <span class="sub">${esc(g.detail)}</span>`:''}${over}</li>`;
     }else{
       const ex=g.names.map(esc).join(', ');
       html+=`<li><b>${esc(g.detail||tr('kt.loss.item'))}</b> <span class="sub">${esc(fmt(g.count))}${ex?' · '+ex:''}</span></li>`;
@@ -6844,6 +6851,11 @@ function ktLossListHTML(losses, dry){
 function ktLossClick(e){
   const t=e.target;
   if(!t||!t.closest) return;
+  const over=t.closest('[data-ktover]');
+  if(over){
+    if(e.type==='click') ktOverwrite(over);
+    return;
+  }
   if(t.closest('button,a,input,select,textarea,[data-ktact],[data-ntclose],[data-ktloss]')) return;
   if(!t.closest('[data-ktloss-toggle],.ntc')) return;
   KT_LOSS_OPEN=!KT_LOSS_OPEN;
@@ -6854,6 +6866,32 @@ function ktLossClick(e){
     btn.title=label;
     btn.setAttribute('aria-label', label);
   });
+}
+/**
+ * ktOverwrite asks once and then starts the import job that replaces one local record whose id
+ * Keitaro also uses. Cancel or Esc sends nothing. A busy job answers 409 and nothing starts.
+ * @param {HTMLButtonElement} btn the overwrite button with data-kind and data-id; a disabled one does nothing
+ * @returns {Promise<void>}
+ */
+async function ktOverwrite(btn){
+  if(!btn||btn.disabled) return;
+  const kind=btn.dataset.kind||'', id=btn.dataset.id||'';
+  if(!kind||!id) return;
+  btn.disabled=true;
+  if(!await ask(tr('kt.over.title'), trFill('kt.over.text',{id}), tr('kt.over'), true)){
+    btn.disabled=false;
+    return;
+  }
+  try{
+    await call('POST','/api/keitaro/import',{overwrite:{kind, id}});
+    KT_DOCK.dismissed=null;
+    KT_DOCK.seen=true;
+    if(KT_DOCK.on) ktDockRun();
+    document.dispatchEvent(new CustomEvent('ktimport'));
+  }catch(e){
+    btn.disabled=false;
+    toast((e&&e.message)||tr('kt.busy'), true);
+  }
 }
 /**
  * ktBindLoss wires the warning toggle on one card. A second call on the same card does nothing.
@@ -6875,8 +6913,9 @@ function ktBindLoss(box){
  * @param {object[]} losses job losses with a kind each
  * @param {boolean} quiet true to show nothing when there are none
  * @param {boolean} [dry] true for a dry-run job
+ * @param {boolean} [running] true while an import job runs; overwrite buttons are disabled then
  * @returns {string} HTML of the warnings line with one status pill per kind; without warnings a no-losses line, or '' when quiet */
-function ktDockLosses(losses,quiet,dry){
+function ktDockLosses(losses,quiet,dry,running){
   const list=Array.isArray(losses)?losses:[];
   if(!list.length) return quiet?'':`<div class="nt-note ok"><b>${esc(tr('kt.nolosses'))}</b></div>`;
   const tally={};
@@ -6884,7 +6923,7 @@ function ktDockLosses(losses,quiet,dry){
   const kinds=Object.keys(tally).sort((a,b)=>tally[b]-tally[a]).map(k=>ktKindPill(k, fmt(tally[k]), dry)).join('');
   const label=esc(tr(KT_LOSS_OPEN?'kt.loss.hide':'kt.loss.show'));
   const open=KT_LOSS_OPEN?'':' hidden';
-  return `<div class="nt-note" data-ktloss-toggle role="button" tabindex="0" aria-expanded="${KT_LOSS_OPEN?'true':'false'}" title="${label}" aria-label="${label}"><b>${esc(trFill('kt.dock.warn',{n:fmt(list.length)}))}</b><div class="nt-kinds">${kinds}</div></div><div class="kt-loss" data-ktloss${open}>${ktLossListHTML(list, dry)}</div>`;
+  return `<div class="nt-note" data-ktloss-toggle role="button" tabindex="0" aria-expanded="${KT_LOSS_OPEN?'true':'false'}" title="${label}" aria-label="${label}"><b>${esc(trFill('kt.dock.warn',{n:fmt(list.length)}))}</b><div class="nt-kinds">${kinds}</div></div><div class="kt-loss" data-ktloss${open}>${ktLossListHTML(list, dry, running)}</div>`;
 }
 /** ktDockCard builds the window content for one job state.
  * Running shows the stage, the counted progress and what is saved so far; done shows the totals,
@@ -6905,7 +6944,7 @@ function ktDockCard(j,stage,pct,msg,inline){
     const meta=span==null?'':`<span class="nt-meta">${esc(trFill('kt.dock.elapsed',{t:spanText(span)}))}</span>`;
     const acts=inline?meta:`<button type="button" data-ktact="open">${esc(tr('kt.dock.open'))}</button>${hide}${meta}`;
     return ntcHTML({tone:'busy', title:tr('kt.title'), sub:tr('kt.stage.'+stage)+camp, bar:pct,
-      body:prog+ktDockFacts(j.counts)+ktDockLosses(j.losses,true,ktDryRun(j.counts)), acts, close:!inline, cls:inline?'flat':''});
+      body:prog+ktDockFacts(j.counts)+ktDockLosses(j.losses,true,ktDryRun(j.counts),true), acts, close:!inline, cls:inline?'flat':''});
   }
   const fin=Date.parse(j.finished_at||'')?`<span class="nt-meta" title="${esc(when(j.finished_at))}">${esc(ktDockWhen(j.finished_at))}</span>`:'';
   if(msg){
@@ -14520,7 +14559,7 @@ const I18N={
 en:{
 'flows.log.traffic':'Traffic log','tl.title':'Traffic log','tl.logging':'Record clicks','tl.logging.hint':'While on, every click of this campaign is saved here with its path.','tl.search':'Search by IP, country, stream, Sub ID…','tl.empty':'No clicks recorded yet. New clicks appear here.','tl.off':'Recording is off for this campaign. Switch it on to see new clicks.','tl.unavailable':'The traffic log is kept in Redis, which is not connected.','tl.keeps':'Shown: {n}. The log keeps the latest {max} clicks; a campaign that gets none is cleared after {hours} h.','tl.sec.streams':'Streams checked','tl.sec.result':'Result','tl.url':'Requested address','tl.final':'Visitor IP','tl.trusted':'Address taken through a trusted proxy','tl.header.none':'not sent','tl.picked':'Selected','tl.hop.link':'handed the visitor to','tl.err.group_link':'The link to the next campaign could not be followed.','tl.via':'Link followed','tl.proxy':'Proxy or VPN','tl.saved':'Saved to statistics','tl.dur':'Handled in','tl.notes':'Notes','tl.note.api':'Request through the API client','tl.note.bot_served':'Answered as a bot','tl.note.antiflood':'Stopped by the request limit','tl.note.group_link':'Campaign link could not be followed','tl.note.curl_error':'Fetching the page failed','tl.again':'Simulate this click again','tl.ua.visit':'Browser of the click','tl.path':'Click path','tl.path.none':'The path of this click is not stored. A path is kept for {hours} h and only while the traffic log of the campaign is on.','tl.path.step0':'Click','tl.path.step1':'Offer step','tl.sim.path':'Path of the test click',
 'err.rate':'{what}: too many requests. Wait a little and try again.','err.rate.wait':'{what}: too many requests. You can try again in {wait}.','err.rate.update':'Update check','err.rate.login':'Sign-in','err.rate.checker':'Checker','err.rate.stats':'Reports','err.rate.docs':'API documentation','err.rate.ai':'Assistant','err.rate.server':'Server','err.code.ref':'Code: {code}','err.code.unknown':'The action failed. If it happens again, send the code below to support.','err.code.unauthorized':'Sign in again: the session has ended.','err.code.conflict':'The action is not possible now: the data has changed. Refresh the page and try again.','err.code.too_large':'The data is too large.','err.flow.taken':'The campaign ID «{id}» is already used by another campaign or alias. Choose another one.','err.flow.readonly':'Campaign «{id}» links to this one, but you cannot edit it, so the ID cannot change.','err.flow.badid':'The campaign ID must not contain spaces, /, ? or #.','err.code.internal':'The server could not do this. Try again later.','err.code.bad_gateway':'An external service answered with an error. Try again later.','err.code.unavailable':'The service is temporarily unavailable. Try again in a minute.','err.code.cookie_required':'This action works only in a browser session.','err.code.key_expired':'The API key has expired.','err.code.action_required':'This action needs a separate permission.',
-'kt.dock.hide':'Hide','kt.dock.open':'Open import','kt.dock.report':'Open report','kt.dock.retry':'Repeat…','stats.fail':'Statistics did not load: {err}. Figures that rest on it are shown as —.','stats.retry':'Retry','kt.dock.done':'Import finished','kt.dock.failed':'Import stopped','kt.dock.took':'Took {t}','kt.dock.stopped':'Stopped after {t}','kt.dock.elapsed':'Running {t}','kt.dock.of':'{done} of {total}','kt.dock.campaign':'(campaign {id})','kt.dock.warn':'Warnings: {n}','kt.loss.show':'Show what was skipped','kt.loss.hide':'Hide the details','kt.loss.item':'Item','kt.journal':'Last import','kt.journal.started':'Started','kt.journal.updated':'updated','kt.journal.ended':'stopped','kt.journal.interrupted':'The import was cut by an admin restart','kt.resume':'Continue','kt.resume.hint':'Continues where it stopped: nothing imported is removed, passed catalogs are skipped, clicks continue from the last saved batch and conversions are read again without doubles.','rate.title':'Rate EmTDS','rate.card':'Platform rating','layout.card':'Content width','layout.box':'In a container','layout.wide':'Full width','layout.box.hint':'Content keeps a limited width and stays centred.','layout.wide.hint':'Content follows the screen width with margins; card grids add columns on wide screens.','rate.none':'Not rated yet','rate.do':'Rate','rate.change':'Change rating','rate.sub':'You have been working with us for an hour. How is it going?','rate.pick':'Point at a star and pick a score','rate.tg':'Thank the developer in person','rate.thanks':'Thank you!','rate.your':'Your rating: {n}','rate.l1':'Excellent','rate.l2':'Fucking awesome','rate.l3':'Damn, I actually cried','rate.l4':'Holy shit, this is incredible!','rate.l5':'FUCK, TAKE MY MONEY! YOU ARE A GOD!','kt.dock.partial':'Saved before the stop','kt.kind.conflict':'Conflict','kt.kind.missing':'Missing',
+'kt.dock.hide':'Hide','kt.dock.open':'Open import','kt.dock.report':'Open report','kt.dock.retry':'Repeat…','stats.fail':'Statistics did not load: {err}. Figures that rest on it are shown as —.','stats.retry':'Retry','kt.dock.done':'Import finished','kt.dock.failed':'Import stopped','kt.dock.took':'Took {t}','kt.dock.stopped':'Stopped after {t}','kt.dock.elapsed':'Running {t}','kt.dock.of':'{done} of {total}','kt.dock.campaign':'(campaign {id})','kt.dock.warn':'Warnings: {n}','kt.loss.show':'Show what was skipped','kt.loss.hide':'Hide the details','kt.loss.item':'Item','kt.over':'Overwrite','kt.over.title':'Overwrite the local record?','kt.over.text':'The local record with id {id} will be replaced by the one imported from Keitaro. This cannot be undone in the interface. Clicks and conversions are not touched.','kt.journal':'Last import','kt.journal.started':'Started','kt.journal.updated':'updated','kt.journal.ended':'stopped','kt.journal.interrupted':'The import was cut by an admin restart','kt.resume':'Continue','kt.resume.hint':'Continues where it stopped: nothing imported is removed, passed catalogs are skipped, clicks continue from the last saved batch and conversions are read again without doubles.','rate.title':'Rate EmTDS','rate.card':'Platform rating','layout.card':'Content width','layout.box':'In a container','layout.wide':'Full width','layout.box.hint':'Content keeps a limited width and stays centred.','layout.wide.hint':'Content follows the screen width with margins; card grids add columns on wide screens.','rate.none':'Not rated yet','rate.do':'Rate','rate.change':'Change rating','rate.sub':'You have been working with us for an hour. How is it going?','rate.pick':'Point at a star and pick a score','rate.tg':'Thank the developer in person','rate.thanks':'Thank you!','rate.your':'Your rating: {n}','rate.l1':'Excellent','rate.l2':'Fucking awesome','rate.l3':'Damn, I actually cried','rate.l4':'Holy shit, this is incredible!','rate.l5':'FUCK, TAKE MY MONEY! YOU ARE A GOD!','kt.dock.partial':'Saved before the stop','kt.kind.conflict':'Conflict','kt.kind.missing':'Missing',
 'dash.pref.title':'Preferences','dash.pref.kpis':'Metrics','dash.pref.blocks':'Blocks','dash.pref.recent':'Recent clicks',
 'kws.by.last':'Last click','kws.by.origin':'Origin','kws.hint.origin':'Origin mode counts only the first click. A conversion uses the keyword and stream of the first click; only campaign, keyword, stream, country, device, OS and browser filters are available.',
 'nav.dashboard':'Dashboard','nav.flows':'Campaigns','nav.offers':'Offers','nav.landings':'Landings','nav.logs':'Click log','nav.conversions':'Conversion log','nav.keywords':'Keywords','nav.lists':'Lists','nav.tools':'Tools','nav.networks':'Affiliate networks','nav.sources':'Sources','nav.domains':'Domains','nav.report':'Report','nav.reports':'Reports','nav.menu':'Menu','nav.more':'More','nav.automation':'Automation','Flow':'Campaign','Flow / stream':'Campaign / stream','open flow':'open campaign','no such flow':'no such campaign','All flows':'All campaigns','Choose a flow…':'Choose a campaign…','Delete flow':'Delete campaign','Delete flows?':'Delete campaigns?','Duplicate flow':'Duplicate campaign','Flow on / off':'Campaign on / off','Move to flow':'Move to campaign','No flows yet':'No campaigns yet','Performance by flow and stream':'Performance by campaign and stream','Send the visitor to flow':'Send the visitor to campaign','There is no flow':'There is no campaign','There is no other flow yet. Create one first.':'There is no other campaign yet. Create one first.','the flow’s':'the campaign’s','Aliases — other IDs that open this flow':'Aliases — other IDs that open this campaign','— choose a flow —':'— choose a campaign —','click a column to sort, a row to open the flow':'click a column to sort, a row to open the campaign','collected per flow and day':'collected per campaign and day','Its streams are tried with the same visitor; the log shows the flow that finally served them.':'Its streams are tried with the same visitor; the log shows the campaign that finally served them.','Statistics of this flow will be deleted from the log. This cannot be undone.':'Statistics of this campaign will be deleted from the log. This cannot be undone.','flows':'campaigns','Another flow':'Another campaign','New flow':'New campaign','Switch flow':'Switch campaign','Flows':'Campaigns','kt.stream.note':'Keitaro: stream #{n}','out.empty':'empty','conv.rejected':'Rejected','land.files.hint':'How many files are uploaded','land.kind.hint':'PHP, HTML or an address','dom.role.hint':'Admin, campaign links, or both','dom.campaigns.hint':'How many campaigns use this domain',
@@ -14621,7 +14660,7 @@ en:{
 ru:{
 'flows.log.traffic':'Лог трафика','tl.title':'Лог трафика','tl.logging':'Логировать','tl.logging.hint':'Пока включено, каждый клик этой кампании сохраняется здесь вместе с путём.','tl.search':'Поиск по IP, стране, потоку, Sub ID…','tl.empty':'Пока нет записанных кликов. Новые клики появятся здесь.','tl.off':'Запись для этой кампании выключена. Включите её, чтобы видеть новые клики.','tl.unavailable':'Лог трафика хранится в Redis, а он не подключён.','tl.keeps':'Показано: {n}. В логе последние {max} кликов; кампания без кликов очищается через {hours} ч.','tl.sec.streams':'Проверка потоков','tl.sec.result':'Результат','tl.url':'Запрошенный адрес','tl.final':'IP посетителя','tl.trusted':'Адрес взят через доверенный прокси','tl.header.none':'не передан','tl.picked':'Выбран','tl.hop.link':'передал посетителя в','tl.err.group_link':'Не удалось перейти по ссылке на следующую кампанию.','tl.via':'Переход по ссылке','tl.proxy':'Прокси или VPN','tl.saved':'Записан в статистику','tl.dur':'Время обработки','tl.notes':'Пометки','tl.note.api':'Запрос через API-клиент','tl.note.bot_served':'Ответ как боту','tl.note.antiflood':'Остановлен лимитом запросов','tl.note.group_link':'Ссылка на кампанию не сработала','tl.note.curl_error':'Не удалось получить страницу','tl.again':'Имитировать клик снова','tl.ua.visit':'Браузер клика','tl.path':'Путь клика','tl.path.none':'Путь этого клика не сохранён. Путь хранится {hours} ч и только пока включён лог трафика кампании.','tl.path.step0':'Клик','tl.path.step1':'Шаг оффера','tl.sim.path':'Путь тестового клика',
 'err.rate':'{what}: слишком много запросов. Подождите немного и повторите.','err.rate.wait':'{what}: слишком много запросов. Повторить можно через {wait}.','err.rate.update':'Проверка обновлений','err.rate.login':'Вход','err.rate.checker':'Чекер','err.rate.stats':'Отчёты','err.rate.docs':'Документация API','err.rate.ai':'Ассистент','err.rate.server':'Сервер','err.code.ref':'Код: {code}','err.code.unknown':'Не удалось выполнить действие. Если повторится, передайте код ниже в поддержку.','err.code.unauthorized':'Войдите снова: сессия закончилась.','err.code.conflict':'Сейчас это действие недоступно: данные изменились. Обновите страницу и повторите.','err.code.too_large':'Слишком большой объём данных.','err.flow.taken':'ID «{id}» уже занят другой кампанией или алиасом. Выберите другой.','err.flow.readonly':'На эту кампанию ссылается кампания «{id}», которую вам нельзя менять, поэтому ID не изменить.','err.flow.badid':'ID кампании не может содержать пробелы, /, ? и #.','err.code.internal':'Сервер не смог выполнить действие. Повторите позже.','err.code.bad_gateway':'Внешний сервис ответил ошибкой. Повторите позже.','err.code.unavailable':'Сервис временно недоступен. Повторите через минуту.','err.code.cookie_required':'Это действие доступно только в сессии браузера.','err.code.key_expired':'Срок API-ключа истёк.','err.code.action_required':'Для этого действия нужно отдельное разрешение.',
-'kt.dock.hide':'Скрыть','kt.dock.open':'Открыть перенос','kt.dock.report':'Открыть отчёт','kt.dock.retry':'Повторить…','stats.fail':'Статистика не загрузилась: {err}. Показатели, которые от неё зависят, показаны как —.','stats.retry':'Повторить','kt.dock.done':'Перенос завершён','kt.dock.failed':'Перенос остановлен','kt.dock.took':'Заняло {t}','kt.dock.stopped':'Остановлен через {t}','kt.dock.elapsed':'Идёт {t}','kt.dock.of':'{done} из {total}','kt.dock.campaign':'(кампания {id})','kt.dock.warn':'Предупреждений: {n}','kt.loss.show':'Показать, что пропущено','kt.loss.hide':'Скрыть подробности','kt.loss.item':'Запись','kt.journal':'Последний перенос','kt.journal.started':'Начат','kt.journal.updated':'обновлён','kt.journal.ended':'остановлен','kt.journal.interrupted':'Перенос оборвался перезапуском admin','kt.resume':'Продолжить','kt.resume.hint':'Продолжает с места остановки: импортированное не удаляется, пройденные каталоги пропускаются, клики дочитываются с последней сохранённой пачки, конверсии читаются заново без дублей.','rate.title':'Оцените EmTDS','rate.card':'Оценка платформы','layout.card':'Ширина контента','layout.box':'В контейнере','layout.wide':'На всю ширину','layout.box.hint':'Контент ограничен по ширине и стоит по центру.','layout.wide.hint':'Контент занимает ширину экрана с отступами, на широких экранах сетки карточек добавляют колонки.','rate.none':'Ещё не оценено','rate.do':'Оценить','rate.change':'Изменить оценку','rate.sub':'Вы работаете с нами уже час. Как вам?','rate.pick':'Наведите на звезду и выберите оценку','rate.tg':'Поблагодарить разработчика лично','rate.thanks':'Спасибо!','rate.your':'Ваша оценка: {n}','rate.l1':'Отлично','rate.l2':'Охуенно','rate.l3':'Бля я аж заплакал','rate.l4':'Господи как охуетительно!','rate.l5':'СУКА Я ТЕБЕ ДЕНЕГ КИНУ! ТЫ БОГ!','kt.dock.partial':'Успело сохраниться','kt.kind.conflict':'Конфликт','kt.kind.missing':'Нет в переносе',
+'kt.dock.hide':'Скрыть','kt.dock.open':'Открыть перенос','kt.dock.report':'Открыть отчёт','kt.dock.retry':'Повторить…','stats.fail':'Статистика не загрузилась: {err}. Показатели, которые от неё зависят, показаны как —.','stats.retry':'Повторить','kt.dock.done':'Перенос завершён','kt.dock.failed':'Перенос остановлен','kt.dock.took':'Заняло {t}','kt.dock.stopped':'Остановлен через {t}','kt.dock.elapsed':'Идёт {t}','kt.dock.of':'{done} из {total}','kt.dock.campaign':'(кампания {id})','kt.dock.warn':'Предупреждений: {n}','kt.loss.show':'Показать, что пропущено','kt.loss.hide':'Скрыть подробности','kt.loss.item':'Запись','kt.over':'Перезаписать','kt.over.title':'Перезаписать локальную запись?','kt.over.text':'Локальная запись с id {id} будет заменена импортированной из Keitaro. Отменить это в интерфейсе нельзя. Клики и конверсии не трогаются.','kt.journal':'Последний перенос','kt.journal.started':'Начат','kt.journal.updated':'обновлён','kt.journal.ended':'остановлен','kt.journal.interrupted':'Перенос оборвался перезапуском admin','kt.resume':'Продолжить','kt.resume.hint':'Продолжает с места остановки: импортированное не удаляется, пройденные каталоги пропускаются, клики дочитываются с последней сохранённой пачки, конверсии читаются заново без дублей.','rate.title':'Оцените EmTDS','rate.card':'Оценка платформы','layout.card':'Ширина контента','layout.box':'В контейнере','layout.wide':'На всю ширину','layout.box.hint':'Контент ограничен по ширине и стоит по центру.','layout.wide.hint':'Контент занимает ширину экрана с отступами, на широких экранах сетки карточек добавляют колонки.','rate.none':'Ещё не оценено','rate.do':'Оценить','rate.change':'Изменить оценку','rate.sub':'Вы работаете с нами уже час. Как вам?','rate.pick':'Наведите на звезду и выберите оценку','rate.tg':'Поблагодарить разработчика лично','rate.thanks':'Спасибо!','rate.your':'Ваша оценка: {n}','rate.l1':'Отлично','rate.l2':'Охуенно','rate.l3':'Бля я аж заплакал','rate.l4':'Господи как охуетительно!','rate.l5':'СУКА Я ТЕБЕ ДЕНЕГ КИНУ! ТЫ БОГ!','kt.dock.partial':'Успело сохраниться','kt.kind.conflict':'Конфликт','kt.kind.missing':'Нет в переносе',
 'dash.pref.title':'Предпочтения','dash.pref.kpis':'Метрики','dash.pref.blocks':'Блоки','dash.pref.recent':'Последние клики',
 'kws.by.last':'Последний клик','kws.by.origin':'Первоисточник','kws.hint.origin':'Режим первоисточника считает только первый клик. Конверсия получает ключевое слово и поток первого клика; доступны только фильтры кампании, ключевого слова, потока, страны, устройства, ОС и браузера.',
 'nav.dashboard':'Сводка','nav.flows':'Кампании','nav.offers':'Офферы','nav.landings':'Лендинги','nav.logs':'Лог кликов','nav.conversions':'Лог конверсий','nav.keywords':'Ключевые слова','nav.lists':'Списки','nav.tools':'Инструменты','nav.networks':'Партнёрские сети','nav.sources':'Источники','nav.domains':'Домены','nav.report':'Отчёт','nav.reports':'Отчёты','nav.menu':'Меню','nav.more':'Прочее','nav.automation':'Автоматизация','kt.stream.note':'Keitaro: поток #{n}','out.empty':'пусто','conv.rejected':'Отклонён','land.files.hint':'Сколько файлов загружено','land.kind.hint':'PHP, HTML или адрес','dom.role.hint':'Админка, ссылки кампаний или оба','dom.campaigns.hint':'Сколько кампаний используют домен',
@@ -14722,7 +14761,7 @@ ru:{
 uk:{
 'flows.log.traffic':'Лог трафіку','tl.title':'Лог трафіку','tl.logging':'Логувати','tl.logging.hint':'Поки увімкнено, кожен клік цієї кампанії зберігається тут разом зі шляхом.','tl.search':'Пошук за IP, країною, потоком, Sub ID…','tl.empty':'Поки немає записаних кліків. Нові кліки з’являться тут.','tl.off':'Запис для цієї кампанії вимкнено. Увімкніть його, щоб бачити нові кліки.','tl.unavailable':'Лог трафіку зберігається в Redis, а він не підключений.','tl.keeps':'Показано: {n}. У логу останні {max} кліків; кампанія без кліків очищається через {hours} год.','tl.sec.streams':'Перевірка потоків','tl.sec.result':'Результат','tl.url':'Запитана адреса','tl.final':'IP відвідувача','tl.trusted':'Адресу взято через довірений проксі','tl.header.none':'не передано','tl.picked':'Обрано','tl.hop.link':'передав відвідувача до','tl.err.group_link':'Не вдалося перейти за посиланням на наступну кампанію.','tl.via':'Перехід за посиланням','tl.proxy':'Проксі чи VPN','tl.saved':'Записано до статистики','tl.dur':'Час обробки','tl.notes':'Позначки','tl.note.api':'Запит через API-клієнт','tl.note.bot_served':'Відповідь як боту','tl.note.antiflood':'Зупинено лімітом запитів','tl.note.group_link':'Посилання на кампанію не спрацювало','tl.note.curl_error':'Не вдалося отримати сторінку','tl.again':'Імітувати клік знову','tl.ua.visit':'Браузер кліку','tl.path':'Шлях кліку','tl.path.none':'Шлях цього кліку не збережено. Шлях зберігається {hours} год і лише поки ввімкнено лог трафіку кампанії.','tl.path.step0':'Клік','tl.path.step1':'Крок офера','tl.sim.path':'Шлях тестового кліку',
 'err.rate':'{what}: забагато запитів. Зачекайте трохи й повторіть.','err.rate.wait':'{what}: забагато запитів. Повторити можна через {wait}.','err.rate.update':'Перевірка оновлень','err.rate.login':'Вхід','err.rate.checker':'Чекер','err.rate.stats':'Звіти','err.rate.docs':'Документація API','err.rate.ai':'Асистент','err.rate.server':'Сервер','err.code.ref':'Код: {code}','err.code.unknown':'Не вдалося виконати дію. Якщо повториться, передайте код нижче в підтримку.','err.code.unauthorized':'Увійдіть знову: сесія завершилася.','err.code.conflict':'Зараз ця дія недоступна: дані змінилися. Оновіть сторінку й повторіть.','err.code.too_large':'Завеликий обсяг даних.','err.flow.taken':'ID «{id}» уже зайнятий іншою кампанією або аліасом. Виберіть інший.','err.flow.readonly':'На цю кампанію посилається кампанія «{id}», яку вам не можна змінювати, тому ID не змінити.','err.flow.badid':'ID кампанії не може містити пробіли, /, ? і #.','err.code.internal':'Сервер не зміг виконати дію. Повторіть пізніше.','err.code.bad_gateway':'Зовнішній сервіс відповів помилкою. Повторіть пізніше.','err.code.unavailable':'Сервіс тимчасово недоступний. Повторіть за хвилину.','err.code.cookie_required':'Ця дія доступна лише в сесії браузера.','err.code.key_expired':'Термін API-ключа сплив.','err.code.action_required':'Для цієї дії потрібен окремий дозвіл.',
-'kt.dock.hide':'Сховати','kt.dock.open':'Відкрити перенесення','kt.dock.report':'Відкрити звіт','kt.dock.retry':'Повторити…','stats.fail':'Статистика не завантажилася: {err}. Показники, що від неї залежать, показано як —.','stats.retry':'Повторити','kt.dock.done':'Перенесення завершено','kt.dock.failed':'Перенесення зупинено','kt.dock.took':'Тривало {t}','kt.dock.stopped':'Зупинено через {t}','kt.dock.elapsed':'Триває {t}','kt.dock.of':'{done} з {total}','kt.dock.campaign':'(кампанія {id})','kt.dock.warn':'Попереджень: {n}','kt.loss.show':'Показати, що пропущено','kt.loss.hide':'Сховати подробиці','kt.loss.item':'Запис','kt.journal':'Останнє перенесення','kt.journal.started':'Почато','kt.journal.updated':'оновлено','kt.journal.ended':'зупинено','kt.journal.interrupted':'Перенесення обірвав перезапуск admin','kt.resume':'Продовжити','kt.resume.hint':'Продовжує з місця зупинки: імпортоване не видаляється, пройдені каталоги пропускаються, кліки дочитуються з останньої збереженої пачки, конверсії читаються заново без дублів.','rate.title':'Оцініть EmTDS','rate.card':'Оцінка платформи','layout.card':'Ширина вмісту','layout.box':'У контейнері','layout.wide':'На всю ширину','layout.box.hint':'Вміст обмежений за шириною і стоїть по центру.','layout.wide.hint':'Вміст займає ширину екрана з відступами, на широких екранах сітки карток додають колонки.','rate.none':'Ще не оцінено','rate.do':'Оцінити','rate.change':'Змінити оцінку','rate.sub':'Ви працюєте з нами вже годину. Як вам?','rate.pick':'Наведіть на зірку й оберіть оцінку','rate.tg':'Подякувати розробнику особисто','rate.thanks':'Дякуємо!','rate.your':'Ваша оцінка: {n}','rate.l1':'Чудово','rate.l2':'Охуєнно','rate.l3':'Бля, я аж розплакався','rate.l4':'Господи, як охуєзно!','rate.l5':'СУКА, Я ТОБІ ГРОШЕЙ КИНУ! ТИ БОГ!','kt.dock.partial':'Встигло зберегтися','kt.kind.conflict':'Конфлікт','kt.kind.missing':'Немає в перенесенні',
+'kt.dock.hide':'Сховати','kt.dock.open':'Відкрити перенесення','kt.dock.report':'Відкрити звіт','kt.dock.retry':'Повторити…','stats.fail':'Статистика не завантажилася: {err}. Показники, що від неї залежать, показано як —.','stats.retry':'Повторити','kt.dock.done':'Перенесення завершено','kt.dock.failed':'Перенесення зупинено','kt.dock.took':'Тривало {t}','kt.dock.stopped':'Зупинено через {t}','kt.dock.elapsed':'Триває {t}','kt.dock.of':'{done} з {total}','kt.dock.campaign':'(кампанія {id})','kt.dock.warn':'Попереджень: {n}','kt.loss.show':'Показати, що пропущено','kt.loss.hide':'Сховати подробиці','kt.loss.item':'Запис','kt.over':'Перезаписати','kt.over.title':'Перезаписати локальний запис?','kt.over.text':'Локальний запис з id {id} буде замінено імпортованим з Keitaro. Скасувати це в інтерфейсі не можна. Кліки та конверсії не змінюються.','kt.journal':'Останнє перенесення','kt.journal.started':'Почато','kt.journal.updated':'оновлено','kt.journal.ended':'зупинено','kt.journal.interrupted':'Перенесення обірвав перезапуск admin','kt.resume':'Продовжити','kt.resume.hint':'Продовжує з місця зупинки: імпортоване не видаляється, пройдені каталоги пропускаються, кліки дочитуються з останньої збереженої пачки, конверсії читаються заново без дублів.','rate.title':'Оцініть EmTDS','rate.card':'Оцінка платформи','layout.card':'Ширина вмісту','layout.box':'У контейнері','layout.wide':'На всю ширину','layout.box.hint':'Вміст обмежений за шириною і стоїть по центру.','layout.wide.hint':'Вміст займає ширину екрана з відступами, на широких екранах сітки карток додають колонки.','rate.none':'Ще не оцінено','rate.do':'Оцінити','rate.change':'Змінити оцінку','rate.sub':'Ви працюєте з нами вже годину. Як вам?','rate.pick':'Наведіть на зірку й оберіть оцінку','rate.tg':'Подякувати розробнику особисто','rate.thanks':'Дякуємо!','rate.your':'Ваша оцінка: {n}','rate.l1':'Чудово','rate.l2':'Охуєнно','rate.l3':'Бля, я аж розплакався','rate.l4':'Господи, як охуєзно!','rate.l5':'СУКА, Я ТОБІ ГРОШЕЙ КИНУ! ТИ БОГ!','kt.dock.partial':'Встигло зберегтися','kt.kind.conflict':'Конфлікт','kt.kind.missing':'Немає в перенесенні',
 'dash.pref.title':'Уподобання','dash.pref.kpis':'Метрики','dash.pref.blocks':'Блоки','dash.pref.recent':'Останні кліки',
 'kws.by.last':'Останній клік','kws.by.origin':'Першоджерело','kws.hint.origin':'Режим першоджерела враховує лише перший клік. Конверсія отримує ключове слово й потік першого кліку; доступні лише фільтри кампанії, ключового слова, потоку, країни, пристрою, ОС і браузера.',
 'nav.dashboard':'Зведення','nav.flows':'Кампанії','nav.offers':'Офери','nav.landings':'Лендінги','nav.logs':'Лог кліків','nav.conversions':'Лог конверсій','nav.keywords':'Ключові слова','nav.lists':'Списки','nav.tools':'Інструменти','nav.networks':'Партнерські мережі','nav.sources':'Джерела','nav.domains':'Домени','nav.report':'Звіт','nav.reports':'Звіти','nav.menu':'Меню','nav.more':'Інше','nav.automation':'Автоматизація','kt.stream.note':'Keitaro: потік #{n}','out.empty':'порожньо','conv.rejected':'Відхилено','land.files.hint':'Скільки файлів завантажено','land.kind.hint':'PHP, HTML або адреса','dom.role.hint':'Адмінка, посилання кампаній або обидва','dom.campaigns.hint':'Скільки кампаній використовують домен',
@@ -36139,6 +36178,11 @@ async function keitaroPanel(host,live){
   };
   document.addEventListener('intsection', onSection);
   if(sectionOpen()) armCheck();
+  const onOverwrite=()=>{
+    if(checkGen!==KT_CHECK_GEN||!live()){document.removeEventListener('ktimport', onOverwrite); return}
+    startPoll();
+  };
+  document.addEventListener('ktimport', onOverwrite);
   /**
    * startImport posts one Keitaro import job and follows its progress; a 409 follows the running job.
    * @param {HTMLElement|null} btn the pressed button; a disabled one does nothing

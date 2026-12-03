@@ -51,7 +51,7 @@ func MergeByIDReport[T any](existing, incoming []T, idOf func(T) string, importe
 		losses = append(losses, Loss{
 			Kind:   "conflict",
 			Ref:    id,
-			Detail: "id занят локальной записью",
+			Detail: LossIDTaken,
 		})
 	}
 	for _, id := range order {

@@ -504,6 +504,14 @@ func (s *Server) handleKeitaroImport(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
+	if msg := req.forOverwrite(); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	if req.Overwrite != nil {
+		s.handleKeitaroOverwrite(w, r, req)
+		return
+	}
 	if req.Conversions || req.Clicks {
 		if _, _, err := keitaroRange(req.From, req.To); err != nil {
 			writeErr(w, http.StatusBadRequest, "from and to must be YYYY-MM-DD")
@@ -531,6 +539,36 @@ func (s *Server) handleKeitaroImport(w http.ResponseWriter, r *http.Request) {
 	}
 	s.ktJob.setRequest(req)
 	s.startKeitaroRun(r, keitaroResumeRun{req: req}, creds, board, manifestStore)
+	writeJSON(w, http.StatusAccepted, map[string]any{"started": true})
+}
+
+// handleKeitaroOverwrite starts the import job that replaces one local record whose id the last
+// import found taken. req is a checked overwrite request. The board and the Keitaro id come from
+// the last job. A busy job, a resumable last run or no such conflict is 409; a missing origin, key
+// or store is 503. Success is 202 with started true. No clicks or conversions are read.
+func (s *Server) handleKeitaroOverwrite(w http.ResponseWriter, r *http.Request, req keitaroImportReq) {
+	losses, board, msg := s.ktJob.overwriteBase(req.Overwrite)
+	if msg != "" {
+		writeErr(w, http.StatusConflict, msg)
+		return
+	}
+	req.Board = board
+	req.applyOverwrite()
+	creds, manifestStore := s.keitaroImportBundle(req.Board)
+	if !creds.configured() {
+		writeErr(w, http.StatusServiceUnavailable, "keitaro not configured")
+		return
+	}
+	if msg := s.keitaroStoreMissing(req); msg != "" {
+		writeErr(w, http.StatusServiceUnavailable, msg)
+		return
+	}
+	if msg := s.ktJob.beginImport(); msg != "" {
+		writeErr(w, http.StatusConflict, msg)
+		return
+	}
+	s.ktJob.setRequest(req)
+	s.startKeitaroRun(r, keitaroResumeRun{req: req, losses: losses}, creds, req.Board, manifestStore)
 	writeJSON(w, http.StatusAccepted, map[string]any{"started": true})
 }
 
@@ -941,7 +979,7 @@ func (s *Server) runKeitaroImportFrom(ctx context.Context, run keitaroResumeRun,
 		}
 	}
 	if req.catalog() {
-		snap, err := s.fetchImportSnapshot(ctx, creds, req.CampaignID)
+		snap, err := s.fetchRunSnapshot(ctx, creds, req)
 		if err != nil {
 			st.noteTrackerErr(err, creds.Key)
 			return
@@ -955,6 +993,17 @@ func (s *Server) runKeitaroImportFrom(ctx context.Context, run keitaroResumeRun,
 		sel := req.selection()
 		sel.Known = st.prev.Has
 		st.res = ktimport.Map(snap, sel)
+		if o := req.Overwrite; o != nil {
+			ok, err := s.prepareOverwrite(ctx, *o, st)
+			if err != nil {
+				st.fail = "save error"
+				return
+			}
+			if !ok {
+				return
+			}
+			defer func() { st.losses = o.settle(st.losses, st.counts) }()
+		}
 		st.losses = append(st.losses, st.res.Losses...)
 		s.ktJob.setStage("catalogs")
 		if err := s.importCatalogs(ctx, req, st); err != nil {

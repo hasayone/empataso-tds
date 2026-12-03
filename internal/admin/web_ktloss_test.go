@@ -22,7 +22,7 @@ func TestSPAKeitaroLossOpen(t *testing.T) {
 		t.Fatal("ktDockCard missing")
 	}
 	must(t, card, "title:tr('kt.title')", "the running card is the Keitaro transfer")
-	must(t, card, "ktDockLosses(j.losses,true,ktDryRun(j.counts))", "a running transfer draws the current warnings")
+	must(t, card, "ktDockLosses(j.losses,true,ktDryRun(j.counts),true)", "a running transfer draws the current warnings with overwrite disabled")
 	must(t, card, "ktDockLosses(j.losses,false,ktDryRun(j.counts))", "a finished transfer draws the warnings")
 	paint := spaFunctionLine(html, "ktJobPaint")
 	must(t, paint, "ntcSwap(box, ktDockCard(", "each job read redraws the card")
@@ -45,10 +45,20 @@ func TestSPAKeitaroLossOpen(t *testing.T) {
 		must(t, html, label, "warning toggle label")
 	}
 
+	runKtLossScript(t, html, ktLossChecks, "Keitaro loss disclosure")
+}
+
+// runKtLossScript runs checks in node against the Keitaro loss functions of the SPA.
+// html is the SPA source; checks is the script after the functions; what names the failure.
+// It skips when node is absent and fails when a function is missing or a check fails.
+func runKtLossScript(t *testing.T, html, checks, what string) {
+	t.Helper()
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node not found")
 	}
+	var src strings.Builder
+	src.WriteString(ktLossPrelude)
 	tonesAt := strings.Index(html, "const KT_KIND_TONES=")
 	if tonesAt < 0 {
 		t.Fatal("KT_KIND_TONES missing")
@@ -57,8 +67,6 @@ func TestSPAKeitaroLossOpen(t *testing.T) {
 	if tonesEnd < 0 {
 		t.Fatal("KT_KIND_TONES line has no newline")
 	}
-	var src strings.Builder
-	src.WriteString(ktLossPrelude)
 	src.WriteString(html[tonesAt : tonesAt+tonesEnd])
 	src.WriteByte('\n')
 	for _, name := range []string{"ktKindTone", "ktKindPill", "ktLossGroups", "ktLossListHTML", "ktLossClick", "ktDockLosses"} {
@@ -69,13 +77,13 @@ func TestSPAKeitaroLossOpen(t *testing.T) {
 		src.WriteString(fn)
 		src.WriteByte('\n')
 	}
-	src.WriteString(ktLossChecks)
+	src.WriteString(checks)
 	f := filepath.Join(t.TempDir(), "ktloss.js")
 	if err := os.WriteFile(f, []byte(src.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := exec.Command(node, f).CombinedOutput(); err != nil {
-		t.Errorf("Keitaro loss disclosure checks failed:\n%s", out)
+		t.Errorf("%s checks failed:\n%s", what, out)
 	}
 }
 

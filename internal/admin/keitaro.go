@@ -52,6 +52,9 @@ type keitaroImportReq struct {
 	ParametersOnly bool `json:"parameters_only"`
 	// Resume continues the last failed full import from its journal; it takes no other field.
 	Resume bool `json:"resume,omitempty"`
+	// Overwrite replaces one local record whose id an import found taken; it takes no other field.
+	// Without it an id conflict keeps the local record.
+	Overwrite *keitaroOverwrite `json:"overwrite,omitempty"`
 }
 
 // forCampaign turns a request with campaign_id into the dosync of that one campaign.
@@ -315,13 +318,15 @@ func sanitize(err error, key string) string {
 // store is the catalog JSON file. idOf reads the record id. valid returns a client
 // message or an empty string when the row is acceptable. imported is true for ids
 // already recorded in the manifest. owner is the importing session UID for CreatedBy;
-// empty when the environment administrator runs the import.
+// empty when the environment administrator runs the import. kind is the manifest kind of the
+// catalog; it marks the id conflicts of this merge so one of them can be overwritten later.
 type catalogMerge[T any] struct {
 	store    *JSONStore[T]
 	idOf     func(T) string
 	valid    func(T) string
 	imported func(string) bool
 	owner    string
+	kind     string
 }
 
 // importCatalogs writes the selected catalogs in a fixed order.
@@ -332,7 +337,7 @@ func (s *Server) importCatalogs(ctx context.Context, req keitaroImportReq, st *i
 	if req.Networks {
 		n, extra, err := mergeCatalog(ctx, st.res.Networks, catalogMerge[config.AffiliateNetwork]{
 			store: s.cfg.Networks, idOf: func(v config.AffiliateNetwork) string { return v.ID },
-			valid: validNetwork, imported: st.prev.Imported(ktimport.KindNetworks), owner: st.owner,
+			valid: validNetwork, imported: st.prev.Imported(ktimport.KindNetworks), owner: st.owner, kind: ktimport.KindNetworks,
 		})
 		st.losses = append(st.losses, extra...)
 		if err != nil {
@@ -344,7 +349,7 @@ func (s *Server) importCatalogs(ctx context.Context, req keitaroImportReq, st *i
 	if req.Sources {
 		n, extra, err := mergeCatalog(ctx, st.res.Sources, catalogMerge[config.TrafficSource]{
 			store: s.cfg.Sources, idOf: func(v config.TrafficSource) string { return v.ID },
-			valid: validSource, imported: st.prev.Imported(ktimport.KindSources), owner: st.owner,
+			valid: validSource, imported: st.prev.Imported(ktimport.KindSources), owner: st.owner, kind: ktimport.KindSources,
 		})
 		st.losses = append(st.losses, extra...)
 		if err != nil {
@@ -365,7 +370,7 @@ func (s *Server) importCatalogs(ctx context.Context, req keitaroImportReq, st *i
 	if req.Landings {
 		n, extra, err := mergeCatalog(ctx, st.res.Landings, catalogMerge[config.Landing]{
 			store: s.cfg.Landings, idOf: func(v config.Landing) string { return v.ID },
-			valid: validLanding, imported: st.prev.Imported(ktimport.KindLandings), owner: st.owner,
+			valid: validLanding, imported: st.prev.Imported(ktimport.KindLandings), owner: st.owner, kind: ktimport.KindLandings,
 		})
 		st.losses = append(st.losses, extra...)
 		if err != nil {
@@ -377,7 +382,7 @@ func (s *Server) importCatalogs(ctx context.Context, req keitaroImportReq, st *i
 	if req.Offers {
 		n, extra, err := mergeCatalog(ctx, st.res.Offers, catalogMerge[config.Offer]{
 			store: s.cfg.Offers, idOf: func(v config.Offer) string { return v.ID },
-			valid: validOffer, imported: st.prev.Imported(ktimport.KindOffers), owner: st.owner,
+			valid: validOffer, imported: st.prev.Imported(ktimport.KindOffers), owner: st.owner, kind: ktimport.KindOffers,
 		})
 		st.losses = append(st.losses, extra...)
 		if err != nil {
@@ -398,7 +403,7 @@ func (s *Server) mergeDomains(ctx context.Context, st *importState) (int, []ktim
 	defer s.domainMu.Unlock()
 	return mergeCatalog(ctx, st.res.Domains, catalogMerge[config.Domain]{
 		store: s.cfg.Domains, idOf: func(v config.Domain) string { return v.ID },
-		valid: validDomain, imported: st.prev.Imported(ktimport.KindDomains), owner: st.owner,
+		valid: validDomain, imported: st.prev.Imported(ktimport.KindDomains), owner: st.owner, kind: ktimport.KindDomains,
 	})
 }
 
@@ -556,7 +561,7 @@ func mergeCatalog[B any, T any](ctx context.Context, incoming []B, cm catalogMer
 		kept[i] = withOwner(kept[i], cm.owner)
 	}
 	merged, extra := ktimport.MergeByIDReport(existing, kept, cm.idOf, cm.imported)
-	losses = append(losses, extra...)
+	losses = append(losses, markIDConflicts(extra, cm.kind, catalogKeitaroID)...)
 	if err := cm.store.Save(ctx, merged); err != nil {
 		return 0, losses, err
 	}
