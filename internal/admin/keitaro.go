@@ -77,12 +77,74 @@ func (req *keitaroImportReq) forCampaign() string {
 // handleKeitaroStatus reports whether a tracker origin and key are set.
 // It does not call the tracker. The host is the origin's hostname.
 // The key is never written.
+// imported=1 adds imported: the kinds that the transfer actually stored, in
+// keitaroPurgeKindOrder. Kinds with no rows are omitted. Clicks and conversions
+// come from a short warehouse count and are omitted when that count fails.
 func (s *Server) handleKeitaroStatus(w http.ResponseWriter, r *http.Request) {
 	creds := s.keitaroCreds()
-	writeJSON(w, http.StatusOK, map[string]any{
+	body := map[string]any{
 		"configured": creds.configured(),
 		"host":       creds.host(),
-	})
+	}
+	if r.URL.Query().Get("imported") == "1" {
+		kinds, err := s.keitaroImportedKinds(r.Context())
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "save error")
+			return
+		}
+		body["imported"] = kinds
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+// keitaroImportedKinds lists kinds the transfer stored and that a purge can remove.
+// ctx bounds the warehouse count. Manifest kinds are included when their list is not empty.
+// groups is included when the campaign map is not empty. Clicks and conversions are
+// included when the warehouse count for the manifest host, or the settings host, is above zero.
+// A warehouse error omits those two kinds and is not returned. A manifest read error is returned.
+// The result is never nil. The key is not read and not returned.
+func (s *Server) keitaroImportedKinds(ctx context.Context) ([]string, error) {
+	manifest, err := s.loadManifest()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0)
+	add := func(kind string, n int) {
+		if n > 0 {
+			out = append(out, kind)
+		}
+	}
+	groups := len(manifest.Groups)
+	if len(manifest.Campaigns) > groups {
+		groups = len(manifest.Campaigns)
+	}
+	add("groups", groups)
+	add("networks", len(manifest.Networks))
+	add("offers", len(manifest.Offers))
+	add("landings", len(manifest.Landings))
+	add("sources", len(manifest.Sources))
+	add("domains", len(manifest.Domains))
+	add("lists", len(manifest.Lists))
+	add("pages", len(manifest.Pages))
+	add("users", len(manifest.Users))
+	host := manifest.Host
+	if host == "" {
+		host = s.keitaroCreds().host()
+	}
+	if s.cfg.Warehouse != nil && host != "" {
+		cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		events, conv, werr := s.cfg.Warehouse.CountByDomain(cctx, host)
+		cancel()
+		if werr == nil {
+			if conv > 0 {
+				out = append(out, "conversions")
+			}
+			if events > 0 {
+				out = append(out, "clicks")
+			}
+		}
+	}
+	return out, nil
 }
 
 // handleKeitaroCheck checks the tracker key and counts campaigns with one-row page requests,

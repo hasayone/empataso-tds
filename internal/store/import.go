@@ -280,6 +280,20 @@ func (c *CH) InsertConversions(ctx context.Context, rows []ConversionInsert) err
 // either delete fails. If the events delete fails, conversions may already
 // be gone; repeating the call removes whatever remains.
 func (c *CH) PurgeImported(ctx context.Context, domain string) error {
+	return c.PurgeDomainTables(ctx, domain, true, true)
+}
+
+// PurgeDomainTables deletes events and/or conversions for one tracker host.
+// ctx bounds the request. domain is matched against the domain column.
+// events deletes the events table. conversions deletes the conversions table.
+// Both false runs no query and returns nil. A blank domain returns an error
+// and runs no query. Each delete waits until the mutation finishes.
+// Returns an error when domain is empty, the client has no connection, or a
+// delete fails. A failed events delete can leave conversions already removed.
+func (c *CH) PurgeDomainTables(ctx context.Context, domain string, events, conversions bool) error {
+	if !events && !conversions {
+		return nil
+	}
 	domain = strings.TrimSpace(domain)
 	if domain == "" {
 		return fmt.Errorf("clickhouse: empty domain")
@@ -290,11 +304,15 @@ func (c *CH) PurgeImported(ctx context.Context, domain string) error {
 	ctx = clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{
 		"mutations_sync": 1,
 	}))
-	if err := c.conn.Exec(ctx, "ALTER TABLE conversions DELETE WHERE domain = ?", domain); err != nil {
-		return fmt.Errorf("clickhouse: purge conversions: %w", err)
+	if conversions {
+		if err := c.conn.Exec(ctx, "ALTER TABLE conversions DELETE WHERE domain = ?", domain); err != nil {
+			return fmt.Errorf("clickhouse: purge conversions: %w", err)
+		}
 	}
-	if err := c.conn.Exec(ctx, "ALTER TABLE events DELETE WHERE domain = ?", domain); err != nil {
-		return fmt.Errorf("clickhouse: purge events: %w", err)
+	if events {
+		if err := c.conn.Exec(ctx, "ALTER TABLE events DELETE WHERE domain = ?", domain); err != nil {
+			return fmt.Errorf("clickhouse: purge events: %w", err)
+		}
 	}
 	return nil
 }

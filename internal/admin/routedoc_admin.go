@@ -104,7 +104,9 @@ func keitaroRouteDocs() map[string]routeDoc {
 		"POST /api/keitaro/import": {
 			ID: "start_keitaro_import", Summary: "Start the Keitaro transfer job.",
 			Description: "Runs in the background; GET /api/keitaro/job shows the progress. Only one job runs at a time, " +
-				"a second start is 409. A positive campaign_id runs the dosync of that one Keitaro campaign: its streams, " +
+				"a second start is 409 and does not start another job. The same flags refresh catalogs already stored: " +
+				"campaigns, networks, offers and the other checked kinds are loaded again and ids already in the manifest are overwritten. " +
+				"A positive campaign_id runs the dosync of that one Keitaro campaign: its streams, " +
 				"and the offers, landings, networks, traffic source and domain it uses; other campaigns are not changed. " +
 				"Needs the keitaro_import key action. " +
 				"Clicks and conversions need both from and to. With filters_only true only the filters of the streams " +
@@ -121,7 +123,8 @@ func keitaroRouteDocs() map[string]routeDoc {
 				"An admin restart does not end a transfer: when the process starts, a transfer cut by the restart or by a timeout continues by itself from the saved place, at most five restart pickups in a row, and waits while an update is pending. " +
 				"409 while a transfer, a purge, a catch-up or an update is running; 503 when Keitaro or a store is not set up.",
 			RU: docOf("Запуск задачи переноса из Keitaro.",
-				"Работает в фоне; ход виден в GET /api/keitaro/job. Одновременно идёт одна задача, второй запуск вернёт 409. "+
+				"Работает в фоне; ход виден в GET /api/keitaro/job. Одновременно идёт одна задача, второй запуск вернёт 409 и не стартует вторую. "+
+					"Те же флаги актуализируют уже лежащие каталоги: кампании, сети, офферы и остальные отмеченные виды читаются снова, id из манифеста перезаписываются. "+
 					"Положительный campaign_id запускает перенос одной кампании Keitaro: её потоки и оффера, лендинги, "+
 					"сети, источник трафика и домен, которые она использует; остальные кампании не меняются. "+
 					"Нужна галочка ключа keitaro_import. Только для ключа администратора. "+
@@ -139,7 +142,8 @@ func keitaroRouteDocs() map[string]routeDoc {
 					"Перезапуск admin перенос не заканчивает: при старте процесса перенос, оборванный перезапуском или таймаутом, продолжается сам с сохранённого места, не больше пяти подхватов после перезапуска подряд, и ждёт, пока идёт обновление. "+
 					"409, пока идут перенос, чистка, догрузка или обновление; 503, если Keitaro или хранилище не настроены."),
 			UK: docOf("Запуск завдання перенесення з Keitaro.",
-				"Працює у фоні; перебіг видно в GET /api/keitaro/job. Одночасно йде одне завдання, другий запуск поверне 409. "+
+				"Працює у фоні; перебіг видно в GET /api/keitaro/job. Одночасно йде одне завдання, другий запуск поверне 409 і не стартує друге. "+
+					"Ті самі прапорці актуалізують уже збережені каталоги: кампанії, мережі, оффери й інші позначені види читаються знову, id з маніфесту перезаписуються. "+
 					"Додатний campaign_id запускає перенесення однієї кампанії Keitaro: її потоки та оффери, лендінги, "+
 					"мережі, джерело трафіку й домен, які вона використовує; решта кампаній не змінюється. "+
 					"Потрібна галочка ключа keitaro_import. Лише для ключа адміністратора. "+
@@ -171,13 +175,21 @@ func keitaroRouteDocs() map[string]routeDoc {
 		"GET /api/keitaro/status": {
 			ID: "get_keitaro_status", Summary: "Tell whether the Keitaro address and key are set.",
 			Description: "Reads the saved settings and does not call Keitaro. Administrator key only. host is the " +
-				"host name of the saved address; the key is never returned.",
+				"host name of the saved address; the key is never returned. imported=1 adds imported: the kinds the " +
+				"transfer actually stored. Empty kinds are left out. Clicks and conversions are counted for the manifest host.",
 			RU: docOf("Заданы ли адрес и ключ Keitaro.",
 				"Читает сохранённые настройки и не обращается к Keitaro. Только для ключа администратора. "+
-					"host — имя хоста сохранённого адреса; ключ не возвращается никогда."),
+					"host — имя хоста сохранённого адреса; ключ не возвращается никогда. "+
+					"imported=1 добавляет imported: виды, которые перенос реально сохранил. Пустые виды не входят. "+
+					"Клики и конверсии считаются по хосту манифеста."),
 			UK: docOf("Чи задані адреса й ключ Keitaro.",
 				"Читає збережені налаштування й не звертається до Keitaro. Лише для ключа адміністратора. "+
-					"host — ім'я хоста збереженої адреси; ключ не повертається ніколи."),
+					"host — ім'я хоста збереженої адреси; ключ не повертається ніколи. "+
+					"imported=1 додає imported: види, які перенесення реально зберегло. Порожні види не входять. "+
+					"Кліки й конверсії рахуються за хостом маніфесту."),
+			Query: []queryParam{strQ("imported", "1 lists the stored transfer kinds in imported. Any other value is ignored.").
+				loc("1 добавляет список сохранённых видов переноса в imported. Другое значение игнорируется.",
+					"1 додає список збережених видів перенесення в imported. Інше значення ігнорується.")},
 			Response: map[string]any{"configured": true, "host": "tracker.example.com"},
 		},
 		"GET /api/keitaro/settings": cookieDoc("get_keitaro_settings",
@@ -230,29 +242,39 @@ func keitaroRouteDocs() map[string]routeDoc {
 			Errors: []int{http.StatusForbidden, http.StatusBadGateway, http.StatusServiceUnavailable},
 		},
 		"POST /api/keitaro/purge": {
-			ID: "purge_keitaro", Summary: "Remove everything the Keitaro transfer imported.",
-			Description: "Deletes the groups, offers, landings, networks, sources, domains, lists, pages and users named in " +
-				"the transfer manifest, the files of those landings and the imported clicks and conversions of the Keitaro " +
-				"host from the warehouse, then clears the manifest. Records created by hand stay. An empty manifest answers " +
-				"zeros and removes nothing. Needs the keitaro_purge key action and a key that sees every board. " +
+			ID: "purge_keitaro", Summary: "Remove selected kinds the Keitaro transfer imported.",
+			Description: "Body kinds lists what to remove: groups, networks, offers, landings, sources, domains, lists, " +
+				"pages, users, clicks, conversions. Only those kinds are deleted. A missing kinds field removes every kind. " +
+				"An empty kinds list is 400 and removes nothing. An unknown kind is 400 and removes nothing. " +
+				"Catalog rows are the ids in the transfer manifest. clicks and conversions are warehouse rows of the " +
+				"Keitaro host. Records created by hand stay. Certificates are not part of the transfer and are not deleted. " +
+				"Domains and users are removed only when that kind is listed. An empty manifest with no kinds field answers zeros and removes nothing. " +
+				"Needs the keitaro_purge key action and a key that sees every board. " +
 				"409 while a transfer, a catch-up or another purge runs; 502 when the warehouse fails.",
-			RU: docOf("Удаление всего, что принёс перенос из Keitaro.",
-				"Удаляет группы, оффера, лендинги, сети, источники, домены, списки, страницы и пользователей из манифеста "+
-					"переноса, файлы этих лендингов и импортированные клики и конверсии хоста Keitaro из хранилища, затем "+
-					"очищает манифест. Записи, созданные вручную, остаются. Пустой манифест даёт нули и ничего не удаляет. "+
+			RU: docOf("Удаление выбранных видов, которые принёс перенос из Keitaro.",
+				"Тело kinds перечисляет, что снять: groups, networks, offers, landings, sources, domains, lists, "+
+					"pages, users, clicks, conversions. Удаляются только эти виды. Поле kinds без значения снимает все виды. "+
+					"Пустой список kinds — 400, ничего не удаляется. Неизвестный вид — 400, ничего не удаляется. "+
+					"Строки каталогов — id из манифеста переноса. clicks и conversions — строки хранилища хоста Keitaro. "+
+					"Записи, созданные вручную, остаются. Сертификаты к переносу не относятся и не удаляются. Домены и пользователи снимаются, только если этот вид указан. "+
+					"Пустой манифест без поля kinds даёт нули и ничего не удаляет. "+
 					"Нужна галочка ключа keitaro_purge и ключ, который видит все разделы. "+
 					"409, пока идут перенос, догрузка или другая чистка; 502, если хранилище вернуло ошибку."),
-			UK: docOf("Видалення всього, що принесло перенесення з Keitaro.",
-				"Видаляє групи, оффери, лендінги, мережі, джерела, домени, списки, сторінки та користувачів із маніфесту "+
-					"перенесення, файли цих лендінгів і імпортовані кліки та конверсії хоста Keitaro зі сховища, потім "+
-					"очищає маніфест. Записи, створені вручну, залишаються. Порожній маніфест дає нулі й нічого не видаляє. "+
+			UK: docOf("Видалення вибраних видів, які принесло перенесення з Keitaro.",
+				"Тіло kinds перелічує, що зняти: groups, networks, offers, landings, sources, domains, lists, "+
+					"pages, users, clicks, conversions. Видаляються лише ці види. Поле kinds без значення знімає всі види. "+
+					"Порожній список kinds — 400, нічого не видаляється. Невідомий вид — 400, нічого не видаляється. "+
+					"Рядки каталогів — id з маніфесту перенесення. clicks і conversions — рядки сховища хоста Keitaro. "+
+					"Записи, створені вручну, залишаються. Сертифікати до перенесення не належать і не видаляються. Домени й користувачі знімаються, лише якщо цей вид вказано. "+
+					"Порожній маніфест без поля kinds дає нулі й нічого не видаляє. "+
 					"Потрібна галочка ключа keitaro_purge і ключ, який бачить усі розділи. "+
 					"409, поки йдуть перенесення, догрузка або інша чистка; 502, якщо сховище повернуло помилку."),
+			Example:  map[string]any{"kinds": []string{"offers", "networks"}},
 			Response: map[string]any{"removed": keitaroRemoved{
 				Groups: 12, Offers: 14, Landings: 6, Networks: 3, Sources: 2, Domains: 4,
 				Lists: 5, Pages: 2, Users: 1, Events: 48210, Conversions: 903,
 			}},
-			Errors: []int{http.StatusForbidden, http.StatusConflict, http.StatusInternalServerError, http.StatusBadGateway},
+			Errors: []int{http.StatusBadRequest, http.StatusForbidden, http.StatusConflict, http.StatusInternalServerError, http.StatusBadGateway},
 		},
 	}
 }

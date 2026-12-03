@@ -34,9 +34,11 @@ func (c *captureLog) Info(msg string, args ...any) {
 type fakeSink struct {
 	convs   []store.ConversionInsert
 	events  []logbuf.Event
-	purged  []string
-	eventsN int64
-	convN   int64
+	purged       []string
+	purgedEvents []string
+	purgedConvs  []string
+	eventsN      int64
+	convN        int64
 	wmClick time.Time
 	wmConv  time.Time
 }
@@ -53,6 +55,19 @@ func (f *fakeSink) InsertConversions(_ context.Context, rows []store.ConversionI
 
 func (f *fakeSink) PurgeImported(_ context.Context, domain string) error {
 	f.purged = append(f.purged, domain)
+	return nil
+}
+
+// PurgeDomainTables records a selective warehouse delete.
+// domain is the tracker host. events and conversions choose the tables.
+// It returns nil. A blank domain is still recorded so a test can see the call.
+func (f *fakeSink) PurgeDomainTables(_ context.Context, domain string, events, conversions bool) error {
+	if events {
+		f.purgedEvents = append(f.purgedEvents, domain)
+	}
+	if conversions {
+		f.purgedConvs = append(f.purgedConvs, domain)
+	}
 	return nil
 }
 
