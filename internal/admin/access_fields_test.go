@@ -667,7 +667,7 @@ func TestEveryResponseKeyIsClassified(t *testing.T) {
 		"rows": true, "clicks": true, "ready": true, "subs": true, "key": true, "content": true,
 		"truncated": true, "conv_ready": true, "days": true, "series": true,
 		"lines": true, "size": true, "max_lines": true,
-		"enabled": true, "create_apps": true, "postback": true,
+		"enabled": true, "create_apps": true, "link_campaigns": true, "postback": true,
 		"url_masked": true, "available": true, "method": true,
 		"entries": true, "max": true, "ttl_hours": true, "click_ttl_hours": true,
 	}

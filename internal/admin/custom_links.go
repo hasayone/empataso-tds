@@ -102,19 +102,31 @@ func customLinkSlot(key string) (slot int, custom bool) {
 	return n, true
 }
 
-// prepareCustomLinks trims the ten labeled links of g and drops a pair with no address.
+// prepareCustomLinks trims the ten labeled links and the three reserved links of g and drops a
+// pair with no address.
 // g is updated in place. It returns "custom link <key> needs a name" when an address has
 // no name, "custom link <key> name is too long" or "custom link <key> url is invalid"
 // for a bad value, and "" when every slot is empty or a named http(s) address.
 func prepareCustomLinks(g *config.Group) string {
-	for i, slot := range g.CustomLinkSlots() {
+	if msg := prepareLinkSlots(g.CustomLinkSlots(), config.CustomLinkKey); msg != "" {
+		return msg
+	}
+	return prepareLinkSlots(g.ReservedLinkSlots(), config.ReservedLinkKey)
+}
+
+// prepareLinkSlots trims the labeled links of one slot group and drops a pair with no address.
+// slots are the pointers into the campaign and keyOf names slot i (zero-based) in a message.
+// It returns the client message of the first bad slot, or "" when every slot is empty or a
+// named http(s) address.
+func prepareLinkSlots(slots []*config.NamedURL, keyOf func(int) string) string {
+	for i, slot := range slots {
 		name := strings.TrimSpace(slot.Name)
 		rawURL := strings.TrimSpace(slot.URL)
 		if rawURL == "" {
 			*slot = config.NamedURL{}
 			continue
 		}
-		key := config.CustomLinkKey(i)
+		key := keyOf(i)
 		if name == "" {
 			return "custom link " + key + " needs a name"
 		}

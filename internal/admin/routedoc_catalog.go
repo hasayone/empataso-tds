@@ -314,8 +314,11 @@ var catalogDocs = []catalogDoc{
 var campaignSample = map[string]any{
 	"id": "promo", "num": 1, "name": "Spring promo", "status": true, "aliases": []any{"spring"},
 	"redirect": "stop", "uniq_method": "ip", "uniq_seconds": 86400,
-	"custom_url":   map[string]any{"name": "Notion URL", "url": "https://example.com/notion"},
+	"custom_url":   map[string]any{"name": "Brief", "url": "https://example.com/brief"},
 	"custom_url_2": map[string]any{"name": "Bundle ID", "url": "https://example.com/app"},
+	"change_me_1":  map[string]any{"name": "Notion URL", "url": "https://example.com/notion"},
+	"change_me_2":  map[string]any{"name": "App URL", "url": "https://play.google.com/store/apps/details?id=com.example.app"},
+	"change_me_3":  map[string]any{"name": "Console URL", "url": "https://example.com/console"},
 	"streams":      []any{map[string]any{"name": "Default", "status": true}},
 }
 
@@ -342,16 +345,19 @@ func campaignCoreDocs() map[string]routeDoc {
 		"GET /api/groups": {
 			ID: "list_campaigns", Summary: "List campaigns.", MCP: mcpRead,
 			Description: "Returns every campaign (group) the caller may see, with its streams. " +
-				"Labeled links are custom_url and custom_url_2 through custom_url_10, each {name, url}, omitted when empty.",
+				"Labeled links are custom_url and custom_url_2 through custom_url_10, each {name, url}, omitted when empty. " +
+				"change_me_1 (Notion URL), change_me_2 (App URL) and change_me_3 (Console URL) are the reserved links of the checker binding, also {name, url}; they take none of the ten slots.",
 			RU: docText{
 				Summary: "Список кампаний.",
 				Description: "Возвращает все кампании (группы), доступные вызывающему, вместе с потоками. " +
-					"Свои ссылки — custom_url и custom_url_2 … custom_url_10, у каждой {name, url}; пустая пара не пишется.",
+					"Свои ссылки — custom_url и custom_url_2 … custom_url_10, у каждой {name, url}; пустая пара не пишется. " +
+					"change_me_1 (Notion URL), change_me_2 (App URL) и change_me_3 (Console URL) — зарезервированные ссылки привязки к чекеру, тоже {name, url}; они не занимают ни один из десяти слотов.",
 			},
 			UK: docText{
 				Summary: "Список кампаній.",
 				Description: "Повертає всі кампанії (групи), доступні викликачу, разом із потоками. " +
-					"Власні посилання — custom_url і custom_url_2 … custom_url_10, у кожного {name, url}; порожня пара не пишеться.",
+					"Власні посилання — custom_url і custom_url_2 … custom_url_10, у кожного {name, url}; порожня пара не пишеться. " +
+					"change_me_1 (Notion URL), change_me_2 (App URL) і change_me_3 (Console URL) — зарезервовані посилання прив'язки до чекера, теж {name, url}; вони не займають жоден із десяти слотів.",
 			},
 			Query: []queryParam{
 				strQ("shared", "1 returns {groups, lists, refs}: every long list filter of a stream (1 KB of text or more) is cut down to its flag, "+
@@ -440,7 +446,9 @@ func campaignCoreDocs() map[string]routeDoc {
 			},
 			Body: objectBody("Campaign record. Key fields: id, name, status (boolean), aliases, redirect, uniq_method (legacy ip or cookie), " +
 				"uniq_by (ip or ip_ua), uniq_cookie (boolean), uniq_seconds, weight (boolean), streams (list of streams with name, on, rules and out). " +
-				"custom_url and custom_url_2 through custom_url_10 are labeled links {name, url}. name is required when url is set. An empty pair is omitted. custom_url_11 and custom_url2 without the underscore are rejected."),
+				"custom_url and custom_url_2 through custom_url_10 are labeled links {name, url}. name is required when url is set. An empty pair is omitted. custom_url_11 and custom_url2 without the underscore are rejected. " +
+				"change_me_1 (Notion URL), change_me_2 (App URL) and change_me_3 (Console URL) are reserved {name, url} links that the checker binding fills; while the binding is on (link_campaigns in the checker settings) " +
+				"a different pair answers 400, an empty one keeps the stored pair, and when it is off they are edited like custom_url."),
 			Example:  campaignSample,
 			Response: catalogSavedAnswer,
 			Errors:   []int{400, 403, 404, 409, 413, 500, 503},

@@ -441,6 +441,9 @@ type groupWrite struct {
 	// relinked, when set, receives the campaigns whose destinations saveGroups moved from the old
 	// tracker to a campaign of this panel (see relinkNewCampaigns), so the caller can report them.
 	relinked *[]config.Group
+	// checkerSync marks the write of the checker binding, the only one that may change the reserved
+	// links change_me_1…change_me_3 while the binding is on (see guardReservedLinks).
+	checkerSync bool
 }
 
 // saveGroups checks and saves the candidate campaign list; every campaign write ends here.
@@ -455,7 +458,14 @@ type groupWrite struct {
 // A campaign added by this write, such as a copy, whose destination is still a link of the old tracker
 // is sent to that campaign in this panel first (relinkNewCampaigns). A restore and an assistant write
 // keep their destinations as given.
+// While the checker binding is on, a write other than the binding's own and a restore may not change
+// the reserved links (guardReservedLinks): such a change is 400.
 func (s *Server) saveGroups(ctx context.Context, v viewer, stored, groups []config.Group, gw groupWrite) (int, string) {
+	if !gw.restore && !gw.checkerSync {
+		if msg := s.guardReservedLinks(stored, groups); msg != "" {
+			return http.StatusBadRequest, msg
+		}
+	}
 	if !gw.restore && gw.exp == nil {
 		rows := relinkNewCampaigns(v, stored, groups, s.keitaroCreds().host())
 		if gw.relinked != nil {

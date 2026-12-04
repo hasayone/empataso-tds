@@ -7,15 +7,15 @@ func checkerRouteDocs() map[string]routeDoc {
 	return map[string]routeDoc{
 		"GET /api/checker/settings": cookieDoc("get_checker_settings",
 			docOf("Get the checker integration settings.",
-				"Returns base_url, tenant_id, has_token, enabled, create_apps, admin_url, app_url, locales, default_locales, "+
+				"Returns base_url, tenant_id, has_token, enabled, create_apps, link_campaigns, admin_url, app_url, locales, default_locales, "+
 					"postback_url, postback_default, postback_method, has_postback_token, paused and the queue counters; the tokens are never returned. "+
 					"error is set when the saved file could not be used."),
 			docOf("Настройки интеграции с чекером.",
-				"Возвращает base_url, tenant_id, has_token, enabled, create_apps, admin_url, app_url, locales, default_locales, "+
+				"Возвращает base_url, tenant_id, has_token, enabled, create_apps, link_campaigns, admin_url, app_url, locales, default_locales, "+
 					"postback_url, postback_default, postback_method, has_postback_token, paused и счётчики очереди; токены не возвращаются никогда. "+
 					"error задан, если сохранённый файл не удалось использовать."),
 			docOf("Налаштування інтеграції з чекером.",
-				"Повертає base_url, tenant_id, has_token, enabled, create_apps, admin_url, app_url, locales, default_locales, "+
+				"Повертає base_url, tenant_id, has_token, enabled, create_apps, link_campaigns, admin_url, app_url, locales, default_locales, "+
 					"postback_url, postback_default, postback_method, has_postback_token, paused і лічильники черги; токени не повертаються ніколи. "+
 					"error заданий, якщо збережений файл не вдалося використати.")),
 		"PUT /api/checker/settings": cookieDoc("put_checker_settings",
@@ -54,11 +54,11 @@ func checkerRouteDocs() map[string]routeDoc {
 				"Тіло: confirm, рівний true, інакше 400. Заповнюється лише порожній ключ; заповнений і запис, що надсилається або вже зв'язаний, лишаються. Один запис файлу. Відповідь: filled, kept і no_key. Працює й за вимкненої інтеграції; запитів назовні немає.")),
 		"GET /api/checker/status": cookieDoc("get_checker_status",
 			docOf("Tell whether the checker block and the checker postback are offered.",
-				"Returns enabled, create_apps and postback with available, method and url_masked; the token in url_masked is hidden."),
+				"Returns enabled, create_apps, link_campaigns (true only while the campaign binding is in force) and postback with available, method and url_masked; the token in url_masked is hidden."),
 			docOf("Показ блока чекера и постбека чекера.",
-				"Возвращает enabled, create_apps и postback с available, method и url_masked; токен в url_masked скрыт."),
+				"Возвращает enabled, create_apps, link_campaigns (true только пока привязка кампаний действует) и postback с available, method и url_masked; токен в url_masked скрыт."),
 			docOf("Показ блока чекера і постбеку чекера.",
-				"Повертає enabled, create_apps і postback з available, method і url_masked; токен у url_masked приховано.")),
+				"Повертає enabled, create_apps, link_campaigns (true лише поки прив'язка кампаній діє) і postback з available, method і url_masked; токен у url_masked приховано.")),
 		"GET /api/checker/consoles": cookieDoc("list_checker_consoles",
 			docOf("List the consoles of the checker.",
 				"Returns [{id, name}] kept for ten minutes. 409 while the integration is off; 502 with the text of the checker when the call fails."),
@@ -100,5 +100,21 @@ func checkerRouteDocs() map[string]routeDoc {
 				"Один GET к чекеру, не чаще раза в минуту на кампанию: внутри минуты 429 с retry_after. 409, если запись не связана с текущим чекером или интеграция выключена; 502 с текстом чекера. Ответ как у GET."),
 			docOf("Читання статусу зв'язаного застосунку в чекері.",
 				"Один GET до чекера, не частіше разу на хвилину на кампанію: усередині хвилини 429 з retry_after. 409, якщо запис не зв'язаний із поточним чекером або інтеграція вимкнена; 502 з текстом чекера. Відповідь як у GET.")),
+		"POST /api/checker/apps/{group}/sync": cookieDoc("sync_checker_app_links",
+			docOf("Copy the addresses of the checker application into the reserved links of a campaign.",
+				"The campaign page calls it on entry. It does nothing while link_campaigns is off or the campaign has no record linked to the current checker. "+
+					"Otherwise change_me_1 (Notion URL, the notion_url of the record), change_me_2 (App URL, the Google Play page of the bundle) and change_me_3 (Console URL, the address of the console) "+
+					"are written, each only when it has a value; custom_url … custom_url_10, clicks and conversions are not touched. The save is the one of PUT /api/groups/{id}. "+
+					"Answers {active, changed, links}; 403 without the right to change the campaign, 404 for a missing or hidden one."),
+			docOf("Перенос адресов приложения чекера в зарезервированные ссылки кампании.",
+				"Страница кампании вызывает его при входе. Ничего не делает, пока link_campaigns выключен или у кампании нет записи, связанной с текущим чекером. "+
+					"Иначе пишутся change_me_1 (Notion URL, notion_url записи), change_me_2 (App URL, страница Google Play по bundle) и change_me_3 (Console URL, адрес консоли), "+
+					"каждая только если есть значение; custom_url … custom_url_10, клики и конверсии не трогаются. Сохранение — то же, что у PUT /api/groups/{id}. "+
+					"Ответ {active, changed, links}; 403 без права менять кампанию, 404 для отсутствующей или скрытой."),
+			docOf("Перенесення адрес застосунку чекера в зарезервовані посилання кампанії.",
+				"Сторінка кампанії викликає його під час входу. Нічого не робить, поки link_campaigns вимкнено або в кампанії немає запису, зв'язаного з поточним чекером. "+
+					"Інакше пишуться change_me_1 (Notion URL, notion_url запису), change_me_2 (App URL, сторінка Google Play за bundle) і change_me_3 (Console URL, адреса консолі), "+
+					"кожне лише коли є значення; custom_url … custom_url_10, кліки й конверсії не чіпаються. Збереження — те саме, що в PUT /api/groups/{id}. "+
+					"Відповідь {active, changed, links}; 403 без права змінювати кампанію, 404 для відсутньої або прихованої.")),
 	}
 }

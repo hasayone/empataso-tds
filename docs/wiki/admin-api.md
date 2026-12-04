@@ -480,6 +480,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 - `POST /api/api-keys/{id}/rotate` — Замена секрета API-ключа.
 - `POST /api/checker/apps/{group}/create` — Постановка в очередь создания приложения кампании в чекере.
 - `POST /api/checker/apps/{group}/refresh` — Чтение статуса связанного приложения в чекере.
+- `POST /api/checker/apps/{group}/sync` — Перенос адресов приложения чекера в зарезервированные ссылки кампании.
 - `POST /api/checker/keywords/fill` — Заполнение пустых ключей кампаний по их названиям.
 - `POST /api/checker/test` — Проверка связи с чекером.
 - `POST /api/cloudflare/test` — Проверка токена Cloudflare и подсчёт зон аккаунта.

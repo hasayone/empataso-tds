@@ -271,6 +271,7 @@ var writeRouteGuard = map[string]string{
 	"PUT /api/checker/apps/{group}":             "keyword, bundle, notion and console are stored as data and never expanded",
 	"POST /api/checker/apps/{group}/create":     "queues the stored record; no template",
 	"POST /api/checker/apps/{group}/refresh":    "reads the checker status; stores no template",
+	"POST /api/checker/apps/{group}/sync":       "writes the Notion, Play and console addresses of the stored record into change_me_1…3 through commitGroups, which runs hiddenMacroUse for the caller",
 }
 
 func TestEveryWriteRouteIsInventoried(t *testing.T) {

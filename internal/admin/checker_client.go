@@ -500,10 +500,12 @@ func (c *checkerClient) appByID(ctx context.Context, prio checkerPrio, id string
 }
 
 // checkerConsole is one console offered for the choice: the id the checker takes in
-// console_developer_id and the name to show.
+// console_developer_id and the name to show. URL is the address of the console page the
+// checker keeps; it is read for the Console URL of a campaign and is not part of the JSON answer.
 type checkerConsole struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	URL  string `json:"-"`
 }
 
 // consoles calls GET /api/consoles?per_page=200.
@@ -540,7 +542,7 @@ func (c *checkerClient) consoles(ctx context.Context, prio checkerPrio) ([]check
 		if d.Name != nil && strings.TrimSpace(*d.Name) != "" {
 			name = strings.TrimSpace(*d.Name)
 		}
-		out = append(out, checkerConsole{ID: id, Name: name})
+		out = append(out, checkerConsole{ID: id, Name: name, URL: strings.TrimSpace(d.URL)})
 	}
 	return out, nil
 }

@@ -384,11 +384,11 @@ eq([host.innerHTML.includes('placeholder=""'), host.innerHTML.includes('chk.paus
 reset(); answers['GET /api/checker/settings'] = settings; answers['PUT /api/checker/settings'] = {};
 await checkerPanel(host, live);
 els['#ck-enabled'] = {checked:false}; els['#ck-url'] = {value:' https://y.checkmy.store '}; els['#ck-tenant'] = {value:'t1'}; els['#ck-token'] = {value:' test-token '};
-els['#ck-create'] = {checked:true}; els['#ck-admin'] = {value:'https://adm.example'}; els['#ck-appurl'] = {value:'https://y.checkmy.store/apps/{id}'}; els['#ck-locales'] = {value:' af \n\n ru-RU \n'};
+els['#ck-create'] = {checked:true}; els['#ck-link'] = {checked:true}; els['#ck-admin'] = {value:'https://adm.example'}; els['#ck-appurl'] = {value:'https://y.checkmy.store/apps/{id}'}; els['#ck-locales'] = {value:' af \n\n ru-RU \n'};
 els['#ck-pburl'] = {value:' https://y.checkmy.store/track?status={checker_status} '}; els['#ck-pbmethod'] = {value:'POST'}; els['#ck-pbtoken'] = {value:' test-token '};
 await click('#ck-save');
 const put = calls.find(c => c[0] === 'PUT');
-eq(put, ['PUT', '/api/checker/settings', {enabled:false, base_url:'https://y.checkmy.store', tenant_id:'t1', token:'test-token', create_apps:true, admin_url:'https://adm.example', app_url:'https://y.checkmy.store/apps/{id}', locales:['af', 'ru-RU'],
+eq(put, ['PUT', '/api/checker/settings', {enabled:false, base_url:'https://y.checkmy.store', tenant_id:'t1', token:'test-token', create_apps:true, link_campaigns:true, admin_url:'https://adm.example', app_url:'https://y.checkmy.store/apps/{id}', locales:['af', 'ru-RU'],
   postback_url:'https://y.checkmy.store/track?status={checker_status}', postback_method:'POST', postback_token:'test-token'}], 'save sends the typed values, the locale list and the postback fields');
 eq(host.events, ['checker'], 'the integrations page is told to read the badge');
 

@@ -67,6 +67,20 @@ func CustomLinkKey(i int) string {
 	return "custom_url_" + strconv.Itoa(i+1)
 }
 
+// ReservedLinkNames are the labels of the three reserved campaign links, in slot order:
+// change_me_1 is the Notion page of the application, change_me_2 its app page and
+// change_me_3 the console the application lives in.
+var ReservedLinkNames = [3]string{"Notion URL", "App URL", "Console URL"}
+
+// ReservedLinkKey is the JSON name of reserved link slot i.
+// i is zero-based: 0 is change_me_1 and 2 is change_me_3. An i outside 0…2 returns change_me_1.
+func ReservedLinkKey(i int) string {
+	if i < 0 || i >= len(ReservedLinkNames) {
+		i = 0
+	}
+	return "change_me_" + strconv.Itoa(i+1)
+}
+
 // Group is a group of streams.
 // Empty optional fields are omitted from JSON. ID, Name and Status are always written.
 type Group struct {
@@ -168,7 +182,22 @@ type Group struct {
 	CustomURL9  NamedURL `json:"custom_url_9,omitzero"`
 	CustomURL10 NamedURL `json:"custom_url_10,omitzero"`
 
+	// ChangeMe1, ChangeMe2 and ChangeMe3 are the reserved links the checker binding fills:
+	// the Notion URL, the App URL and the Console URL of the application tied to the campaign.
+	// They do not take the ten custom_url slots. While the binding is on the server refuses a
+	// manual change; an empty pair is omitted. The engine does not read them.
+	ChangeMe1 NamedURL `json:"change_me_1,omitzero"`
+	ChangeMe2 NamedURL `json:"change_me_2,omitzero"`
+	ChangeMe3 NamedURL `json:"change_me_3,omitzero"`
+
 	Streams []Stream `json:"streams"`
+}
+
+// ReservedLinkSlots returns the three reserved links of g, change_me_1 first.
+// The pointers address the fields of g, so a write is kept on g.
+// It does not fail. g must not be nil.
+func (g *Group) ReservedLinkSlots() []*NamedURL {
+	return []*NamedURL{&g.ChangeMe1, &g.ChangeMe2, &g.ChangeMe3}
 }
 
 // CustomLinkSlots returns the ten labeled links of g, custom_url first.

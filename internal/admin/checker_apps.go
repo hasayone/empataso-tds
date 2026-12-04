@@ -271,7 +271,7 @@ func (s *Server) checkerAnswer(g config.Group, set checkerSettings) checkerAppAn
 	rec, has := s.checker.apps[g.ID]
 	last := s.checker.refresh[g.ID]
 	s.checker.mu.Unlock()
-	ans := checkerAppAnswer{Integration: checkerIntegration{Enabled: set.Enabled, CreateApps: set.CreateApps}}
+	ans := checkerAppAnswer{Integration: set.integration()}
 	pre := checkerPrefill{Keyword: checkerKeywordFromName(g.Name), BundleID: checkerBundleFromName(g.Name)}
 	if has {
 		ans.App = &rec
@@ -647,22 +647,33 @@ func (s *Server) handleCheckerConsoles(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, msgCheckerDisabled)
 		return
 	}
-	c := &s.checker
-	c.consolesMu.Lock()
-	defer c.consolesMu.Unlock()
-	if key := set.tenantKey(); c.consoles != nil && c.consolesKey == key && s.checkerNow().Sub(c.consolesAt) < checkerConsolesTTL {
-		writeJSON(w, http.StatusOK, c.consoles)
-		return
-	}
 	ctx, cancel := context.WithTimeout(r.Context(), checkerTestTimeout)
 	defer cancel()
-	list, err := s.newCheckerClient(set).consoles(ctx, prioUser)
+	list, err := s.checkerConsoleList(ctx, set)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	c.consoles, c.consolesKey, c.consolesAt = list, set.tenantKey(), s.checkerNow()
 	writeJSON(w, http.StatusOK, list)
+}
+
+// checkerConsoleList returns the consoles of the checker for the connection of set.
+// The list is kept for ten minutes per connection; a fresh list is read with
+// GET /api/consoles?per_page=200 through the request gate as a user action.
+// ctx bounds the call. It returns the *checkerError of a failed call.
+func (s *Server) checkerConsoleList(ctx context.Context, set checkerSettings) ([]checkerConsole, error) {
+	c := &s.checker
+	c.consolesMu.Lock()
+	defer c.consolesMu.Unlock()
+	if key := set.tenantKey(); c.consoles != nil && c.consolesKey == key && s.checkerNow().Sub(c.consolesAt) < checkerConsolesTTL {
+		return c.consoles, nil
+	}
+	list, err := s.newCheckerClient(set).consoles(ctx, prioUser)
+	if err != nil {
+		return nil, err
+	}
+	c.consoles, c.consolesKey, c.consolesAt = list, set.tenantKey(), s.checkerNow()
+	return list, nil
 }
 
 // checkerPruneOrphans drops the records of deleted campaigns that were last changed more than 30

@@ -97,6 +97,10 @@ ok(!two.includes('Bundle ID2') && !two.includes('example.com/app2'), 'the second
 ok(!two.includes('<a '), 'the first line inside the button is not a nested link');
 ok(customLinksHead({custom_url_2:{name:'Only', url:'https://example.com/o'}}).includes('<a href="https://example.com/o"'), 'one filled slot past the first is still one line');
 eq(customLinksHead({}), '', 'no link, no header');
+const reserved = customURLList({custom_url:{name:'Mine', url:'https://example.com/m'}, change_me_2:{name:'', url:'https://play.example/app'}, change_me_1:{name:'Notion URL', url:'https://notion.example/p'}, change_me_3:{name:'Console URL', url:''}});
+eq(reserved.map(x => x.key + '=' + x.name).join(','), 'custom_url=Mine,change_me_1=Notion URL,change_me_2=App URL', 'reserved links follow the ten slots, a nameless one shows its default name, an empty one is left out');
+const onlyReserved = customLinksHead({change_me_1:{name:'Notion URL', url:'https://notion.example/p'}});
+ok(onlyReserved.includes('Notion URL</span> - ') && onlyReserved.includes('<a href="https://notion.example/p"'), 'a reserved link reads like a custom one: name, dash, address');
 ok(customLinkEditRow(2, 'Bundle ID2', 'https://example.com/app2').includes('<span class="curl-key mono">custom_url_2</span>'), 'editor shows the read-only key custom_url_2');
 if (failed) process.exit(1);
 `

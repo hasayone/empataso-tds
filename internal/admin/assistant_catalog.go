@@ -48,6 +48,17 @@ type aiCampaignRow struct {
 	CustomURL8  config.NamedURL `json:"custom_url_8,omitzero"`
 	CustomURL9  config.NamedURL `json:"custom_url_9,omitzero"`
 	CustomURL10 config.NamedURL `json:"custom_url_10,omitzero"`
+	// ChangeMe1, ChangeMe2 and ChangeMe3 are the reserved links of the checker binding: the Notion URL,
+	// the App URL and the Console URL. An empty pair is omitted. They are the same keys as on the campaign.
+	ChangeMe1 config.NamedURL `json:"change_me_1,omitzero"`
+	ChangeMe2 config.NamedURL `json:"change_me_2,omitzero"`
+	ChangeMe3 config.NamedURL `json:"change_me_3,omitzero"`
+}
+
+// reservedSlots returns the three reserved-link fields of row, change_me_1 first.
+// The pointers address the fields of row. It does not fail.
+func (row *aiCampaignRow) reservedSlots() []*config.NamedURL {
+	return []*config.NamedURL{&row.ChangeMe1, &row.ChangeMe2, &row.ChangeMe3}
 }
 
 // customSlots returns the ten labeled-link fields of row, custom_url first.
@@ -81,6 +92,11 @@ func (v aiCampaignView) rows(groups []config.Group) []any {
 		dst := row.customSlots()
 		for i := range dst {
 			*dst[i] = *src[i]
+		}
+		rsrc := g.ReservedLinkSlots()
+		rdst := row.reservedSlots()
+		for i := range rdst {
+			*rdst[i] = *rsrc[i]
 		}
 		out = append(out, row)
 	}

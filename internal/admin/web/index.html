@@ -14654,7 +14654,7 @@ en:{
 'ai.chat.err.update_pending':'An update is in progress. Operations are paused.',
 // ai.chat end
 // checker begin
-'int.name.checker':'CheckMy.Store','chk.grp.link':'Connection','chk.grp.apps':'Apps','int.desc.checker':'Create apps in the checker from campaigns and follow their status','chk.intro':'Checker (Check My Store). The token lets the admin find and create apps and read their status. Nothing is sent while the integration is off.','chk.enabled':'Integration enabled','chk.url':'Checker address','chk.url.hint':'Subdomain of your tenant in the checker','chk.tenant':'X-Tenant-ID','chk.tenant.hint':'Tenant id sent with every request','chk.token':'API token','chk.token.saved':'token saved','chk.create':'Create apps','chk.create.hint':'When off, queued apps wait and nothing is sent','chk.admin_url':'Admin address','chk.admin_url.hint':'For the Keitaro link field of the app; empty: not sent','chk.app_url':'App page address','chk.app_url.hint':'Address of the app card, {id} is the app id; empty: no link','chk.locales':'Locales','chk.locales.hint':'One per line. Empty: the default list is used','chk.locales.default':'Default: {list}','chk.test':'Check','chk.test.ok':'ok, token of {who}','chk.test.fail':'Check failed','chk.paused':'The queue is paused: the checker refused the token. Save the settings to resume.','chk.file.err':'Settings file error','chk.err.load':'Checker settings are unavailable','chk.err.disabled':'The integration is turned off','chk.queue.queued':'Queued','chk.queue.errors':'Errors','chk.queue.hour':'Created in the last hour','chk.keys.title':'Campaign keys','chk.keys.hint':'The key is the part of the campaign name before the first “ -”. Keys already filled stay as they are. Nothing is sent to the checker.','chk.keys.preview':'Preview','chk.keys.fill':'Fill','chk.keys.summary':'Will be filled: {fill}, already filled: {keep}, no key: {no_key}','chk.keys.col.key':'Key','chk.keys.col.n':'Campaigns','chk.keys.col.num':'No.','chk.keys.col.name':'Campaign','chk.keys.sample':'Examples','chk.keys.fill.title':'Fill campaign keys?','chk.keys.fill.ask':'Empty keys of {n} campaigns are filled from their names. Filled keys stay as they are.','chk.keys.filled':'Filled: {filled}, kept: {kept}, no key: {no_key}','chk.app.title':'App in the checker','chk.app.keyword':'Key','chk.app.bundle':'Bundle ID','chk.app.notion':'Notion link (optional)','chk.app.console':'Console','chk.app.console.none':'Not chosen','chk.app.fromname':'From the campaign name','chk.app.name':'App name: {name}','chk.app.create':'Create in the checker','chk.app.retry':'Retry','chk.app.queued.ok':'Queued for the checker','chk.app.off':'Creating apps is turned off by the administrator, the record waits.','chk.app.foreign':'Linked to another checker.','chk.app.relink':'Link again','chk.app.fullname':'Name','chk.app.status':'Status','chk.app.status_at':'Status time','chk.app.open':'Open in the checker','chk.refresh':'Refresh','chk.app.existed':'The app was already in the checker, keys were not added.','chk.app.keys':'Keys sent: {n}','chk.app.wait':'Wait {n} s before the next refresh','chk.state.draft':'Draft','chk.state.queued':'In the queue','chk.state.sending':'Sending','chk.state.linked':'Linked','chk.state.error':'Error','chk.new.create':'Create in the checker on save','chk.new.hint':'The app is created after the campaign is saved. An empty key and bundle are taken from the campaign name.','chk.new.fail':'Checker: {err}','chk.st.live':'Active','chk.st.paused':'Paused','chk.st.pending_ban':'Pending ban','chk.st.banned':'Banned','chk.st.rejected':'Rejected','chk.st.archived':'Archived','chk.st.blocked':'Blocked','chk.st.store_watch':'Awaiting release','chk.st.keyword_match':'Keyword match','chk.st.content':'Content','chk.pb.section':'Postback to the checker','chk.pb.url':'Postback address','chk.pb.url.hint':'{checker_token} is the place of the tracking token, {checker_status} becomes lead, sale or rejected; tracker macros such as {subid} and {sub_id_1} work too. Empty: the default address is used','chk.pb.method':'Method','chk.pb.token':'Tracking token','chk.pb.token.hint':'Goes into {checker_token}; never shown again','chk.pb.title':'Checker','chk.pb.hint':'Ready postback of the integration: pick what to send. Address and method are set in the integration.',
+'int.name.checker':'CheckMy.Store','chk.grp.link':'Connection','chk.grp.apps':'Apps','int.desc.checker':'Create apps in the checker from campaigns and follow their status','chk.intro':'Checker (Check My Store). The token lets the admin find and create apps and read their status. Nothing is sent while the integration is off.','chk.enabled':'Integration enabled','chk.url':'Checker address','chk.url.hint':'Subdomain of your tenant in the checker','chk.tenant':'X-Tenant-ID','chk.tenant.hint':'Tenant id sent with every request','chk.token':'API token','chk.token.saved':'token saved','chk.create':'Create apps','chk.create.hint':'When off, queued apps wait and nothing is sent','chk.link':'Bind campaigns to apps','chk.link.hint':'On: opening a campaign copies the Notion, app and console addresses of its app into the links change_me_1, change_me_2 and change_me_3 and locks them. A campaign is tied to the app of its record: found by bundle, or created with the Keitaro link «Admin address» to the campaign. Off: nothing is synced, the fields can be edited, saved values stay.','lnk.reserved':'Checker links','lnk.reserved.locked':'Filled from the checker while binding is on; read-only.','chk.admin_url':'Admin address','chk.admin_url.hint':'For the Keitaro link field of the app; empty: not sent','chk.app_url':'App page address','chk.app_url.hint':'Address of the app card, {id} is the app id; empty: no link','chk.locales':'Locales','chk.locales.hint':'One per line. Empty: the default list is used','chk.locales.default':'Default: {list}','chk.test':'Check','chk.test.ok':'ok, token of {who}','chk.test.fail':'Check failed','chk.paused':'The queue is paused: the checker refused the token. Save the settings to resume.','chk.file.err':'Settings file error','chk.err.load':'Checker settings are unavailable','chk.err.disabled':'The integration is turned off','chk.queue.queued':'Queued','chk.queue.errors':'Errors','chk.queue.hour':'Created in the last hour','chk.keys.title':'Campaign keys','chk.keys.hint':'The key is the part of the campaign name before the first “ -”. Keys already filled stay as they are. Nothing is sent to the checker.','chk.keys.preview':'Preview','chk.keys.fill':'Fill','chk.keys.summary':'Will be filled: {fill}, already filled: {keep}, no key: {no_key}','chk.keys.col.key':'Key','chk.keys.col.n':'Campaigns','chk.keys.col.num':'No.','chk.keys.col.name':'Campaign','chk.keys.sample':'Examples','chk.keys.fill.title':'Fill campaign keys?','chk.keys.fill.ask':'Empty keys of {n} campaigns are filled from their names. Filled keys stay as they are.','chk.keys.filled':'Filled: {filled}, kept: {kept}, no key: {no_key}','chk.app.title':'App in the checker','chk.app.keyword':'Key','chk.app.bundle':'Bundle ID','chk.app.notion':'Notion link (optional)','chk.app.console':'Console','chk.app.console.none':'Not chosen','chk.app.fromname':'From the campaign name','chk.app.name':'App name: {name}','chk.app.create':'Create in the checker','chk.app.retry':'Retry','chk.app.queued.ok':'Queued for the checker','chk.app.off':'Creating apps is turned off by the administrator, the record waits.','chk.app.foreign':'Linked to another checker.','chk.app.relink':'Link again','chk.app.fullname':'Name','chk.app.status':'Status','chk.app.status_at':'Status time','chk.app.open':'Open in the checker','chk.refresh':'Refresh','chk.app.existed':'The app was already in the checker, keys were not added.','chk.app.keys':'Keys sent: {n}','chk.app.wait':'Wait {n} s before the next refresh','chk.state.draft':'Draft','chk.state.queued':'In the queue','chk.state.sending':'Sending','chk.state.linked':'Linked','chk.state.error':'Error','chk.new.create':'Create in the checker on save','chk.new.hint':'The app is created after the campaign is saved. An empty key and bundle are taken from the campaign name.','chk.new.fail':'Checker: {err}','chk.st.live':'Active','chk.st.paused':'Paused','chk.st.pending_ban':'Pending ban','chk.st.banned':'Banned','chk.st.rejected':'Rejected','chk.st.archived':'Archived','chk.st.blocked':'Blocked','chk.st.store_watch':'Awaiting release','chk.st.keyword_match':'Keyword match','chk.st.content':'Content','chk.pb.section':'Postback to the checker','chk.pb.url':'Postback address','chk.pb.url.hint':'{checker_token} is the place of the tracking token, {checker_status} becomes lead, sale or rejected; tracker macros such as {subid} and {sub_id_1} work too. Empty: the default address is used','chk.pb.method':'Method','chk.pb.token':'Tracking token','chk.pb.token.hint':'Goes into {checker_token}; never shown again','chk.pb.title':'Checker','chk.pb.hint':'Ready postback of the integration: pick what to send. Address and method are set in the integration.',
 // checker end
 },
 ru:{
@@ -14755,7 +14755,7 @@ ru:{
 'ai.chat.err.update_pending':'Идёт обновление. Операции приостановлены.',
 // ai.chat end
 // checker begin
-'int.name.checker':'CheckMy.Store','chk.grp.link':'Подключение','chk.grp.apps':'Приложения','int.desc.checker':'Создавать приложения в чекере из кампаний и следить за их статусом','chk.intro':'Чекер (Check My Store). Токен позволяет админке искать и создавать приложения и читать их статус. Пока интеграция выключена, ничего не отправляется.','chk.enabled':'Интеграция включена','chk.url':'Адрес чекера','chk.url.hint':'Поддомен вашего тенанта в чекере','chk.tenant':'X-Tenant-ID','chk.tenant.hint':'Идентификатор тенанта, уходит с каждым запросом','chk.token':'API-токен','chk.token.saved':'токен сохранён','chk.create':'Создавать приложения','chk.create.hint':'Когда выключено, записи в очереди ждут и ничего не отправляется','chk.admin_url':'Адрес админки','chk.admin_url.hint':'Для поля «Посилання Keitaro» приложения; пусто — не отправляется','chk.app_url':'Адрес карточки приложения','chk.app_url.hint':'Адрес карточки, {id} — id приложения; пусто — без ссылки','chk.locales':'Локали','chk.locales.hint':'По одной на строку. Пусто — берётся список по умолчанию','chk.locales.default':'По умолчанию: {list}','chk.test':'Проверить','chk.test.ok':'ок, токен: {who}','chk.test.fail':'Проверка не прошла','chk.paused':'Очередь на паузе: чекер отклонил токен. Сохраните настройки, чтобы продолжить.','chk.file.err':'Ошибка файла настроек','chk.err.load':'Настройки чекера недоступны','chk.err.disabled':'Интеграция выключена','chk.queue.queued':'В очереди','chk.queue.errors':'Ошибок','chk.queue.hour':'Создано за час','chk.keys.title':'Ключи кампаний','chk.keys.hint':'Ключ — часть названия кампании до первого « -». Уже заполненные ключи не меняются. В чекер ничего не отправляется.','chk.keys.preview':'Предпросмотр','chk.keys.fill':'Заполнить','chk.keys.summary':'Будет заполнено: {fill}, уже заполнено: {keep}, без ключа: {no_key}','chk.keys.col.key':'Ключ','chk.keys.col.n':'Кампаний','chk.keys.col.num':'Номер','chk.keys.col.name':'Кампания','chk.keys.sample':'Примеры','chk.keys.fill.title':'Заполнить ключи кампаний?','chk.keys.fill.ask':'Пустые ключи {n} кампаний будут заполнены из их названий. Заполненные ключи не меняются.','chk.keys.filled':'Заполнено: {filled}, оставлено: {kept}, без ключа: {no_key}','chk.app.title':'Приложение в чекере','chk.app.keyword':'Ключ','chk.app.bundle':'Bundle ID','chk.app.notion':'Ссылка на Notion (необязательно)','chk.app.console':'Консоль','chk.app.console.none':'Не выбрана','chk.app.fromname':'Из названия кампании','chk.app.name':'Название приложения: {name}','chk.app.create':'Создать в чекере','chk.app.retry':'Повторить','chk.app.queued.ok':'Поставлено в очередь чекера','chk.app.off':'Создание приложений выключено администратором, запись ждёт.','chk.app.foreign':'Привязано к другому чекеру.','chk.app.relink':'Привязать заново','chk.app.fullname':'Название','chk.app.status':'Статус','chk.app.status_at':'Время статуса','chk.app.open':'Открыть в чекере','chk.refresh':'Обновить','chk.app.existed':'Приложение уже было в чекере, ключи не добавлялись.','chk.app.keys':'Отправлено ключей: {n}','chk.app.wait':'Подождите {n} с до следующего обновления','chk.state.draft':'Черновик','chk.state.queued':'В очереди','chk.state.sending':'Отправляется','chk.state.linked':'Привязано','chk.state.error':'Ошибка','chk.new.create':'Создать в чекере при сохранении','chk.new.hint':'Приложение создаётся после сохранения кампании. Пустые ключ и bundle берутся из названия кампании.','chk.new.fail':'Чекер: {err}','chk.st.live':'Активно','chk.st.paused':'На паузе','chk.st.pending_ban':'Ожидает бана','chk.st.banned':'Забанено','chk.st.rejected':'Отклонено','chk.st.archived':'В архиве','chk.st.blocked':'Заблокировано','chk.st.store_watch':'Ожидание релиза','chk.st.keyword_match':'Совпадение по ключу','chk.st.content':'Контент','chk.pb.section':'Постбек в чекер','chk.pb.url':'Адрес постбека','chk.pb.url.hint':'{checker_token} — место токена трекинга, {checker_status} станет lead, sale или rejected; макросы трекера вроде {subid} и {sub_id_1} тоже работают. Пусто — берётся адрес по умолчанию','chk.pb.method':'Метод','chk.pb.token':'Токен трекинга','chk.pb.token.hint':'Подставляется в {checker_token}; повторно не показывается','chk.pb.title':'Чекер','chk.pb.hint':'Готовый постбек интеграции: выберите, что слать. Адрес и метод задаются в интеграции.',
+'int.name.checker':'CheckMy.Store','chk.grp.link':'Подключение','chk.grp.apps':'Приложения','int.desc.checker':'Создавать приложения в чекере из кампаний и следить за их статусом','chk.intro':'Чекер (Check My Store). Токен позволяет админке искать и создавать приложения и читать их статус. Пока интеграция выключена, ничего не отправляется.','chk.enabled':'Интеграция включена','chk.url':'Адрес чекера','chk.url.hint':'Поддомен вашего тенанта в чекере','chk.tenant':'X-Tenant-ID','chk.tenant.hint':'Идентификатор тенанта, уходит с каждым запросом','chk.token':'API-токен','chk.token.saved':'токен сохранён','chk.create':'Создавать приложения','chk.create.hint':'Когда выключено, записи в очереди ждут и ничего не отправляется','chk.link':'Привязывать кампании к приложениям','chk.link.hint':'Включено: при входе в кампанию адреса Notion, приложения и консоли её приложения копируются в ссылки change_me_1, change_me_2 и change_me_3, и они закрыты для правки. Кампания связана с приложением своей записи: найденным по bundle или созданным со ссылкой Keitaro «Адрес админки» на кампанию. Выключено: ничего не синкается, поля можно менять, сохранённые значения остаются.','lnk.reserved':'Ссылки из чекера','lnk.reserved.locked':'Заполняются из чекера, пока включена привязка; только чтение.','chk.admin_url':'Адрес админки','chk.admin_url.hint':'Для поля «Посилання Keitaro» приложения; пусто — не отправляется','chk.app_url':'Адрес карточки приложения','chk.app_url.hint':'Адрес карточки, {id} — id приложения; пусто — без ссылки','chk.locales':'Локали','chk.locales.hint':'По одной на строку. Пусто — берётся список по умолчанию','chk.locales.default':'По умолчанию: {list}','chk.test':'Проверить','chk.test.ok':'ок, токен: {who}','chk.test.fail':'Проверка не прошла','chk.paused':'Очередь на паузе: чекер отклонил токен. Сохраните настройки, чтобы продолжить.','chk.file.err':'Ошибка файла настроек','chk.err.load':'Настройки чекера недоступны','chk.err.disabled':'Интеграция выключена','chk.queue.queued':'В очереди','chk.queue.errors':'Ошибок','chk.queue.hour':'Создано за час','chk.keys.title':'Ключи кампаний','chk.keys.hint':'Ключ — часть названия кампании до первого « -». Уже заполненные ключи не меняются. В чекер ничего не отправляется.','chk.keys.preview':'Предпросмотр','chk.keys.fill':'Заполнить','chk.keys.summary':'Будет заполнено: {fill}, уже заполнено: {keep}, без ключа: {no_key}','chk.keys.col.key':'Ключ','chk.keys.col.n':'Кампаний','chk.keys.col.num':'Номер','chk.keys.col.name':'Кампания','chk.keys.sample':'Примеры','chk.keys.fill.title':'Заполнить ключи кампаний?','chk.keys.fill.ask':'Пустые ключи {n} кампаний будут заполнены из их названий. Заполненные ключи не меняются.','chk.keys.filled':'Заполнено: {filled}, оставлено: {kept}, без ключа: {no_key}','chk.app.title':'Приложение в чекере','chk.app.keyword':'Ключ','chk.app.bundle':'Bundle ID','chk.app.notion':'Ссылка на Notion (необязательно)','chk.app.console':'Консоль','chk.app.console.none':'Не выбрана','chk.app.fromname':'Из названия кампании','chk.app.name':'Название приложения: {name}','chk.app.create':'Создать в чекере','chk.app.retry':'Повторить','chk.app.queued.ok':'Поставлено в очередь чекера','chk.app.off':'Создание приложений выключено администратором, запись ждёт.','chk.app.foreign':'Привязано к другому чекеру.','chk.app.relink':'Привязать заново','chk.app.fullname':'Название','chk.app.status':'Статус','chk.app.status_at':'Время статуса','chk.app.open':'Открыть в чекере','chk.refresh':'Обновить','chk.app.existed':'Приложение уже было в чекере, ключи не добавлялись.','chk.app.keys':'Отправлено ключей: {n}','chk.app.wait':'Подождите {n} с до следующего обновления','chk.state.draft':'Черновик','chk.state.queued':'В очереди','chk.state.sending':'Отправляется','chk.state.linked':'Привязано','chk.state.error':'Ошибка','chk.new.create':'Создать в чекере при сохранении','chk.new.hint':'Приложение создаётся после сохранения кампании. Пустые ключ и bundle берутся из названия кампании.','chk.new.fail':'Чекер: {err}','chk.st.live':'Активно','chk.st.paused':'На паузе','chk.st.pending_ban':'Ожидает бана','chk.st.banned':'Забанено','chk.st.rejected':'Отклонено','chk.st.archived':'В архиве','chk.st.blocked':'Заблокировано','chk.st.store_watch':'Ожидание релиза','chk.st.keyword_match':'Совпадение по ключу','chk.st.content':'Контент','chk.pb.section':'Постбек в чекер','chk.pb.url':'Адрес постбека','chk.pb.url.hint':'{checker_token} — место токена трекинга, {checker_status} станет lead, sale или rejected; макросы трекера вроде {subid} и {sub_id_1} тоже работают. Пусто — берётся адрес по умолчанию','chk.pb.method':'Метод','chk.pb.token':'Токен трекинга','chk.pb.token.hint':'Подставляется в {checker_token}; повторно не показывается','chk.pb.title':'Чекер','chk.pb.hint':'Готовый постбек интеграции: выберите, что слать. Адрес и метод задаются в интеграции.',
 // checker end
 },
 uk:{
@@ -14856,7 +14856,7 @@ uk:{
 'ai.chat.err.update_pending':'Іде оновлення. Операції призупинено.',
 // ai.chat end
 // checker begin
-'int.name.checker':'CheckMy.Store','chk.grp.link':'Підключення','chk.grp.apps':'Застосунки','int.desc.checker':'Створювати застосунки в чекері з кампаній і стежити за їхнім статусом','chk.intro':'Чекер (Check My Store). Токен дозволяє адмінці шукати й створювати застосунки та читати їхній статус. Поки інтеграцію вимкнено, нічого не надсилається.','chk.enabled':'Інтеграцію увімкнено','chk.url':'Адреса чекера','chk.url.hint':'Піддомен вашого тенанта в чекері','chk.tenant':'X-Tenant-ID','chk.tenant.hint':'Ідентифікатор тенанта, іде з кожним запитом','chk.token':'API-токен','chk.token.saved':'токен збережено','chk.create':'Створювати застосунки','chk.create.hint':'Коли вимкнено, записи в черзі чекають і нічого не надсилається','chk.admin_url':'Адреса адмінки','chk.admin_url.hint':'Для поля «Посилання Keitaro» застосунку; порожньо — не надсилається','chk.app_url':'Адреса картки застосунку','chk.app_url.hint':'Адреса картки, {id} — id застосунку; порожньо — без посилання','chk.locales':'Локалі','chk.locales.hint':'По одній на рядок. Порожньо — береться список за замовчуванням','chk.locales.default':'За замовчуванням: {list}','chk.test':'Перевірити','chk.test.ok':'ок, токен: {who}','chk.test.fail':'Перевірка не пройшла','chk.paused':'Черга на паузі: чекер відхилив токен. Збережіть налаштування, щоб продовжити.','chk.file.err':'Помилка файлу налаштувань','chk.err.load':'Налаштування чекера недоступні','chk.err.disabled':'Інтеграцію вимкнено','chk.queue.queued':'У черзі','chk.queue.errors':'Помилок','chk.queue.hour':'Створено за годину','chk.keys.title':'Ключі кампаній','chk.keys.hint':'Ключ — частина назви кампанії до першого « -». Уже заповнені ключі не змінюються. До чекера нічого не надсилається.','chk.keys.preview':'Попередній перегляд','chk.keys.fill':'Заповнити','chk.keys.summary':'Буде заповнено: {fill}, уже заповнено: {keep}, без ключа: {no_key}','chk.keys.col.key':'Ключ','chk.keys.col.n':'Кампаній','chk.keys.col.num':'Номер','chk.keys.col.name':'Кампанія','chk.keys.sample':'Приклади','chk.keys.fill.title':'Заповнити ключі кампаній?','chk.keys.fill.ask':'Порожні ключі {n} кампаній буде заповнено з їхніх назв. Заповнені ключі не змінюються.','chk.keys.filled':'Заповнено: {filled}, залишено: {kept}, без ключа: {no_key}','chk.app.title':'Застосунок у чекері','chk.app.keyword':'Ключ','chk.app.bundle':'Bundle ID','chk.app.notion':'Посилання на Notion (необов’язково)','chk.app.console':'Консоль','chk.app.console.none':'Не вибрано','chk.app.fromname':'З назви кампанії','chk.app.name':'Назва застосунку: {name}','chk.app.create':'Створити в чекері','chk.app.retry':'Повторити','chk.app.queued.ok':'Поставлено в чергу чекера','chk.app.off':'Створення застосунків вимкнено адміністратором, запис чекає.','chk.app.foreign':'Прив’язано до іншого чекера.','chk.app.relink':'Прив’язати заново','chk.app.fullname':'Назва','chk.app.status':'Статус','chk.app.status_at':'Час статусу','chk.app.open':'Відкрити в чекері','chk.refresh':'Оновити','chk.app.existed':'Застосунок уже був у чекері, ключі не додавались.','chk.app.keys':'Надіслано ключів: {n}','chk.app.wait':'Зачекайте {n} с до наступного оновлення','chk.state.draft':'Чернетка','chk.state.queued':'У черзі','chk.state.sending':'Надсилається','chk.state.linked':'Прив’язано','chk.state.error':'Помилка','chk.new.create':'Створити в чекері під час збереження','chk.new.hint':'Застосунок створюється після збереження кампанії. Порожні ключ і bundle беруться з назви кампанії.','chk.new.fail':'Чекер: {err}','chk.st.live':'Активно','chk.st.paused':'На паузі','chk.st.pending_ban':'Очікує бану','chk.st.banned':'Забанено','chk.st.rejected':'Відхилено','chk.st.archived':'В архіві','chk.st.blocked':'Заблоковано','chk.st.store_watch':'Очікування релізу','chk.st.keyword_match':'Збіг за ключем','chk.st.content':'Контент','chk.pb.section':'Постбек у чекер','chk.pb.url':'Адреса постбеку','chk.pb.url.hint':'{checker_token} — місце токена трекінгу, {checker_status} стане lead, sale або rejected; макроси трекера на кшталт {subid} і {sub_id_1} теж працюють. Порожньо — береться адреса за замовчуванням','chk.pb.method':'Метод','chk.pb.token':'Токен трекінгу','chk.pb.token.hint':'Підставляється в {checker_token}; повторно не показується','chk.pb.title':'Чекер','chk.pb.hint':'Готовий постбек інтеграції: оберіть, що надсилати. Адреса й метод задаються в інтеграції.',
+'int.name.checker':'CheckMy.Store','chk.grp.link':'Підключення','chk.grp.apps':'Застосунки','int.desc.checker':'Створювати застосунки в чекері з кампаній і стежити за їхнім статусом','chk.intro':'Чекер (Check My Store). Токен дозволяє адмінці шукати й створювати застосунки та читати їхній статус. Поки інтеграцію вимкнено, нічого не надсилається.','chk.enabled':'Інтеграцію увімкнено','chk.url':'Адреса чекера','chk.url.hint':'Піддомен вашого тенанта в чекері','chk.tenant':'X-Tenant-ID','chk.tenant.hint':'Ідентифікатор тенанта, іде з кожним запитом','chk.token':'API-токен','chk.token.saved':'токен збережено','chk.create':'Створювати застосунки','chk.create.hint':'Коли вимкнено, записи в черзі чекають і нічого не надсилається','chk.link':'Прив’язувати кампанії до застосунків','chk.link.hint':'Увімкнено: під час входу в кампанію адреси Notion, застосунку і консолі її застосунку копіюються в посилання change_me_1, change_me_2 і change_me_3, і вони закриті для правки. Кампанія пов’язана із застосунком свого запису: знайденим за bundle або створеним з посиланням Keitaro «Адреса адмінки» на кампанію. Вимкнено: нічого не синкається, поля можна змінювати, збережені значення лишаються.','lnk.reserved':'Посилання з чекера','lnk.reserved.locked':'Заповнюються з чекера, поки ввімкнено прив’язку; лише читання.','chk.admin_url':'Адреса адмінки','chk.admin_url.hint':'Для поля «Посилання Keitaro» застосунку; порожньо — не надсилається','chk.app_url':'Адреса картки застосунку','chk.app_url.hint':'Адреса картки, {id} — id застосунку; порожньо — без посилання','chk.locales':'Локалі','chk.locales.hint':'По одній на рядок. Порожньо — береться список за замовчуванням','chk.locales.default':'За замовчуванням: {list}','chk.test':'Перевірити','chk.test.ok':'ок, токен: {who}','chk.test.fail':'Перевірка не пройшла','chk.paused':'Черга на паузі: чекер відхилив токен. Збережіть налаштування, щоб продовжити.','chk.file.err':'Помилка файлу налаштувань','chk.err.load':'Налаштування чекера недоступні','chk.err.disabled':'Інтеграцію вимкнено','chk.queue.queued':'У черзі','chk.queue.errors':'Помилок','chk.queue.hour':'Створено за годину','chk.keys.title':'Ключі кампаній','chk.keys.hint':'Ключ — частина назви кампанії до першого « -». Уже заповнені ключі не змінюються. До чекера нічого не надсилається.','chk.keys.preview':'Попередній перегляд','chk.keys.fill':'Заповнити','chk.keys.summary':'Буде заповнено: {fill}, уже заповнено: {keep}, без ключа: {no_key}','chk.keys.col.key':'Ключ','chk.keys.col.n':'Кампаній','chk.keys.col.num':'Номер','chk.keys.col.name':'Кампанія','chk.keys.sample':'Приклади','chk.keys.fill.title':'Заповнити ключі кампаній?','chk.keys.fill.ask':'Порожні ключі {n} кампаній буде заповнено з їхніх назв. Заповнені ключі не змінюються.','chk.keys.filled':'Заповнено: {filled}, залишено: {kept}, без ключа: {no_key}','chk.app.title':'Застосунок у чекері','chk.app.keyword':'Ключ','chk.app.bundle':'Bundle ID','chk.app.notion':'Посилання на Notion (необов’язково)','chk.app.console':'Консоль','chk.app.console.none':'Не вибрано','chk.app.fromname':'З назви кампанії','chk.app.name':'Назва застосунку: {name}','chk.app.create':'Створити в чекері','chk.app.retry':'Повторити','chk.app.queued.ok':'Поставлено в чергу чекера','chk.app.off':'Створення застосунків вимкнено адміністратором, запис чекає.','chk.app.foreign':'Прив’язано до іншого чекера.','chk.app.relink':'Прив’язати заново','chk.app.fullname':'Назва','chk.app.status':'Статус','chk.app.status_at':'Час статусу','chk.app.open':'Відкрити в чекері','chk.refresh':'Оновити','chk.app.existed':'Застосунок уже був у чекері, ключі не додавались.','chk.app.keys':'Надіслано ключів: {n}','chk.app.wait':'Зачекайте {n} с до наступного оновлення','chk.state.draft':'Чернетка','chk.state.queued':'У черзі','chk.state.sending':'Надсилається','chk.state.linked':'Прив’язано','chk.state.error':'Помилка','chk.new.create':'Створити в чекері під час збереження','chk.new.hint':'Застосунок створюється після збереження кампанії. Порожні ключ і bundle беруться з назви кампанії.','chk.new.fail':'Чекер: {err}','chk.st.live':'Активно','chk.st.paused':'На паузі','chk.st.pending_ban':'Очікує бану','chk.st.banned':'Забанено','chk.st.rejected':'Відхилено','chk.st.archived':'В архіві','chk.st.blocked':'Заблоковано','chk.st.store_watch':'Очікування релізу','chk.st.keyword_match':'Збіг за ключем','chk.st.content':'Контент','chk.pb.section':'Постбек у чекер','chk.pb.url':'Адреса постбеку','chk.pb.url.hint':'{checker_token} — місце токена трекінгу, {checker_status} стане lead, sale або rejected; макроси трекера на кшталт {subid} і {sub_id_1} теж працюють. Порожньо — береться адреса за замовчуванням','chk.pb.method':'Метод','chk.pb.token':'Токен трекінгу','chk.pb.token.hint':'Підставляється в {checker_token}; повторно не показується','chk.pb.title':'Чекер','chk.pb.hint':'Готовий постбек інтеграції: оберіть, що надсилати. Адреса й метод задаються в інтеграції.',
 // checker end
 }
 };
@@ -16149,6 +16149,7 @@ async function duplicateFlow(g, stay){
   c.id=freshCampaignId(taken);
   taken.add(c.id);
   c.aliases=[];
+  delete c.change_me_1; delete c.change_me_2; delete c.change_me_3;
   c.num=nextNum();
   if(c.name)c.name+=' (copy)';
   c.board_id=boardEffectiveId();
@@ -18267,6 +18268,7 @@ async function flowPage(id,live){
   EDIT=-1; THEN_PICK=null; IP_TEXT=false; LIST_TEXT=new Set();
   checkerReset();
   renderFlow();
+  checkerLinkSync(g);
   if(OPEN_SETTINGS){OPEN_SETTINGS=false;openFlowSettings()}
 }
 /**
@@ -21059,8 +21061,24 @@ function linkBreaks(url){
 function customURLKey(i){
   return i===1?'custom_url':'custom_url_'+i;
 }
-/** customURLList returns the filled labeled links of a campaign, in slot order.
- * A slot with no address is left out. The checker does not fill these: its application answer has no arbitrary addresses.
+/** RESERVED_LINKS lists the reserved links of a campaign as [key, default name]: the Notion, app and console addresses
+ * that the checker binding fills. They sit beside the ten custom_url slots and take none of them. */
+const RESERVED_LINKS=[['change_me_1','Notion URL'],['change_me_2','App URL'],['change_me_3','Console URL']];
+/** reservedLinksLocked tells whether the checker binding is in force, so the reserved links are read-only.
+ * @returns {boolean} false while the checker status is not read yet
+ */
+function reservedLinksLocked(){
+  return !!(typeof CHK!=='undefined'&&CHK.status&&CHK.status.link_campaigns);
+}
+/** reservedLinksState tells how the reserved links of the links tab are drawn, so a repaint happens only when it changes.
+ * @returns {string} '2' read-only, '1' editable because the checker integration is on, '0' hidden unless a link is filled
+ */
+function reservedLinksState(){
+  if(reservedLinksLocked()) return '2';
+  return typeof CHK!=='undefined'&&CHK.status&&CHK.status.enabled?'1':'0';
+}
+/** customURLList returns the filled labeled links of a campaign: the ten custom_url slots in order, then the reserved links.
+ * A slot with no address is left out. A reserved link with an address and no name shows its default name.
  * @param {object} g campaign
  * @returns {{key:string,name:string,url:string}[]}
  */
@@ -21074,6 +21092,12 @@ function customURLList(g){
     if(!url) continue;
     out.push({key:customURLKey(i), name, url});
   }
+  RESERVED_LINKS.forEach(([key,label])=>{
+    const v=g[key];
+    if(!v||typeof v!=='object') return;
+    const url=String(v.url||'').trim();
+    if(url) out.push({key, name:String(v.name||'').trim()||label, url});
+  });
   return out;
 }
 /** customLinkRowCount is how many editor rows the links tab paints: at least one, through the last filled slot.
@@ -21166,6 +21190,64 @@ function collectCustomLinks(d, g){
     if(!name&&!url) return;
     g[customURLKey(i)]={name, url};
   });
+}
+/** reservedLinkEditRow is one editor row of a reserved link: the key, the name and the address.
+ * @param {string} key change_me_1…change_me_3
+ * @param {string} name
+ * @param {string} url
+ * @param {boolean} locked true paints both fields read-only; collectReservedLinks then leaves the link as the campaign has it
+ * @returns {string} HTML
+ */
+function reservedLinkEditRow(key, name, url, locked){
+  const ro=locked?' readonly':'';
+  return `<div class="curl-edit" data-rcurl="${esc(key)}" data-locked="${locked?'1':'0'}"><span class="curl-key mono">${esc(key)}</span><input data-curl-name maxlength="80" value="${esc(name)}" placeholder="${esc(tr('Name'))}" aria-label="${esc(key+' '+tr('Name'))}" autocomplete="off"${ro}><input data-curl-url maxlength="2048" value="${esc(url)}" placeholder="https://" aria-label="${esc(key+' '+tr('lnk.custom.url'))}" spellcheck="false" autocomplete="off"${ro}></div>`;
+}
+/** reservedLinkRowsHTML paints the reserved links of the links tab.
+ * While the binding is in force all three rows are shown read-only under a note. Otherwise the rows are shown, editable,
+ * when the checker integration is on or the campaign holds one of them; else nothing is shown.
+ * @param {object} g campaign
+ * @param {boolean} locked whether the binding is in force
+ * @returns {string} HTML, empty when there is nothing to show
+ */
+function reservedLinkRowsHTML(g, locked){
+  const has=RESERVED_LINKS.some(([key])=>g&&g[key]&&typeof g[key]==='object'&&(String(g[key].name||'').trim()||String(g[key].url||'').trim()));
+  if(!locked&&!has&&reservedLinksState()==='0') return '';
+  const rows=RESERVED_LINKS.map(([key,label])=>{
+    const v=g&&g[key];
+    const name=v&&typeof v==='object'&&String(v.name||'').trim()?String(v.name):label;
+    const url=v&&typeof v==='object'?String(v.url||''):'';
+    return reservedLinkEditRow(key, name, url, locked);
+  }).join('');
+  return `<div class="curl-form"><div class="lbl">${esc(tr('lnk.reserved'))}</div>${locked?`<div class="hint">${esc(tr('lnk.reserved.locked'))}</div>`:''}${rows}</div>`;
+}
+/** collectReservedLinks writes the editable reserved rows of the drawer onto the campaign.
+ * A read-only row is skipped, so a locked link keeps the pair the campaign has. An empty pair removes the key.
+ * @param {Element} d the settings drawer
+ * @param {object} g campaign, updated in place
+ * @returns {void}
+ */
+function collectReservedLinks(d, g){
+  qa('[data-rcurl]', d).forEach(row=>{
+    if(row.dataset.locked==='1') return;
+    const key=row.dataset.rcurl;
+    if(!RESERVED_LINKS.some(x=>x[0]===key)) return;
+    const nameEl=q('[data-curl-name]', row), urlEl=q('[data-curl-url]', row);
+    const name=nameEl?nameEl.value.trim():'', url=urlEl?urlEl.value.trim():'';
+    if(!url&&(!name||RESERVED_LINKS.some(x=>x[0]===key&&x[1]===name))){delete g[key]; return}
+    g[key]={name, url};
+  });
+}
+/** paintReservedLinks redraws the reserved links of the open settings drawer once the checker status is known.
+ * It redraws only when the lock state differs from the painted one, so typed text is not lost.
+ * @param {object} g campaign on screen
+ * @returns {void}
+ */
+function paintReservedLinks(g){
+  const host=q('#curl-reserved'); if(!host) return;
+  const state=reservedLinksState();
+  if(host.dataset.state===state) return;
+  host.dataset.state=state;
+  host.innerHTML=reservedLinkRowsHTML(g, state==='2');
 }
 /** linkRowHTML is one address of the campaign links tab: a short label above the address in its own card.
  * The address is selected whole with one click; the first links are real links that open in a new tab.
@@ -21310,6 +21392,7 @@ function openFlowSettings(focus){
         <div id="curl-rows">${customLinkRowsHTML(g)}</div>
         <button type="button" id="curl-add"${customLinkRowCount(g)>=10?' hidden':''}>${icon('plus')}${esc(tr('lnk.custom.add'))}</button>
       </div>
+      <div id="curl-reserved" data-state="${reservedLinksState()}">${reservedLinkRowsHTML(g,reservedLinksLocked())}</div>
       <div class="curl-sep" role="separator"></div>
       <div class="lnk-list">
         ${[g.id,...(g.aliases||[])].filter(Boolean).map(id=>linkRowHTML(tr('link'),base+'/'+id,true)).join('')}
@@ -21378,6 +21461,7 @@ function openFlowSettings(focus){
   settleGroups(collectFlow());
   ensureS2S().then(()=>{if(q('#gdrawer')&&CUR===g) paintS2SGlobal()});
   checkerStatus().then(()=>{if(q('#gdrawer')&&CUR===g) paintS2SChecker()});
+  checkerStatus().then(()=>{if(q('#gdrawer')&&CUR===g) paintReservedLinks(g)});
   get('/api/traffic-sources',[]).then(list=>{
     sources=boardPickRows(list||[], g, g.source_id||'');
     const sel=q('#g_source',el); if(!sel) return;
@@ -21457,6 +21541,7 @@ function collectFlow(){
   if(v('g_sticky')){if(on('g_sticky')) g.sticky_stream=true; else delete g.sticky_stream}
   if(v('g_notes')){const n=val('g_notes'); if(n.trim()) g.notes=n; else delete g.notes}
   if(q('#curl-rows', d)) collectCustomLinks(d, g);
+  collectReservedLinks(d, g);
   g.firewall={enabled:on('fw_en'),queries:+val('fw_q')||0,seconds:+val('fw_s')||0};
   if(q('#s2s-rows',d)){
     g.postbacks=[...qa('#s2s-rows .s2s',d)].map(row=>({
@@ -32823,6 +32908,47 @@ function checkerApp(id){
   return CHK.apps.get(id);
 }
 /**
+ * checkerApplyLinks puts the reserved links that the server wrote onto the campaign object and into its saved snapshot,
+ * so the sync is not an unsaved edit. A campaign with other unsaved edits keeps them.
+ * @param {object} g campaign of GROUPS
+ * @param {Object<string,{name:string,url:string}>} links filled reserved links by key, from the sync answer
+ * @returns {void}
+ */
+function checkerApplyLinks(g,links){
+  const keys=RESERVED_LINKS.map(x=>x[0]).filter(k=>links&&links[k]);
+  if(!keys.length) return;
+  keys.forEach(k=>{g[k]=links[k]});
+  const prev=SNAP.get(g);
+  if(!prev) return;
+  if(!DIRTY.has(g)){SNAP.set(g,{id:g.id,json:groupJSON(g)}); return}
+  const snap=groupParse(prev.json);
+  keys.forEach(k=>{snap[k]=links[k]});
+  SNAP.set(g,{id:prev.id,json:groupJSON(snap)});
+}
+/**
+ * checkerLinkSync runs when a campaign page is entered: while the campaign binding is on, the server copies the Notion, app and
+ * console addresses of the app tied to the campaign into change_me_1…change_me_3 and the page shows them.
+ * Nothing is sent for an unsaved campaign, for a viewer who may not change it or while the binding is off. A failed call is
+ * ignored: the next entry asks again.
+ * @param {object} g campaign of GROUPS
+ * @returns {Promise<void>}
+ */
+async function checkerLinkSync(g){
+  const saved=SNAP.get(g);
+  if(!saved||!canEdit(ME,'campaigns',g)) return;
+  let r=null;
+  try{
+    const st=await checkerStatus();
+    if(!st||!st.link_campaigns||CUR!==g) return;
+    r=await call('POST','/api/checker/apps/'+encodeURIComponent(saved.id)+'/sync');
+  }catch(e){return}
+  if(!r||!Array.isArray(r.changed)||!r.changed.length||CUR!==g) return;
+  checkerApplyLinks(g,r.links);
+  if(q('#canvas')) renderFlow();
+  const box=q('#curl-reserved');
+  if(box){box.dataset.state=''; paintReservedLinks(g)}
+}
+/**
  * checkerConsoles reads the consoles of the checker for the select; a failed read gives an empty list and is retried next time.
  * @returns {Promise<{id:string,name:string}[]>} consoles
  */
@@ -32966,6 +33092,7 @@ async function checkerPanel(host,live){
     </div>
     <div class="igrp" data-grp="apps" role="group" aria-labelledby="ck-gt-apps"><div class="igt" id="ck-gt-apps">${esc(tr('chk.grp.apps'))}</div>
     ${sw('ck-create',tr('chk.create'),tr('chk.create.hint'),cur.create_apps)}
+    ${sw('ck-link',tr('chk.link'),tr('chk.link.hint'),cur.link_campaigns)}
     <div class="g2">
       ${field('ck-admin',tr('chk.admin_url'),tr('chk.admin_url.hint'),`class="mono" value="${esc(cur.admin_url||'')}" placeholder="https://admin.example.com" autocomplete="off" spellcheck="false"`)}
       ${field('ck-appurl',tr('chk.app_url'),tr('chk.app_url.hint'),`class="mono" value="${esc(cur.app_url||'')}" placeholder="https://empataso.checkmy.store/apps/{id}" autocomplete="off" spellcheck="false"`)}
@@ -32995,7 +33122,7 @@ async function checkerPanel(host,live){
   const show=(text,bad)=>calloutSet(q('#ck-status',host),text,bad?'err':'ok');
   const val=id=>q('#'+id,host).value.trim();
   const body=()=>({enabled:q('#ck-enabled',host).checked, base_url:val('ck-url'), tenant_id:val('ck-tenant'), token:q('#ck-token',host).value.trim(),
-    create_apps:q('#ck-create',host).checked, admin_url:val('ck-admin'), app_url:val('ck-appurl'), locales:checkerLocaleLines(q('#ck-locales',host).value),
+    create_apps:q('#ck-create',host).checked, link_campaigns:q('#ck-link',host).checked, admin_url:val('ck-admin'), app_url:val('ck-appurl'), locales:checkerLocaleLines(q('#ck-locales',host).value),
     postback_url:val('ck-pburl'), postback_method:q('#ck-pbmethod',host).value||'GET', postback_token:q('#ck-pbtoken',host).value.trim()});
   q('#ck-test',host).onclick=async e=>{
     const btn=e.currentTarget;

@@ -737,7 +737,7 @@ func TestCheckerConsolesMapIDs(t *testing.T) {
 		t.Fatalf("consoles = %+v, %v", list, err)
 	}
 	if list[0] != (checkerConsole{ID: "dev-1", Name: "Console One"}) ||
-		list[1] != (checkerConsole{ID: "https://play.google.com/console/u/0/developers/777", Name: "Link console"}) {
+		list[1] != (checkerConsole{ID: "https://play.google.com/console/u/0/developers/777", Name: "Link console", URL: "https://play.google.com/console/u/0/developers/777"}) {
 		t.Fatalf("consoles = %+v", list)
 	}
 }

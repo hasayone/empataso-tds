@@ -65,6 +65,10 @@ var checkerDefaultLocales = sync.OnceValue(func() []checkerLocale {
 // Token is the Sanctum token. Enabled switches the whole integration and CreateApps the
 // creation of applications by the queue. AdminURL is the address of this admin for the
 // Keitaro link of an application and AppURL the template of an application page with {id}.
+// LinkCampaigns switches the binding of campaigns to the applications they are linked to: while
+// it is on, opening a campaign copies the Notion, app and console addresses of the application
+// into the reserved links change_me_1, change_me_2 and change_me_3, and the server keeps them
+// read-only. A campaign is bound to the application of its record in checker-apps.json.
 // Locales is the own list of codes; an empty list means the built-in one.
 // PostbackURL is the template of the status postback (empty means the default one built from
 // BaseURL), PostbackMethod is GET or POST (empty means GET) and PostbackToken is the tracking
@@ -75,12 +79,19 @@ type checkerSettings struct {
 	Token          string   `json:"token"`
 	Enabled        bool     `json:"enabled"`
 	CreateApps     bool     `json:"create_apps"`
+	LinkCampaigns  bool     `json:"link_campaigns"`
 	AdminURL       string   `json:"admin_url"`
 	AppURL         string   `json:"app_url"`
 	Locales        []string `json:"locales"`
 	PostbackURL    string   `json:"postback_url"`
 	PostbackMethod string   `json:"postback_method"`
 	PostbackToken  string   `json:"postback_token"`
+}
+
+// linkActive reports whether campaigns are bound to their applications: the integration is on,
+// the connection is complete and the binding switch is on.
+func (c checkerSettings) linkActive() bool {
+	return c.Enabled && c.ready() && c.LinkCampaigns
 }
 
 // ready reports whether the connection is complete: an address, a tenant and a token.
@@ -203,6 +214,7 @@ type checkerSettingsPut struct {
 	Token          *string   `json:"token"`
 	Enabled        *bool     `json:"enabled"`
 	CreateApps     *bool     `json:"create_apps"`
+	LinkCampaigns  *bool     `json:"link_campaigns"`
 	AdminURL       *string   `json:"admin_url"`
 	AppURL         *string   `json:"app_url"`
 	Locales        *[]string `json:"locales"`
@@ -244,6 +256,9 @@ func mergeCheckerSettings(cur checkerSettings, body checkerSettingsPut) (checker
 	}
 	if body.CreateApps != nil {
 		next.CreateApps = *body.CreateApps
+	}
+	if body.LinkCampaigns != nil {
+		next.LinkCampaigns = *body.LinkCampaigns
 	}
 	if body.AdminURL != nil {
 		next.AdminURL = strings.TrimRight(strings.TrimSpace(*body.AdminURL), "/")
@@ -338,6 +353,7 @@ type checkerSettingsView struct {
 	HasToken         bool             `json:"has_token"`
 	Enabled          bool             `json:"enabled"`
 	CreateApps       bool             `json:"create_apps"`
+	LinkCampaigns    bool             `json:"link_campaigns"`
 	AdminURL         string           `json:"admin_url"`
 	AppURL           string           `json:"app_url"`
 	Locales          []string         `json:"locales"`
@@ -359,7 +375,7 @@ func (s *Server) checkerView() checkerSettingsView {
 	}
 	return checkerSettingsView{
 		Error: s.checkerLoadError(), BaseURL: c.BaseURL, TenantID: c.TenantID, HasToken: c.Token != "",
-		Enabled: c.Enabled, CreateApps: c.CreateApps, AdminURL: c.AdminURL, AppURL: c.AppURL,
+		Enabled: c.Enabled, CreateApps: c.CreateApps, LinkCampaigns: c.LinkCampaigns, AdminURL: c.AdminURL, AppURL: c.AppURL,
 		Locales: locales, DefaultLocales: checkerDefaultLocales(),
 		PostbackURL: c.PostbackURL, PostbackDefault: checkerPostbackDefault(c.BaseURL),
 		PostbackMethod: c.postbackMethod(), HasPostbackToken: c.PostbackToken != "",
@@ -382,6 +398,7 @@ func registerChecker(s *Server, mux *http.ServeMux) {
 	s.handle(mux, "PUT /api/checker/apps/{group}", http.HandlerFunc(s.handleCheckerAppPut))
 	s.handle(mux, "POST /api/checker/apps/{group}/create", http.HandlerFunc(s.handleCheckerAppCreate))
 	s.handle(mux, "POST /api/checker/apps/{group}/refresh", http.HandlerFunc(s.handleCheckerAppRefresh))
+	s.handle(mux, "POST /api/checker/apps/{group}/sync", http.HandlerFunc(s.handleCheckerAppSync))
 }
 
 // handleCheckerSettingsGet returns the settings without the token.
@@ -497,13 +514,21 @@ type checkerStatusView struct {
 func (s *Server) handleCheckerStatus(w http.ResponseWriter, r *http.Request) {
 	c := s.checkerSettings()
 	writeJSON(w, http.StatusOK, checkerStatusView{
-		checkerIntegration: checkerIntegration{Enabled: c.Enabled, CreateApps: c.CreateApps},
+		checkerIntegration: c.integration(),
 		Postback:           c.postbackView(),
 	})
 }
 
-// checkerIntegration is the pair of switches the campaign page needs.
+// checkerIntegration is what the campaign page needs to know about the integration.
+// LinkCampaigns is true only while the binding is in force (see checkerSettings.linkActive):
+// the campaign links change_me_1…change_me_3 are then read-only.
 type checkerIntegration struct {
-	Enabled    bool `json:"enabled"`
-	CreateApps bool `json:"create_apps"`
+	Enabled       bool `json:"enabled"`
+	CreateApps    bool `json:"create_apps"`
+	LinkCampaigns bool `json:"link_campaigns"`
+}
+
+// integration returns the switches of the saved settings as the campaign page sees them.
+func (c checkerSettings) integration() checkerIntegration {
+	return checkerIntegration{Enabled: c.Enabled, CreateApps: c.CreateApps, LinkCampaigns: c.linkActive()}
 }
