@@ -127,6 +127,8 @@ var cookieOnlyRoutes = map[string]bool{
 	"POST /api/checker/apps/{group}/create":   true,
 	"POST /api/checker/apps/{group}/refresh":  true,
 	"POST /api/checker/apps/{group}/sync":     true,
+	"GET /api/checker/sync":                   true,
+	"POST /api/checker/sync":                  true,
 	"GET /api/partner-drivers":                true,
 	"GET /api/partners":                       true,
 	"GET /api/partners/totals":                true,

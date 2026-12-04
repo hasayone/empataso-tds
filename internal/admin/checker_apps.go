@@ -117,6 +117,9 @@ type checkerState struct {
 	consolesKey string
 	consolesAt  time.Time
 	consoles    []checkerConsole
+
+	// pass is the progress of the manual pass over the campaigns (POST /api/checker/sync).
+	pass checkerPass
 }
 
 // checkerStamp formats t as an RFC 3339 UTC time.

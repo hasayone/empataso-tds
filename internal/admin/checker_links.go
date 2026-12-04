@@ -2,6 +2,9 @@ package admin
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -9,8 +12,11 @@ import (
 	"github.com/hasayone/empataso-tds/internal/config"
 )
 
-// checkerSyncTimeout bounds the console lookup of one binding sync, the wait for the request gate included.
+// checkerSyncTimeout bounds the refresh and the console lookup of one binding sync, the wait for the request gate included.
 const checkerSyncTimeout = 10 * time.Second
+
+// checkerSyncBodyMax is the largest body of a sync request.
+const checkerSyncBodyMax = 1 << 10
 
 // msgReservedLink is the 400 text of a manual change of a reserved link while the binding is on;
 // the key of the link follows it.
@@ -109,13 +115,30 @@ func (s *Server) checkerConsoleURL(ctx context.Context, set checkerSettings, rec
 	return ""
 }
 
+const (
+	// syncReasonOff is the reason of a sync that did not run because link_campaigns is off.
+	syncReasonOff = "binding_off"
+	// syncReasonNotConnected is the reason of a sync that did not run because the checker is off or incomplete.
+	syncReasonNotConnected = "not_connected"
+	// syncReasonNoApp is the reason of a sync that found no checker application for the campaign.
+	syncReasonNoApp = "no_app"
+)
+
 // checkerSyncView is the body of POST /api/checker/apps/{group}/sync.
-// Active tells whether the binding is in force. Changed lists the reserved keys the sync wrote and
-// Links holds every filled reserved link of the campaign after it.
+// Active tells whether the binding is in force. Reason names why nothing was synced: binding_off,
+// not_connected or no_app; it is empty when the campaign was synced. Changed lists the reserved keys
+// the sync wrote and Links holds every filled reserved link of the campaign after it.
 type checkerSyncView struct {
 	Active  bool                       `json:"active"`
+	Reason  string                     `json:"reason,omitempty"`
 	Changed []string                   `json:"changed"`
 	Links   map[string]config.NamedURL `json:"links"`
+}
+
+// checkerSyncBody is the optional body of POST /api/checker/apps/{group}/sync.
+// Refresh asks the checker for the application once, so a deleted application is noticed.
+type checkerSyncBody struct {
+	Refresh bool `json:"refresh"`
 }
 
 // reservedLinkMap returns the filled reserved links of g by key; the map is never nil.
@@ -129,56 +152,97 @@ func reservedLinkMap(g config.Group) map[string]config.NamedURL {
 	return out
 }
 
-// handleCheckerAppSync copies the addresses of the application tied to a campaign into its reserved links.
-// The caller needs the right to change the campaign. The page of the campaign calls it on entry.
-// It does nothing while the binding is off, the integration is incomplete or the campaign has no
-// record linked to the current connection. Otherwise it fills the Notion URL, the App URL and the
-// Console URL that have a value and saves the campaign through commitGroups, the path of every
-// campaign save; a value that is empty is not written and nothing the user typed in custom_url… is touched.
-// Clicks and conversions are not read or written. The console address may cost one request to the
-// checker, served from a ten-minute cache.
-// Answers: 404 for a campaign that is missing or hidden, 403 without the right to change it, the
-// answer of the save when it is refused, and 200 with {active, changed, links} otherwise.
+// syncCampaignLinks copies the addresses of the application tied to campaign g into its reserved links.
+// It is the one path of the campaign page and of the pass over all campaigns. v is the caller, set the
+// saved settings, and refresh asks the checker for the application with one request before the copy.
+// It does nothing, and says why in Reason, while the checker is not connected, the binding is off or
+// the campaign has no record linked to the current connection (or, with refresh, the checker no longer
+// has the application). Otherwise it fills the Notion URL, the App URL and the Console URL that have a
+// value and saves the campaign through the checks of every campaign save; a value that is empty is not
+// written and nothing the user typed in custom_url… is touched. Clicks and conversions are not read or
+// written. The console address may cost one request, served from a ten-minute cache.
+// It returns the view and the HTTP status with its message: 502 with the text of the checker when the
+// refresh fails, 404 when the campaign is gone, 500 when the list cannot be read, and the answer of the
+// save when it is refused; 200 and an empty message otherwise.
+func (s *Server) syncCampaignLinks(ctx context.Context, v viewer, set checkerSettings, g config.Group, refresh bool) (checkerSyncView, int, string) {
+	out := checkerSyncView{Changed: []string{}, Links: reservedLinkMap(g)}
+	switch {
+	case !set.Enabled || !set.ready():
+		out.Reason = syncReasonNotConnected
+		return out, http.StatusOK, ""
+	case !set.LinkCampaigns:
+		out.Reason = syncReasonOff
+		return out, http.StatusOK, ""
+	}
+	out.Active = true
+	s.checker.mu.Lock()
+	rec, has := s.checker.apps[g.ID]
+	s.checker.mu.Unlock()
+	if !has || rec.State != checkerStLinked || rec.AppID == "" || checkerForeign(rec, set.tenantKey()) {
+		out.Reason = syncReasonNoApp
+		return out, http.StatusOK, ""
+	}
+	cctx, cancel := context.WithTimeout(ctx, checkerSyncTimeout)
+	defer cancel()
+	if refresh {
+		info, err := s.newCheckerClient(set).appByID(cctx, prioUser, rec.AppID)
+		var ce *checkerError
+		switch {
+		case errors.As(err, &ce) && ce.Status == http.StatusNotFound:
+			out.Reason = syncReasonNoApp
+			return out, http.StatusOK, ""
+		case err != nil:
+			return out, http.StatusBadGateway, err.Error()
+		case rec.BundleID == "":
+			rec.BundleID = info.BundleID
+		}
+	}
+	vals := checkerReservedValues(rec, s.checkerConsoleURL(cctx, set, rec))
+	s.groupsMu.Lock()
+	defer s.groupsMu.Unlock()
+	stored, err := s.cfg.Groups.List(ctx)
+	if err != nil {
+		return out, http.StatusInternalServerError, "groups error"
+	}
+	cur, found := findGroup(stored, g.ID)
+	if !found {
+		return out, http.StatusNotFound, "not found"
+	}
+	changed := applyReservedLinks(&cur, vals)
+	if len(changed) == 0 {
+		out.Links = reservedLinkMap(cur)
+		return out, http.StatusOK, ""
+	}
+	groups, code, msg := mergeGroups(v, stored, replaceGroup(stored, cur))
+	if code == 0 {
+		code, msg = s.saveGroups(ctx, v, stored, groups, groupWrite{id: g.ID, checkerSync: true})
+	}
+	if code != 0 {
+		return out, code, msg
+	}
+	out.Changed, out.Links = changed, reservedLinkMap(cur)
+	return out, http.StatusOK, ""
+}
+
+// handleCheckerAppSync is POST /api/checker/apps/{group}/sync: the sync of one campaign.
+// The caller needs the right to change the campaign. The page of the campaign calls it on entry and
+// from its sync button; the optional body {"refresh": true} of the button asks the checker once.
+// Answers: 404 for a campaign that is missing or hidden, 403 without the right to change it, 400 for a
+// bad body, the answer of syncCampaignLinks when it fails, and 200 with {active, reason, changed, links}.
 func (s *Server) handleCheckerAppSync(w http.ResponseWriter, r *http.Request) {
 	g, _, v, ok := s.checkerCampaign(w, r, true)
 	if !ok {
 		return
 	}
-	set := s.checkerSettings()
-	if !set.linkActive() {
-		writeJSON(w, http.StatusOK, checkerSyncView{Changed: []string{}, Links: reservedLinkMap(g)})
+	var body checkerSyncBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, checkerSyncBodyMax)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+		writeErr(w, http.StatusBadRequest, "bad json")
 		return
 	}
-	s.checker.mu.Lock()
-	rec, has := s.checker.apps[g.ID]
-	s.checker.mu.Unlock()
-	if !has || rec.State != checkerStLinked || rec.AppID == "" || checkerForeign(rec, set.tenantKey()) {
-		writeJSON(w, http.StatusOK, checkerSyncView{Active: true, Changed: []string{}, Links: reservedLinkMap(g)})
+	out, code, msg := s.syncCampaignLinks(r.Context(), v, s.checkerSettings(), g, body.Refresh)
+	if code != http.StatusOK {
+		writeErr(w, code, msg)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), checkerSyncTimeout)
-	vals := checkerReservedValues(rec, s.checkerConsoleURL(ctx, set, rec))
-	cancel()
-	s.groupsMu.Lock()
-	defer s.groupsMu.Unlock()
-	stored, err := s.cfg.Groups.List(r.Context())
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "groups error")
-		return
-	}
-	cur, found := findGroup(stored, g.ID)
-	if !found {
-		writeErr(w, http.StatusNotFound, "not found")
-		return
-	}
-	changed := applyReservedLinks(&cur, vals)
-	if len(changed) > 0 {
-		if !s.commitGroups(w, r, v, stored, replaceGroup(stored, cur), groupWrite{id: g.ID, checkerSync: true}) {
-			return
-		}
-	}
-	if changed == nil {
-		changed = []string{}
-	}
-	writeJSON(w, http.StatusOK, checkerSyncView{Active: true, Changed: changed, Links: reservedLinkMap(cur)})
+	writeJSON(w, http.StatusOK, out)
 }

@@ -442,6 +442,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 - `GET /api/checker/keywords/preview` — Предпросмотр ключей, прочитанных из названий кампаний.
 - `GET /api/checker/settings` — Настройки интеграции с чекером.
 - `GET /api/checker/status` — Показ блока чекера и постбека чекера.
+- `GET /api/checker/sync` — Ход прохода, который заполняет зарезервированные ссылки всех кампаний.
 - `GET /api/cloudflare` — Настройки аккаунта Cloudflare.
 - `GET /api/docs/settings` — Открыта ли документация API без входа.
 - `GET /api/keitaro/settings` — Адрес Keitaro и признак заданного ключа.
@@ -482,6 +483,7 @@ nginx менять не нужно: в `deploy/nginx/emtds.conf` (по IP) и `e
 - `POST /api/checker/apps/{group}/refresh` — Чтение статуса связанного приложения в чекере.
 - `POST /api/checker/apps/{group}/sync` — Перенос адресов приложения чекера в зарезервированные ссылки кампании.
 - `POST /api/checker/keywords/fill` — Заполнение пустых ключей кампаний по их названиям.
+- `POST /api/checker/sync` — Запуск прохода по всем кампаниям, который заполняет их зарезервированные ссылки.
 - `POST /api/checker/test` — Проверка связи с чекером.
 - `POST /api/cloudflare/test` — Проверка токена Cloudflare и подсчёт зон аккаунта.
 - `POST /api/domains/connected/ack` — Отметка уведомлений о подключении доменов как просмотренных.

@@ -105,16 +105,33 @@ func checkerRouteDocs() map[string]routeDoc {
 				"The campaign page calls it on entry. It does nothing while link_campaigns is off or the campaign has no record linked to the current checker. "+
 					"Otherwise change_me_1 (Notion URL, the notion_url of the record), change_me_2 (App URL, the Google Play page of the bundle) and change_me_3 (Console URL, the address of the console) "+
 					"are written, each only when it has a value; custom_url … custom_url_10, clicks and conversions are not touched. The save is the one of PUT /api/groups/{id}. "+
-					"Answers {active, changed, links}; 403 without the right to change the campaign, 404 for a missing or hidden one."),
+					"Body {\"refresh\": true} (the sync button) asks the checker for the application once; an application the checker no longer has is no_app. Answers {active, reason, changed, links}, with reason binding_off, not_connected or no_app when nothing was synced; 403 without the right to change the campaign, 404 for a missing or hidden one, 502 with the text of the checker when the refresh fails."),
 			docOf("Перенос адресов приложения чекера в зарезервированные ссылки кампании.",
 				"Страница кампании вызывает его при входе. Ничего не делает, пока link_campaigns выключен или у кампании нет записи, связанной с текущим чекером. "+
 					"Иначе пишутся change_me_1 (Notion URL, notion_url записи), change_me_2 (App URL, страница Google Play по bundle) и change_me_3 (Console URL, адрес консоли), "+
 					"каждая только если есть значение; custom_url … custom_url_10, клики и конверсии не трогаются. Сохранение — то же, что у PUT /api/groups/{id}. "+
-					"Ответ {active, changed, links}; 403 без права менять кампанию, 404 для отсутствующей или скрытой."),
+					"Тело {\"refresh\": true} (кнопка синхронизации) один раз спрашивает приложение у чекера; приложение, которого в чекере больше нет, даёт no_app. Ответ {active, reason, changed, links}, где reason — binding_off, not_connected или no_app, если ничего не синхронизировано; 403 без права менять кампанию, 404 для отсутствующей или скрытой, 502 с текстом чекера, если чтение не удалось."),
 			docOf("Перенесення адрес застосунку чекера в зарезервовані посилання кампанії.",
 				"Сторінка кампанії викликає його під час входу. Нічого не робить, поки link_campaigns вимкнено або в кампанії немає запису, зв'язаного з поточним чекером. "+
 					"Інакше пишуться change_me_1 (Notion URL, notion_url запису), change_me_2 (App URL, сторінка Google Play за bundle) і change_me_3 (Console URL, адреса консолі), "+
 					"кожне лише коли є значення; custom_url … custom_url_10, кліки й конверсії не чіпаються. Збереження — те саме, що в PUT /api/groups/{id}. "+
-					"Відповідь {active, changed, links}; 403 без права змінювати кампанію, 404 для відсутньої або прихованої.")),
+					"Тіло {\"refresh\": true} (кнопка синхронізації) один раз питає застосунок у чекера; застосунок, якого в чекері вже немає, дає no_app. Відповідь {active, reason, changed, links}, де reason — binding_off, not_connected або no_app, якщо нічого не синхронізовано; 403 без права змінювати кампанію, 404 для відсутньої або прихованої, 502 з текстом чекера, якщо читання не вдалося.")),
+		"GET /api/checker/sync": cookieDoc("get_checker_link_pass",
+			docOf("Progress of the pass that fills the reserved links of all campaigns.",
+				"Returns running, total, checked, matched, written, skipped, failed, started_at, finished_at and error. Nothing leaves the server; before the first pass every counter is zero."),
+			docOf("Ход прохода, который заполняет зарезервированные ссылки всех кампаний.",
+				"Возвращает running, total, checked, matched, written, skipped, failed, started_at, finished_at и error. Запросов наружу нет; до первого прохода все счётчики равны нулю."),
+			docOf("Хід проходу, який заповнює зарезервовані посилання всіх кампаній.",
+				"Повертає running, total, checked, matched, written, skipped, failed, started_at, finished_at і error. Запитів назовні немає; до першого проходу всі лічильники дорівнюють нулю.")),
+		"POST /api/checker/sync": cookieDoc("start_checker_link_pass",
+			docOf("Start the pass over all campaigns that fills their reserved links.",
+				"A manual run, not a timer. For every campaign it takes the checker application of its record or looks it up by bundle, then writes change_me_1, change_me_2 and change_me_3 that have a value; custom_url … custom_url_10, clicks and conversions are not touched. "+
+					"It goes through the request gate of the queue, so it adds no second queue. 202 with the progress when it started; 409 while the integration is off, link_campaigns is off or a pass is already running."),
+			docOf("Запуск прохода по всем кампаниям, который заполняет их зарезервированные ссылки.",
+				"Ручной запуск, не таймер. Для каждой кампании берётся приложение чекера из её записи или ищется по bundle, затем пишутся change_me_1, change_me_2 и change_me_3, у которых есть значение; custom_url … custom_url_10, клики и конверсии не трогаются. "+
+					"Идёт через шлюз запросов очереди, второй очереди нет. 202 с ходом, если проход начался; 409, пока интеграция или link_campaigns выключены либо проход уже идёт."),
+			docOf("Запуск проходу по всіх кампаніях, який заповнює їхні зарезервовані посилання.",
+				"Ручний запуск, не таймер. Для кожної кампанії береться застосунок чекера з її запису або шукається за bundle, потім пишуться change_me_1, change_me_2 і change_me_3, у яких є значення; custom_url … custom_url_10, кліки й конверсії не чіпаються. "+
+					"Іде через шлюз запитів черги, другої черги немає. 202 з ходом, якщо прохід почався; 409, поки інтеграція або link_campaigns вимкнені чи прохід уже йде.")),
 	}
 }

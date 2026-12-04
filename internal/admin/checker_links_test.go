@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/hasayone/empataso-tds/internal/config"
 )
@@ -56,7 +58,19 @@ func (r *checkerRig) group(id string) config.Group {
 // sync calls the binding sync of campaign id and returns the status and the decoded answer.
 func (r *checkerRig) sync(id string) (int, checkerSyncView) {
 	r.t.Helper()
-	code, raw := r.do(http.MethodPost, "/api/checker/apps/"+id+"/sync", map[string]any{})
+	return r.syncWith(id, map[string]any{})
+}
+
+// syncRefresh is the sync button of a campaign: the sync that asks the checker for the application once.
+func (r *checkerRig) syncRefresh(id string) (int, checkerSyncView) {
+	r.t.Helper()
+	return r.syncWith(id, map[string]any{"refresh": true})
+}
+
+// syncWith calls the sync of campaign id with body and returns the status and the decoded answer.
+func (r *checkerRig) syncWith(id string, body map[string]any) (int, checkerSyncView) {
+	r.t.Helper()
+	code, raw := r.do(http.MethodPost, "/api/checker/apps/"+id+"/sync", body)
 	var v checkerSyncView
 	if code == http.StatusOK {
 		if err := json.Unmarshal(raw, &v); err != nil {
@@ -80,7 +94,7 @@ func TestCheckerLinkOffChangesNothing(t *testing.T) {
 	r.enable()
 	r.linked("promo", checkerApp{NotionURL: linkNotion, BundleID: "com.playcobra.fasterthink", ConsoleID: linkConsole})
 	code, v := r.sync("promo")
-	if code != http.StatusOK || v.Active || len(v.Changed) != 0 {
+	if code != http.StatusOK || v.Active || v.Reason != syncReasonOff || len(v.Changed) != 0 {
 		t.Fatalf("sync with the binding off: %d %+v", code, v)
 	}
 	if r.fc.total() != 0 {
@@ -232,7 +246,7 @@ func TestCheckerLinkOffUnlocksAndKeepsValues(t *testing.T) {
 		t.Fatalf("manual edit with the binding off: %d %s", code, body)
 	}
 	code, v := r.sync("promo")
-	if code != http.StatusOK || v.Active || len(v.Changed) != 0 {
+	if code != http.StatusOK || v.Active || v.Reason != syncReasonOff || len(v.Changed) != 0 {
 		t.Fatalf("sync with the binding off: %d %+v", code, v)
 	}
 	if got := r.group("promo").ChangeMe1; got.Name != "My notion" || got.URL != "https://my.example/n" {
@@ -269,5 +283,159 @@ func TestReservedLinkKeys(t *testing.T) {
 		if slot, custom := customLinkSlot(key); slot != 0 || custom {
 			t.Errorf("%s is read as a custom_url slot", key)
 		}
+	}
+}
+
+// waitPass waits until the pass over the campaigns ends and returns its progress.
+func (r *checkerRig) waitPass() checkerPassView {
+	r.t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		if v := r.s.checker.pass.snapshot(); !v.Running {
+			return v
+		}
+		if time.Now().After(deadline) {
+			r.t.Fatal("the pass did not end")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// TestCheckerLinkButtonWritesOnlyFilled: the sync button asks the checker once, writes the Notion URL and
+// the App URL that the record has and leaves the empty Console URL empty; custom_url stays.
+func TestCheckerLinkButtonWritesOnlyFilled(t *testing.T) {
+	r := newCheckerRig(t, rigSpec{})
+	r.bind()
+	mine := config.NamedURL{Name: "Mine", URL: "https://user.example/a"}
+	list := defaultCheckerGroups()
+	list[0].CustomURL = mine
+	r.setGroups(list)
+	r.fc.apps = []fcApp{{ID: "app-1", Bundle: "com.playcobra.fasterthink", Status: "store_watch"}}
+	r.linked("promo", checkerApp{NotionURL: linkNotion, BundleID: "com.playcobra.fasterthink"})
+	code, v := r.syncRefresh("promo")
+	if code != http.StatusOK || !v.Active || v.Reason != "" || strings.Join(v.Changed, ",") != "change_me_1,change_me_2" {
+		t.Fatalf("button: %d %+v", code, v)
+	}
+	g := r.group("promo")
+	if g.ChangeMe1.URL != linkNotion || g.ChangeMe2.URL != "https://play.google.com/store/apps/details?id=com.playcobra.fasterthink" || g.ChangeMe3 != (config.NamedURL{}) {
+		t.Fatalf("reserved links: %+v %+v %+v", g.ChangeMe1, g.ChangeMe2, g.ChangeMe3)
+	}
+	if g.CustomURL != mine {
+		t.Fatalf("custom_url was touched: %+v", g.CustomURL)
+	}
+	if r.fc.total() != 1 || r.fc.count("GET", "/api/apps/app-1") != 1 {
+		t.Fatalf("one request for the campaign expected, got %d", r.fc.total())
+	}
+}
+
+// TestCheckerLinkButtonExplainsWhyNot: the button writes nothing and names the reason when the
+// application is gone from the checker, the binding is off or the checker is not connected.
+func TestCheckerLinkButtonExplainsWhyNot(t *testing.T) {
+	r := newCheckerRig(t, rigSpec{})
+	r.bind()
+	r.linked("promo", checkerApp{NotionURL: linkNotion})
+	if code, v := r.syncRefresh("promo"); code != http.StatusOK || v.Reason != syncReasonNoApp || len(v.Changed) != 0 {
+		t.Fatalf("application gone: %d %+v", code, v)
+	}
+	if code, v := r.syncRefresh("plain"); code != http.StatusOK || v.Reason != syncReasonNoApp {
+		t.Fatalf("campaign without a record: %d %+v", code, v)
+	}
+	r.settings(map[string]any{"link_campaigns": false})
+	if code, v := r.syncRefresh("promo"); code != http.StatusOK || v.Reason != syncReasonOff || v.Active {
+		t.Fatalf("binding off: %d %+v", code, v)
+	}
+	r.settings(map[string]any{"link_campaigns": true, "enabled": false})
+	if code, v := r.syncRefresh("promo"); code != http.StatusOK || v.Reason != syncReasonNotConnected || v.Active {
+		t.Fatalf("not connected: %d %+v", code, v)
+	}
+	if got := r.group("promo"); got.ChangeMe1 != (config.NamedURL{}) {
+		t.Fatalf("something was written: %+v", got.ChangeMe1)
+	}
+	if r.fc.count("GET", "/api/apps/app-1") != 1 {
+		t.Fatalf("only the first call may ask the checker, got %d", r.fc.count("GET", "/api/apps/app-1"))
+	}
+}
+
+// TestCheckerPassFillsOnlyFilled: the pass over the campaigns finds applications by the record or by the
+// bundle, writes only the links that have a value, keeps custom_url, and neither reads clicks or
+// conversions nor searches a campaign that has no bundle.
+func TestCheckerPassFillsOnlyFilled(t *testing.T) {
+	r := newCheckerRig(t, rigSpec{})
+	r.bind()
+	mine := config.NamedURL{Name: "Mine", URL: "https://user.example/a"}
+	list := defaultCheckerGroups()
+	list[0].CustomURL = mine
+	r.setGroups(list)
+	r.fc.apps = []fcApp{{ID: "app-7", Bundle: "com.playcobra.fasterthink", Status: "store_watch"}}
+	r.linked("betclic", checkerApp{NotionURL: linkNotion, BundleID: "com.findgamestore.findpairapp"})
+	code, raw := r.do(http.MethodPost, "/api/checker/sync", map[string]any{})
+	if code != http.StatusAccepted {
+		t.Fatalf("start: %d %s", code, raw)
+	}
+	v := r.waitPass()
+	if v.Total != 4 || v.Checked != 4 || v.Matched != 2 || v.Written != 3 || v.Skipped != 2 || v.Failed != 0 || v.Error != "" || v.FinishedAt == "" {
+		t.Fatalf("progress %+v", v)
+	}
+	promo, betclic := r.group("promo"), r.group("betclic")
+	if promo.ChangeMe1 != (config.NamedURL{}) || promo.ChangeMe3 != (config.NamedURL{}) || promo.ChangeMe2.URL != "https://play.google.com/store/apps/details?id=com.playcobra.fasterthink" {
+		t.Fatalf("promo links: %+v %+v %+v", promo.ChangeMe1, promo.ChangeMe2, promo.ChangeMe3)
+	}
+	if promo.CustomURL != mine {
+		t.Fatalf("custom_url was touched: %+v", promo.CustomURL)
+	}
+	if betclic.ChangeMe1.URL != linkNotion || betclic.ChangeMe2.URL == "" || betclic.ChangeMe3 != (config.NamedURL{}) {
+		t.Fatalf("betclic links: %+v %+v %+v", betclic.ChangeMe1, betclic.ChangeMe2, betclic.ChangeMe3)
+	}
+	if rec, ok := r.rec("promo"); !ok || rec.State != checkerStLinked || rec.AppID != "app-7" || rec.Tenant != linkTenant {
+		t.Fatalf("promo record: %+v %v", rec, ok)
+	}
+	if n := r.fc.count("GET", "/api/apps"); n != 2 {
+		t.Fatalf("the checker was searched %d times, want 2 (promo and under)", n)
+	}
+	if r.fc.count("GET", "/api/consoles") != 0 {
+		t.Fatal("no record has a console")
+	}
+}
+
+// TestCheckerPassSingleFlight: a second start while a pass is going is 409 and starts nothing; a start
+// with the binding off is 409 and starts nothing either.
+func TestCheckerPassSingleFlight(t *testing.T) {
+	r := newCheckerRig(t, rigSpec{})
+	r.bind()
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once, free sync.Once
+	r.fc.onList = func() {
+		once.Do(func() { close(entered) })
+		<-release
+	}
+	t.Cleanup(func() { free.Do(func() { close(release) }) })
+	if code, raw := r.do(http.MethodPost, "/api/checker/sync", map[string]any{}); code != http.StatusAccepted {
+		t.Fatalf("first start: %d %s", code, raw)
+	}
+	select {
+	case <-entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the pass never reached the checker")
+	}
+	if code, raw := r.do(http.MethodPost, "/api/checker/sync", map[string]any{}); code != http.StatusConflict || !strings.Contains(string(raw), msgPassRunning) {
+		t.Fatalf("second start: %d %s", code, raw)
+	}
+	if code, raw := r.do(http.MethodGet, "/api/checker/sync", nil); code != http.StatusOK || !strings.Contains(string(raw), `"running":true`) {
+		t.Fatalf("progress: %d %s", code, raw)
+	}
+	free.Do(func() { close(release) })
+	if v := r.waitPass(); v.Checked != 4 || v.Failed != 0 {
+		t.Fatalf("progress %+v", v)
+	}
+	if n := r.fc.count("GET", "/api/apps"); n != 3 {
+		t.Fatalf("one pass searches 3 bundles, the checker saw %d searches", n)
+	}
+	r.settings(map[string]any{"link_campaigns": false})
+	before := r.fc.total()
+	if code, raw := r.do(http.MethodPost, "/api/checker/sync", map[string]any{}); code != http.StatusConflict || !strings.Contains(string(raw), msgPassOff) {
+		t.Fatalf("start with the binding off: %d %s", code, raw)
+	}
+	if r.s.checker.pass.snapshot().Running || r.fc.total() != before {
+		t.Fatal("a refused start did work")
 	}
 }

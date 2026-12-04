@@ -119,7 +119,7 @@ var cookieRoutes = append([]string{
 	"GET /api/checker/status", "GET /api/checker/consoles",
 	"GET /api/checker/apps/{group}", "PUT /api/checker/apps/{group}",
 	"POST /api/checker/apps/{group}/create", "POST /api/checker/apps/{group}/refresh",
-	"POST /api/checker/apps/{group}/sync",
+	"POST /api/checker/apps/{group}/sync", "GET /api/checker/sync", "POST /api/checker/sync",
 	"GET /api/partner-drivers", "GET /api/partners", "GET /api/partners/totals", "PUT /api/partners/{id}",
 	"GET /api/partners/{id}/stats", "GET /api/partners/{id}/conversions", "GET /api/partners/{id}/offers",
 	"GET /api/partners/{id}/balance",
@@ -337,6 +337,8 @@ func addCatalogRoutes(m map[string]routeRule, rule func(section) routeRule, addC
 	m["POST /api/checker/apps/{group}/create"] = rule(secFlows)
 	m["POST /api/checker/apps/{group}/refresh"] = rule(secFlows)
 	m["POST /api/checker/apps/{group}/sync"] = rule(secFlows)
+	m["GET /api/checker/sync"] = integrationAdminRule()
+	m["POST /api/checker/sync"] = integrationAdminRule()
 	m["GET /api/registrars/namecheap"] = integrationAdminRule()
 	m["PUT /api/registrars/namecheap"] = integrationAdminRule()
 	m["POST /api/registrars/namecheap/test"] = integrationAdminRule()

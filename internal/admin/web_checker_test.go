@@ -95,7 +95,7 @@ func TestSPACheckerTranslations(t *testing.T) {
 func TestSPACheckerRoutes(t *testing.T) {
 	src := checkerSrc(t)
 	allowed := map[string]bool{
-		"/api/checker/settings": true, "/api/checker/test": true, "/api/checker/keywords/preview": true, "/api/checker/keywords/fill": true,
+		"/api/checker/settings": true, "/api/checker/test": true, "/api/checker/keywords/preview": true, "/api/checker/keywords/fill": true, "/api/checker/sync": true,
 		"/api/checker/status": true, "/api/checker/consoles": true, "/api/checker/apps/": true,
 	}
 	for _, m := range regexp.MustCompile(`'(/api/checker/[a-z/]*)'`).FindAllStringSubmatch(src, -1) {
@@ -577,4 +577,31 @@ func TestSPACheckerSettingsGroups(t *testing.T) {
 	mustNot(t, panel, `<b>${esc(tr('chk.pb.section'))}</b>`, "the postback title is a group title")
 	must(t, html, ".intsec .igrp{", "groups have their own spacing")
 	must(t, html, ".intsec .igrp textarea{overflow-wrap:anywhere}", "a long postback address wraps inside its field")
+}
+
+// TestSPACheckerLinkButtons checks the two sync buttons: the one of the campaign links tab, which asks the
+// server to read the app once and names the reason when nothing is written, and the one of the checker
+// integration, which starts the pass over all campaigns, shows its progress and is off with the binding.
+func TestSPACheckerLinkButtons(t *testing.T) {
+	html := spaSource()
+	rows := spaFunctionLine(html, "reservedLinkRowsHTML")
+	must(t, rows, `id="curl-sync"`, "the campaign has the sync button")
+	must(t, rows, "tr('lnk.sync')", "the sync button is translated")
+	must(t, rows, `class="curl-form rsv"`, "the reserved block has its own spacing")
+	must(t, html, ".curl-form.rsv{margin-top:20px}", "the block does not stick to the button above")
+	now := spaFunctionLine(html, "checkerLinkSyncNow")
+	must(t, now, "{refresh:true}", "the button asks the checker once")
+	must(t, now, "binding_off:'lnk.sync.off',not_connected:'lnk.sync.disc',no_app:'lnk.sync.noapp'", "each reason has its own text")
+	must(t, now, "calloutSet(q('#curl-sync-status'),text,kind)", "the outcome is a callout")
+	mustNot(t, now, "/api/checker/consoles", "the button does not walk the consoles itself")
+	panel := spaFunctionLine(html, "checkerPanel")
+	must(t, panel, `id="ck-pass"${cur.link_campaigns?'':' disabled'}`, "the pass button is off while the binding is off")
+	must(t, panel, "call('POST','/api/checker/sync')", "the pass is started with POST")
+	must(t, panel, "call('GET','/api/checker/sync')", "the progress is read with GET")
+	must(t, panel, "passBtn.disabled=!!v.running||!cur.link_campaigns", "a second pass cannot be started while one goes")
+	for _, key := range []string{"lnk.sync", "lnk.sync.noapp", "chk.pass", "chk.pass.run", "chk.pass.done", "chk.pass.stop"} {
+		if n := strings.Count(html, "'"+key+"':'"); n != 3 {
+			t.Errorf("%s is in %d dictionaries, want 3", key, n)
+		}
+	}
 }

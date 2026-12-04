@@ -399,6 +399,8 @@ func registerChecker(s *Server, mux *http.ServeMux) {
 	s.handle(mux, "POST /api/checker/apps/{group}/create", http.HandlerFunc(s.handleCheckerAppCreate))
 	s.handle(mux, "POST /api/checker/apps/{group}/refresh", http.HandlerFunc(s.handleCheckerAppRefresh))
 	s.handle(mux, "POST /api/checker/apps/{group}/sync", http.HandlerFunc(s.handleCheckerAppSync))
+	s.handle(mux, "GET /api/checker/sync", http.HandlerFunc(s.handleCheckerPassGet))
+	s.handle(mux, "POST /api/checker/sync", http.HandlerFunc(s.handleCheckerPassStart))
 }
 
 // handleCheckerSettingsGet returns the settings without the token.
