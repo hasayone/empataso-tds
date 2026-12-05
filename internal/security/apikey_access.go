@@ -143,9 +143,10 @@ func ValidKeyAccess(ka KeyAccess) (KeyAccess, error) {
 	return out, nil
 }
 
-// blank reports whether a holds no section, grant or hidden field.
+// blank reports whether a holds no section, grant, hidden field or access flag.
 func (a Access) blank() bool {
-	return len(a.Sections) == 0 && len(a.Grants) == 0 && len(a.Hidden) == 0
+	return len(a.Sections) == 0 && len(a.Grants) == 0 && len(a.Hidden) == 0 &&
+		!a.ReadOnly && !a.NoStats && !a.ManagePartnerAccounts && !a.ManageNetworkTemplates
 }
 
 // keyAccess returns the access fields of k as a KeyAccess that shares memory with k.

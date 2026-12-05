@@ -8,7 +8,8 @@ package admin
 import "testing"
 
 // TestStreamURLHighlight checks the address field of a stream. [SUBID] and [PAR-1] are drawn in the accent colour
-// on the same layer as an offer macro, braces stay coloured, a text variant is left alone, and the value read from
+// on the same layer as an offer macro. The overlay receives the campaign query names; the node run stubs that list empty.
+// Braces stay coloured, a text variant is left alone, and the value read from
 // the field stays plain text. It skips when node is absent.
 func TestStreamURLHighlight(t *testing.T) {
 	html := spaSource()
@@ -16,8 +17,8 @@ func TestStreamURLHighlight(t *testing.T) {
 	fn := spaFunctionLine(html, "bindStreamURLHighlight")
 	must(t, fn, "q('#s_outv'", "only the stream output is coloured")
 	must(t, fn, "dataset.multi==='1'", "a text variant is left alone")
-	must(t, fn, "bindMacroOverlay(el,true)", "square macros use the same overlay")
-	must(t, spaFunctionLine(html, "bindVariants"), "if(box.id==='s_outv') bindStreamURLHighlight(box);", "a new URL variant is coloured")
+	must(t, fn, "bindMacroOverlay(el,true,known)", "square macros use the same overlay and the campaign query names")
+	must(t, spaFunctionLine(html, "bindVariants"), "bindStreamURLHighlight(box);", "a new URL variant is coloured")
 	must(t, html, ".hl-v{color:var(--accent)}", "a macro takes the theme accent")
 	mustNot(t, spaFunctionLine(html, "bindMacroOverlay"), "ta.innerHTML", "no markup is written into the field")
 	mustNot(t, spaFunctionLine(html, "bindMacroOverlay"), "ta.value=", "the field value is never rewritten")
@@ -30,6 +31,7 @@ const mkEl=()=>{const e={className:'',innerHTML:'',scrollLeft:0,attrs:{},style:{
 const document={createElement:mkEl};
 const requestAnimationFrame=fn=>fn();
 const mk=v=>Object.assign(new HTMLInputElement(),{tagName:'INPUT',dataset:{},scrollLeft:0,parentNode:{insertBefore(){}},addEventListener(){},_v:v});
+function campaignQueryAliases(){ return []; }
 const q=(sel,root)=>sel==='#s_outv'&&root?root.box:null;
 const qa=(sel,box)=>sel==='input.mono'&&box&&box.fields?box.fields:[];
 `

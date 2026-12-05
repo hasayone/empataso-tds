@@ -913,15 +913,18 @@ func toolRouteDocs() map[string]routeDoc {
 		"POST /api/simulate": {
 			ID: "simulate_visitor", Summary: "Walk a visitor through a campaign without storing anything.",
 			Description: "Reports for every stream whether it matches and which rule turned the visitor away. " +
+				"Offers and landings sent in the body, and the saved catalogs, are used only when that panel section is open; a closed section leaves the catalog empty, so stored addresses are not resolved. " +
 				"Impression limits, bot detection and the antiflood are not simulated.",
 			RU: docText{
 				Summary: "Провести посетителя через кампанию, ничего не сохраняя.",
 				Description: "Для каждого потока сообщает, подошёл ли он и какое правило отсекло посетителя. " +
+					"Офферы и лендинги из тела и сохранённые каталоги берутся только при открытом разделе; закрытый раздел оставляет каталог пустым, и сохранённые адреса не подставляются. " +
 					"Лимиты показов, определение ботов и антифлуд не имитируются.",
 			},
 			UK: docText{
 				Summary: "Провести відвідувача через кампанію, нічого не зберігаючи.",
 				Description: "Для кожного потоку повідомляє, чи підійшов він і яке правило відсікло відвідувача. " +
+					"Офери і лендінги з тіла та збережені каталоги беруться лише при відкритому розділі; закритий розділ лишає каталог порожнім, і збережені адреси не підставляються. " +
 					"Ліміти показів, визначення ботів і антифлуд не імітуються.",
 			},
 			Body: simulateBody,

@@ -13,7 +13,8 @@ import (
 
 // TestFlowDefaultsLogic runs the new-campaign defaults and the placeholders of the Parameters tab under node.
 // A new campaign answers 404 when no stream matches and tells visitors apart by address and user-agent; a
-// campaign that was saved keeps its own type and its address-only uniqueness, also through collectFlow. The
+// campaign that was saved keeps its own type and its address-only uniqueness, also through collectFlow.
+// collectReservedLinks is stubbed: this run has no reserved-link rows, and the drawer read must not depend on them. The
 // empty fields of the Parameters tab carry sample placeholders that are not values and are never saved,
 // while the saved names and tokens stay in the fields. It skips when node is absent.
 func TestFlowDefaultsLogic(t *testing.T) {
@@ -33,6 +34,7 @@ const tr=k=>DICT[k]||k;
 const SUBID_MAX=3;
 const SRC_KEYS=['keyword','site','ad_campaign_id','creative_id','external_id',...Array.from({length:SUBID_MAX},(_,i)=>'sub_id_'+(i+1))];
 const ME=null, sourceKeyLocked=()=>false, priceParamLocked=()=>false;
+function collectReservedLinks(){}
 let GROUPS=[], OPEN_SETTINGS=false, STAMP=0, CUR=null;
 const ensureNums=()=>{}, nextNum=()=>++STAMP, defaultGeo=()=>'db', markDirty=()=>{}, go=()=>{};
 async function takenCampaignIds(){ return new Set(); }

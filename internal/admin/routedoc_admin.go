@@ -469,12 +469,21 @@ func sessionRouteDocs() map[string]routeDoc {
 		"GET /api/me": cookieDoc("get_me",
 			docOf("Get the signed-in account, its panel sections and boards.",
 				"Returns the login, type, CSRF token, panel pages, access, role, hidden fields and the boards the account may open. "+
+					"For an account that is not an administrator, access carries read_only and no_stats. "+
+					"pages and access.sections already omit the money and summary sections when no_stats is set, and hidden already lists profit and cost; the stored role is not rewritten. "+
+					"An administrator has no access object. "+
 					"uniq_max_seconds is the ceiling of the uniqueness window kept in Redis (EMTDS_UNIQ_MAX_SECONDS, a day by default)."),
 			docOf("Текущий аккаунт, его разделы панели и доски.",
 				"Возвращает логин, тип, CSRF-токен, страницы панели, доступ, роль, скрытые поля и доски, которые аккаунт может открыть. "+
+					"У аккаунта, который не администратор, access несёт read_only и no_stats. "+
+					"pages и access.sections уже без разделов денег и сводок, если включён no_stats, а hidden уже содержит profit и cost; сохранённая роль не переписывается. "+
+					"У администратора объекта access нет. "+
 					"uniq_max_seconds — потолок окна уникальности в Redis (EMTDS_UNIQ_MAX_SECONDS, по умолчанию сутки)."),
 			docOf("Поточний акаунт, його розділи панелі та дошки.",
 				"Повертає логін, тип, CSRF-токен, сторінки панелі, доступ, роль, приховані поля та дошки, які акаунт може відкрити. "+
+					"В акаунта, який не адміністратор, access несе read_only і no_stats. "+
+					"pages і access.sections уже без розділів грошей і зведень, якщо ввімкнено no_stats, а hidden уже містить profit і cost; збережена роль не переписується. "+
+					"В адміністратора об'єкта access немає. "+
 					"uniq_max_seconds — стеля вікна унікальності в Redis (EMTDS_UNIQ_MAX_SECONDS, за замовчуванням доба).")),
 		"GET /api/me/views": cookieDoc("get_my_views",
 			docOf("Get the saved page views of the account.",
@@ -599,17 +608,17 @@ func settingsRouteDocs() map[string]routeDoc {
 	return map[string]routeDoc{
 		"GET /api/notices": {
 			ID: "list_notices", Summary: "List the system notices.",
-			Description: "Returns lines of text: the warnings of the engine, the Redis memory alert of the cron service " +
-				"and, for an administrator key, a note that an update is available. An empty list means nothing to report; " +
-				"an engine that does not answer adds no lines.",
+			Description: "A caller who is not an administrator gets an empty list. An administrator gets lines of text: " +
+				"the warnings of the engine, the Redis memory alert of the cron service and a note that an update is available. " +
+				"An empty list means nothing to report; an engine that does not answer adds no lines.",
 			RU: docOf("Системные уведомления.",
-				"Возвращает строки текста: предупреждения движка, тревогу по памяти Redis от сервиса cron и, для ключа "+
-					"администратора, сообщение о доступном обновлении. Пустой список — сообщать нечего; "+
-					"молчащий движок строк не добавляет."),
+				"Вызывающий, который не администратор, получает пустой список. Администратор получает строки текста: "+
+					"предупреждения движка, тревогу по памяти Redis от сервиса cron и сообщение о доступном обновлении. "+
+					"Пустой список — сообщать нечего; молчащий движок строк не добавляет."),
 			UK: docOf("Системні сповіщення.",
-				"Повертає рядки тексту: попередження рушія, тривогу щодо пам'яті Redis від сервісу cron і, для ключа "+
-					"адміністратора, повідомлення про доступне оновлення. Порожній список — повідомляти нічого; "+
-					"рушій, що мовчить, рядків не додає."),
+				"Викликач, який не адміністратор, отримує порожній список. Адміністратор отримує рядки тексту: "+
+					"попередження рушія, тривогу щодо пам'яті Redis від сервісу cron і повідомлення про доступне оновлення. "+
+					"Порожній список — повідомляти нічого; рушій, що мовчить, рядків не додає."),
 			Response: []string{"2026-11-16T10:00:00Z update available stable 0123456789ab v1.4.0"},
 		},
 		"GET /api/postman.json": {
@@ -678,17 +687,23 @@ func settingsRouteDocs() map[string]routeDoc {
 		},
 		"GET /api/docs/openapi.json": {
 			ID: "get_public_openapi", Summary: "Get the OpenAPI document of every route.",
-			Description: "Needs no key or session. Unlike /api/openapi.json the list does not depend on the caller: " +
-				"cookie-only routes carry x-emtds-cookie-only and gated ones x-emtds-action. The samples are made up. " +
-				"Cached for five minutes. 404 while public docs are off; 429 for too many requests from one address.",
+			Description: "Needs no key or session. Unlike /api/openapi.json the list does not depend on the caller. " +
+				"An operation may carry x-emtds-section, x-emtds-admin, x-emtds-action, x-emtds-heavy, x-emtds-cookie-only, " +
+				"x-emtds-also (extra sections, an array of strings), x-emtds-stats (hidden for an access without money and summaries) " +
+				"and x-emtds-read-safe (a write a read-only access may call). There is no x-emtds-write: a write is the HTTP method. " +
+				"The samples are made up. Cached for five minutes. 404 while public docs are off; 429 for too many requests from one address.",
 			RU: docOf("Документ OpenAPI со всеми маршрутами.",
-				"Ключ и сессия не нужны. В отличие от /api/openapi.json список не зависит от вызывающего: у маршрутов "+
-					"только для сессии есть x-emtds-cookie-only, у маршрутов с галочкой — x-emtds-action. Примеры вымышлены. "+
-					"Кэшируется на пять минут. 404, пока публичная документация выключена; 429 при слишком частых запросах."),
+				"Ключ и сессия не нужны. В отличие от /api/openapi.json список не зависит от вызывающего. "+
+					"У операции могут быть x-emtds-section, x-emtds-admin, x-emtds-action, x-emtds-heavy, x-emtds-cookie-only, "+
+					"x-emtds-also (дополнительные разделы, массив строк), x-emtds-stats (скрыто у доступа без денег и сводок) "+
+					"и x-emtds-read-safe (запись, которую может вызвать доступ только для чтения). x-emtds-write нет: запись видна по методу HTTP. "+
+					"Примеры вымышлены. Кэшируется на пять минут. 404, пока публичная документация выключена; 429 при слишком частых запросах."),
 			UK: docOf("Документ OpenAPI з усіма маршрутами.",
-				"Ключ і сесія не потрібні. На відміну від /api/openapi.json список не залежить від викликача: маршрути "+
-					"лише для сесії мають x-emtds-cookie-only, маршрути з галочкою — x-emtds-action. Приклади вигадані. "+
-					"Кешується на п'ять хвилин. 404, поки публічну документацію вимкнено; 429 за надто частих запитів."),
+				"Ключ і сесія не потрібні. На відміну від /api/openapi.json список не залежить від викликача. "+
+					"В операції можуть бути x-emtds-section, x-emtds-admin, x-emtds-action, x-emtds-heavy, x-emtds-cookie-only, "+
+					"x-emtds-also (додаткові розділи, масив рядків), x-emtds-stats (приховано в доступу без грошей і зведень) "+
+					"і x-emtds-read-safe (запис, який може викликати доступ лише для читання). x-emtds-write немає: запис видно за методом HTTP. "+
+					"Приклади вигадані. Кешується на п'ять хвилин. 404, поки публічну документацію вимкнено; 429 за надто частих запитів."),
 			Response: map[string]any{
 				"openapi": openAPIVersion,
 				"info":    map[string]any{"title": "emtds admin API", "version": openAPIInfoVersion},
@@ -1254,19 +1269,48 @@ func accountRouteDocs() map[string]routeDoc {
 					"board_ids — розділи, крім основного, де акаунт учасник; no_main_board: true означає, що USER не бачить "+
 					"основний розділ. USER бачить основний розділ, якщо no_main_board не задано, і розділи з board_ids; "+
 					"адміністратор бачить усі розділи.")),
-		"POST /api/users": cookieDoc("create_user",
-			docOf("Create a panel account.",
-				"Body login, password, type (ADMIN or USER, USER by default), enabled, prefs, access, role_id and no_main_board "+
-					"(true hides the main section from a USER; ignored for ADMIN). 201 with the "+
-					"account; 400 for a bad field, 409 when the login is taken, 503 when users are disabled."),
-			docOf("Создание аккаунта панели.",
-				"Тело: login, password, type (ADMIN или USER, по умолчанию USER), enabled, prefs, access, role_id и no_main_board "+
-					"(true скрывает основной раздел от USER; для ADMIN не учитывается). 201 с "+
-					"аккаунтом; 400 при неверном поле, 409 если логин занят, 503 если пользователи отключены."),
-			docOf("Створення акаунта панелі.",
-				"Тіло: login, password, type (ADMIN або USER, типово USER), enabled, prefs, access, role_id і no_main_board "+
-					"(true приховує основний розділ від USER; для ADMIN не враховується). 201 з "+
-					"акаунтом; 400 при хибному полі, 409 якщо логін зайнятий, 503 якщо користувачі вимкнені.")),
+		"POST /api/users": func() routeDoc {
+			d := cookieDoc("create_user",
+				docOf("Create a panel account.",
+					"Body login, password, type (ADMIN or USER, USER by default), enabled, prefs, access, role_id, no_main_board "+
+						"(true hides the main section from a USER; ignored for ADMIN) and expires_at. "+
+						"expires_at is an RFC3339 timestamp in the future; null or \"\" clears it and an omitted field leaves it unset. "+
+						"A past time or a value that is not a timestamp is 400 invalid expires_at. "+
+						"access.read_only forbids every write except the read-safe routes. "+
+						"access.no_stats, when the access is applied, drops the money and summary sections and hides profit and cost; the stored sections stay. "+
+						"read_only or no_stats on an ADMIN account is 400 access flags are not allowed for administrators. "+
+						"manage_partner_accounts and manage_network_templates may be set on an ADMIN account; they stay off unless set, and read_only clears them. "+
+						"201 with the account; 400 for a bad field, 409 when the login is taken, 503 when users are disabled."),
+				docOf("Создание аккаунта панели.",
+					"Тело: login, password, type (ADMIN или USER, по умолчанию USER), enabled, prefs, access, role_id, no_main_board "+
+						"(true скрывает основной раздел от USER; для ADMIN не учитывается) и expires_at. "+
+						"expires_at — метка RFC3339 в будущем; null или \"\" снимает срок, отсутствие поля оставляет без срока. "+
+						"Прошлое время или значение не в виде метки — 400 invalid expires_at. "+
+						"access.read_only запрещает любую запись, кроме маршрутов, безопасных для чтения. "+
+						"access.no_stats при применении доступа убирает разделы денег и сводок и прячет profit и cost; сохранённые разделы остаются. "+
+						"read_only или no_stats у аккаунта ADMIN — 400 access flags are not allowed for administrators. "+
+						"manage_partner_accounts и manage_network_templates у ADMIN можно задать; без явной отметки они выключены, read_only их снимает. "+
+						"201 с аккаунтом; 400 при неверном поле, 409 если логин занят, 503 если пользователи отключены."),
+				docOf("Створення акаунта панелі.",
+					"Тіло: login, password, type (ADMIN або USER, типово USER), enabled, prefs, access, role_id, no_main_board "+
+						"(true приховує основний розділ від USER; для ADMIN не враховується) і expires_at. "+
+						"expires_at — мітка RFC3339 у майбутньому; null або \"\" знімає строк, відсутність поля лишає без строку. "+
+						"Минулий час або значення не у вигляді мітки — 400 invalid expires_at. "+
+						"access.read_only забороняє будь-який запис, крім маршрутів, безпечних для читання. "+
+						"access.no_stats при застосуванні доступу прибирає розділи грошей і зведень і ховає profit і cost; збережені розділи лишаються. "+
+						"read_only або no_stats в акаунта ADMIN — 400 access flags are not allowed for administrators. "+
+						"manage_partner_accounts і manage_network_templates в ADMIN можна задати; без явної позначки вони вимкнені, read_only їх знімає. "+
+						"201 з акаунтом; 400 при хибному полі, 409 якщо логін зайнятий, 503 якщо користувачі вимкнені.")).
+				withBody(objectBody("login, password, type, enabled, prefs, access, role_id, no_main_board, expires_at."),
+					map[string]any{
+						"login": "guest1", "password": "example-pass", "type": "USER", "enabled": true,
+						"expires_at": "2027-03-01T00:00:00Z",
+						"access":     map[string]any{"sections": []any{"flows"}, "grants": map[string]any{}, "read_only": true},
+					},
+					http.StatusBadRequest, http.StatusConflict, http.StatusServiceUnavailable)
+			d.Status = http.StatusCreated
+			return d
+		}(),
 		"GET /api/users/{id}": cookieDoc("get_user",
 			docOf("Get one panel account.", "404 for an unknown id."),
 			docOf("Один аккаунт панели.", "404 для неизвестного id."),
@@ -1274,19 +1318,31 @@ func accountRouteDocs() map[string]routeDoc {
 		"PUT /api/users/{id}": cookieDoc("update_user",
 			docOf("Change the login, type, state, preferences, role or main section of an account.",
 				"Fields you leave out keep their value; the password and the access are changed by their own routes. "+
+					"expires_at sets a future RFC3339 deadline, null or \"\" clears it, and an omitted field leaves it. "+
+					"A past time or a value that is not a timestamp is 400 invalid expires_at. Setting your own expiry is 409 cannot expire yourself. "+
+					"Turning the account into ADMIN clears read_only and no_stats. "+
 					"no_main_board: true hides the main section from a USER, false returns it; an ADMIN never keeps it. "+
 					"board_ids is not changed here: it follows the section members. "+
-					"409 when the change would disable yourself or remove the last administrator."),
+					"409 when the change would disable yourself, remove the last administrator, or set a future expires_at on the last active one. 404 for an unknown id."),
 			docOf("Смена логина, типа, состояния, настроек, роли или основного раздела аккаунта.",
 				"Пропущенные поля сохраняют значение; пароль и доступ меняются отдельными маршрутами. "+
+					"expires_at ставит срок RFC3339 в будущем, null или \"\" снимает его, отсутствие поля не меняет. "+
+					"Прошлое время или значение не в виде метки — 400 invalid expires_at. Свой срок — 409 cannot expire yourself. "+
+					"Смена типа на ADMIN сбрасывает read_only и no_stats. "+
 					"no_main_board: true скрывает основной раздел от USER, false возвращает его; у ADMIN поле не сохраняется. "+
 					"board_ids здесь не меняется: он следует за участниками разделов. "+
-					"409, если изменение отключило бы вас самих или убрало последнего администратора."),
+					"409, если изменение отключило бы вас самих, убрало последнего администратора или поставило будущий expires_at последнему действующему. 404 для неизвестного id."),
 			docOf("Зміна логіна, типу, стану, налаштувань, ролі або основного розділу акаунта.",
 				"Пропущені поля зберігають значення; пароль і доступ змінюються окремими маршрутами. "+
+					"expires_at ставить строк RFC3339 у майбутньому, null або \"\" знімає його, відсутність поля не змінює. "+
+					"Минулий час або значення не у вигляді мітки — 400 invalid expires_at. Власний строк — 409 cannot expire yourself. "+
+					"Зміна типу на ADMIN скидає read_only і no_stats. "+
 					"no_main_board: true приховує основний розділ від USER, false повертає його; в ADMIN поле не зберігається. "+
 					"board_ids тут не змінюється: він слідує за учасниками розділів. "+
-					"409, якщо зміна вимкнула б вас самих або прибрала останнього адміністратора.")),
+					"409, якщо зміна вимкнула б вас самих, прибрала останнього адміністратора або поставила майбутній expires_at останньому чинному. 404 для невідомого id.")).
+			withBody(objectBody("login, type, enabled, prefs, role_id, no_main_board, expires_at. Omitted fields stay."),
+				map[string]any{"expires_at": "2027-03-01T00:00:00Z"},
+				http.StatusBadRequest, http.StatusNotFound, http.StatusConflict),
 		"DELETE /api/users/{id}": cookieDoc("delete_user",
 			docOf("Delete a panel account.",
 				"204 on success. 409 when you delete yourself or the last administrator; 404 for an unknown id."),
@@ -1303,25 +1359,61 @@ func accountRouteDocs() map[string]routeDoc {
 				"Тіло: password (від 6 символів); порожній пароль скидає хеш, і акаунт не зможе увійти. 204 у разі успіху.")),
 		"PUT /api/users/{id}/access": cookieDoc("set_user_access",
 			docOf("Replace the own access of an account.",
-				"The body is the whole access object: sections, grants and hidden fields. 409 when the account has a role, "+
-					"because the role then decides the access."),
+				"The body is the whole access object: sections, grants, hidden fields, read_only and no_stats. "+
+					"read_only forbids every write except the read-safe routes. "+
+					"no_stats, when the access is applied, drops the money and summary sections and hides profit and cost; the stored sections stay. "+
+					"read_only or no_stats on an ADMIN account is 400 access flags are not allowed for administrators. "+
+					"manage_partner_accounts and manage_network_templates may be set; they stay off unless set. "+
+					"409 when the account has a role, because the role then decides the access. 404 for an unknown id."),
 			docOf("Замена собственного доступа аккаунта.",
-				"Тело — весь объект доступа: разделы, права и скрытые поля. 409, если у аккаунта есть роль, "+
-					"потому что тогда доступ определяет роль."),
+				"Тело — весь объект доступа: разделы, права, скрытые поля, read_only и no_stats. "+
+					"read_only запрещает любую запись, кроме маршрутов, безопасных для чтения. "+
+					"no_stats при применении доступа убирает разделы денег и сводок и прячет profit и cost; сохранённые разделы остаются. "+
+					"read_only или no_stats у аккаунта ADMIN — 400 access flags are not allowed for administrators. "+
+					"manage_partner_accounts и manage_network_templates можно задать; без явной отметки они выключены. "+
+					"409, если у аккаунта есть роль, потому что тогда доступ определяет роль. 404 для неизвестного id."),
 			docOf("Заміна власного доступу акаунта.",
-				"Тіло — весь об'єкт доступу: розділи, права та приховані поля. 409, якщо в акаунта є роль, "+
-					"бо тоді доступ визначає роль.")),
+				"Тіло — весь об'єкт доступу: розділи, права, приховані поля, read_only і no_stats. "+
+					"read_only забороняє будь-який запис, крім маршрутів, безпечних для читання. "+
+					"no_stats при застосуванні доступу прибирає розділи грошей і зведень і ховає profit і cost; збережені розділи лишаються. "+
+					"read_only або no_stats в акаунта ADMIN — 400 access flags are not allowed for administrators. "+
+					"manage_partner_accounts і manage_network_templates можна задати; без явної позначки вони вимкнені. "+
+					"409, якщо в акаунта є роль, бо тоді доступ визначає роль. 404 для невідомого id.")).
+			withBody(objectBody("sections, grants, hidden, read_only, no_stats."),
+				map[string]any{
+					"sections": []any{"offers"}, "grants": map[string]any{"offers": map[string]any{"mode": "read"}},
+					"read_only": true, "no_stats": true,
+				},
+				http.StatusBadRequest, http.StatusNotFound, http.StatusConflict),
 		"GET /api/roles": cookieDoc("list_roles",
 			docOf("List the roles.", "Sorted by name; users is how many accounts use each role."),
 			docOf("Список ролей.", "Отсортирован по имени; users — сколько аккаунтов используют роль."),
 			docOf("Список ролей.", "Відсортований за ім'ям; users — скільки акаунтів використовують роль.")),
-		"POST /api/roles": cookieDoc("create_role",
-			docOf("Create a role.",
-				"Body name (1 to 64 characters) and access. 201 with the role; 409 when the name is taken."),
-			docOf("Создание роли.",
-				"Тело: name (1–64 символа) и access. 201 с ролью; 409, если имя занято."),
-			docOf("Створення ролі.",
-				"Тіло: name (1–64 символи) і access. 201 з роллю; 409, якщо ім'я зайняте.")),
+		"POST /api/roles": func() routeDoc {
+			d := cookieDoc("create_role",
+				docOf("Create a role.",
+					"Body name (1 to 64 characters) and access. access may include read_only and no_stats, with the same meaning as on an account. "+
+						"A role has no administrator type, so the flags are stored; an administrator account does not use a role's access. "+
+						"201 with the role; 400 for a bad name or access, 409 when the name is taken, 503 when roles are unavailable."),
+				docOf("Создание роли.",
+					"Тело: name (1–64 символа) и access. В access могут быть read_only и no_stats с тем же смыслом, что у аккаунта. "+
+						"У роли нет типа администратора, флаги сохраняются; аккаунт администратора доступ роли не использует. "+
+						"201 с ролью; 400 при неверном имени или доступе, 409, если имя занято, 503, если роли недоступны."),
+				docOf("Створення ролі.",
+					"Тіло: name (1–64 символи) і access. В access можуть бути read_only і no_stats з тим самим сенсом, що в акаунта. "+
+						"У ролі немає типу адміністратора, прапорці зберігаються; акаунт адміністратора доступ ролі не використовує. "+
+						"201 з роллю; 400 за хибного імені або доступу, 409, якщо ім'я зайняте, 503, якщо ролі недоступні.")).
+				withBody(objectBody("name and access, including read_only and no_stats."),
+					map[string]any{
+						"name": "Guest",
+						"access": map[string]any{
+							"sections": []any{"flows"}, "grants": map[string]any{}, "read_only": true,
+						},
+					},
+					http.StatusBadRequest, http.StatusConflict, http.StatusServiceUnavailable)
+			d.Status = http.StatusCreated
+			return d
+		}(),
 		"POST /api/roles/reload": cookieDoc("reload_roles",
 			docOf("Read the roles file again without a restart.",
 				"Use it after a manual repair. 200 with the number of roles; 503 when the file is still unusable."),
@@ -1335,11 +1427,20 @@ func accountRouteDocs() map[string]routeDoc {
 			docOf("Одна роль.", "404 для невідомого id.")),
 		"PUT /api/roles/{id}": cookieDoc("update_role",
 			docOf("Change the name or the access of a role.",
-				"A field you leave out keeps its value. The change applies to every account with the role at once."),
+				"A field you leave out keeps its value. access may include read_only and no_stats, with the same meaning as on an account; the flags are stored. "+
+					"An administrator account does not use a role's access. The change applies to every account with the role at once. "+
+					"400 for a bad name or access, 404 for an unknown id, 409 when the name is taken, 503 when roles are unavailable."),
 			docOf("Смена имени или доступа роли.",
-				"Пропущенное поле сохраняет значение. Изменение сразу действует на все аккаунты с этой ролью."),
+				"Пропущенное поле сохраняет значение. В access могут быть read_only и no_stats с тем же смыслом, что у аккаунта; флаги сохраняются. "+
+					"Аккаунт администратора доступ роли не использует. Изменение сразу действует на все аккаунты с этой ролью. "+
+					"400 при неверном имени или доступе, 404 для неизвестного id, 409, если имя занято, 503, если роли недоступны."),
 			docOf("Зміна імені або доступу ролі.",
-				"Пропущене поле зберігає значення. Зміна одразу діє на всі акаунти з цією роллю.")),
+				"Пропущене поле зберігає значення. В access можуть бути read_only і no_stats з тим самим сенсом, що в акаунта; прапорці зберігаються. "+
+					"Акаунт адміністратора доступ ролі не використовує. Зміна одразу діє на всі акаунти з цією роллю. "+
+					"400 за хибного імені або доступу, 404 для невідомого id, 409, якщо ім'я зайняте, 503, якщо ролі недоступні.")).
+			withBody(objectBody("name and access. Omitted fields stay. access may include read_only and no_stats."),
+				map[string]any{"access": map[string]any{"sections": []any{"offers", "landings"}, "grants": map[string]any{}, "no_stats": true}},
+				http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable),
 		"DELETE /api/roles/{id}": cookieDoc("delete_role",
 			docOf("Delete a role.", "204 on success; 409 while an account still uses the role."),
 			docOf("Удаление роли.", "204 при успехе; 409, пока роль используется аккаунтом."),
@@ -1354,19 +1455,44 @@ func accountRouteDocs() map[string]routeDoc {
 			docOf("Список API-ключів.", "Повертає id, ім'я, префікс, області, тип, роль, доступ і галочки кожного ключа, "+
 				"created_at, expires_at (немає — безстроковий) і last_used_at з last_used_ip, замаскованим до a.b.c.x (немає — ще не використовувався). "+
 				"Використання записується не частіше разу на хвилину й може відставати на стільки ж. Секрет зберігається хешем і не повертається.")),
-		"POST /api/api-keys": cookieDoc("create_api_key",
-			docOf("Create an API key.",
-				"Body name, scopes, type (ADMIN or USER), role_id, access, actions and ttl_days: 0 (default, never expires), 7, 30, 90 or 365; any other value is 400. "+
-					"201 with key, the secret (em_ and 40 hex characters), shown only this once, and item, the saved record. "+
-					"A key past its expiry is refused with 401 and code key_expired. 503 when API keys are disabled."),
-			docOf("Создание API-ключа.",
-				"Тело: name, scopes, type (ADMIN или USER), role_id, access, actions и ttl_days: 0 (по умолчанию, бессрочный), 7, 30, 90 или 365; другое значение — 400. "+
-					"201 с key — секретом (em_ и 40 шестнадцатеричных знаков), который виден только сейчас, и item — сохранённой записью. "+
-					"Истёкший ключ отклоняется с 401 и кодом key_expired. 503, если API-ключи отключены."),
-			docOf("Створення API-ключа.",
-				"Тіло: name, scopes, type (ADMIN або USER), role_id, access, actions і ttl_days: 0 (за замовчуванням, безстроковий), 7, 30, 90 або 365; інше значення — 400. "+
-					"201 з key — секретом (em_ і 40 шістнадцяткових знаків), який видно лише зараз, і item — збереженим записом. "+
-					"Ключ із терміном, що минув, відхиляється з 401 і кодом key_expired. 503, якщо API-ключі вимкнені.")),
+		"POST /api/api-keys": func() routeDoc {
+			d := cookieDoc("create_api_key",
+				docOf("Create an API key.",
+					"Body name, scopes, type (ADMIN or USER), role_id, access, actions, user_id and ttl_days: 0 (default, never expires), 7, 30, 90 or 365; any other value is 400. "+
+						"On a USER key, access may include read_only, no_stats, manage_partner_accounts and manage_network_templates. "+
+						"read_only drops the two manage flags. user_id binds the key to a users.json account; an unknown id is 400. "+
+						"A bound key is refused with 401 unauthorized when that account is disabled, missing or past expires_at, the same answer as a wrong secret. "+
+						"The earlier of the key expiry and the account expiry stops the key. A key with no user_id is not bound. "+
+						"An ADMIN key stores no access and no user_id, so those fields are dropped and are not answered 400. "+
+						"201 with key, the secret (em_ and 40 hex characters), shown only this once, and item, the saved record. The sample secret em_example is a placeholder. "+
+						"A key past its own expiry is refused with 401 and code key_expired. 503 when API keys are disabled."),
+				docOf("Создание API-ключа.",
+					"Тело: name, scopes, type (ADMIN или USER), role_id, access, actions, user_id и ttl_days: 0 (по умолчанию, бессрочный), 7, 30, 90 или 365; другое значение — 400. "+
+						"У ключа USER в access могут быть read_only, no_stats, manage_partner_accounts и manage_network_templates. "+
+						"read_only снимает оба признака manage_*. user_id привязывает ключ к аккаунту users.json; неизвестный id — 400. "+
+						"Привязанный ключ при выключенной, отсутствующей или истёкшей учётке отвечает 401 unauthorized, как неверный секрет. "+
+						"Действует более ранний из срока ключа и срока учётки. Ключ без user_id ни к кому не привязан. "+
+						"Ключ ADMIN не хранит доступ и user_id: поля отбрасываются и не дают 400. "+
+						"201 с key — секретом (em_ и 40 шестнадцатеричных знаков), который виден только сейчас, и item — сохранённой записью. Секрет в примере em_example — заглушка. "+
+						"Свой срок ключа даёт 401 с кодом key_expired. 503, если API-ключи отключены."),
+				docOf("Створення API-ключа.",
+					"Тіло: name, scopes, type (ADMIN або USER), role_id, access, actions, user_id і ttl_days: 0 (за замовчуванням, безстроковий), 7, 30, 90 або 365; інше значення — 400. "+
+						"У ключа USER в access можуть бути read_only, no_stats, manage_partner_accounts і manage_network_templates. "+
+						"read_only знімає обидві ознаки manage_*. user_id прив'язує ключ до акаунта users.json; невідомий id — 400. "+
+						"Прив'язаний ключ за вимкненого, відсутнього або простроченого акаунта відповідає 401 unauthorized, як хибний секрет. "+
+						"Діє раніший зі строку ключа і строку акаунта. Ключ без user_id ні до кого не прив'язаний. "+
+						"Ключ ADMIN не зберігає доступ і user_id: поля відкидаються і не дають 400. "+
+						"201 з key — секретом (em_ і 40 шістнадцяткових знаків), який видно лише зараз, і item — збереженим записом. Секрет у прикладі em_example — заглушка. "+
+						"Власний строк ключа дає 401 з кодом key_expired. 503, якщо API-ключі вимкнені.")).
+				withBody(objectBody("name, scopes, type, role_id, access, actions, user_id, ttl_days. access of a USER key may include read_only, no_stats and the manage flags."),
+					map[string]any{
+						"name": "Guest key", "scopes": []any{"admin"}, "type": "USER", "user_id": "u_guest", "ttl_days": 30,
+						"access": map[string]any{"sections": []any{"flows"}, "grants": map[string]any{}, "read_only": true, "no_stats": true},
+					},
+					http.StatusBadRequest, http.StatusServiceUnavailable)
+			d.Status = http.StatusCreated
+			return d
+		}(),
 		"POST /api/api-keys/{id}/rotate": cookieDoc("rotate_api_key",
 			docOf("Replace the secret of an API key.",
 				"Returns the new secret once; the old one stops working at once. 409 for a revoked key."),
@@ -1376,11 +1502,26 @@ func accountRouteDocs() map[string]routeDoc {
 				"Повертає новий секрет один раз; старий перестає працювати одразу. 409 для відкликаного ключа.")),
 		"PUT /api/api-keys/{id}": cookieDoc("update_api_key",
 			docOf("Change an API key.",
-				"A field you leave out keeps its value. ttl_days (0, 7, 30, 90 or 365) sets a new lifetime counted from now and keeps the secret: this is how a key is extended. 409 for a revoked key."),
+				"A field you leave out keeps its value. On a USER key, access may include read_only, no_stats, manage_partner_accounts and manage_network_templates. "+
+					"user_id binds the key; \"\" clears it, an omitted field keeps it, an unknown id is 400. "+
+					"Turning the key into ADMIN drops the stored access and user_id, and is not 400. "+
+					"ttl_days (0, 7, 30, 90 or 365) sets a new lifetime counted from now and keeps the secret: this is how a key is extended. "+
+					"400 for a bad field, 404 for an unknown id, 409 for a revoked key, 503 when API keys are disabled."),
 			docOf("Изменение API-ключа.",
-				"Пропущенное поле сохраняет значение. ttl_days (0, 7, 30, 90 или 365) задаёт новый срок от текущего момента и сохраняет секрет — так ключ продлевается. 409 для отозванного ключа."),
+				"Пропущенное поле сохраняет значение. У ключа USER в access могут быть read_only, no_stats, manage_partner_accounts и manage_network_templates. "+
+					"user_id привязывает ключ; \"\" снимает, отсутствие поля сохраняет, неизвестный id — 400. "+
+					"Смена типа на ADMIN сбрасывает сохранённый доступ и user_id и не даёт 400. "+
+					"ttl_days (0, 7, 30, 90 или 365) задаёт новый срок от текущего момента и сохраняет секрет — так ключ продлевается. "+
+					"400 при неверном поле, 404 для неизвестного id, 409 для отозванного ключа, 503, если API-ключи отключены."),
 			docOf("Зміна API-ключа.",
-				"Пропущене поле зберігає значення. ttl_days (0, 7, 30, 90 або 365) задає новий термін від поточного моменту й зберігає секрет — так ключ продовжується. 409 для відкликаного ключа.")),
+				"Пропущене поле зберігає значення. У ключа USER в access можуть бути read_only, no_stats, manage_partner_accounts і manage_network_templates. "+
+					"user_id прив'язує ключ; \"\" знімає, відсутність поля зберігає, невідомий id — 400. "+
+					"Зміна типу на ADMIN скидає збережений доступ і user_id і не дає 400. "+
+					"ttl_days (0, 7, 30, 90 або 365) задає новий термін від поточного моменту й зберігає секрет — так ключ продовжується. "+
+					"400 за хибного поля, 404 для невідомого id, 409 для відкликаного ключа, 503, якщо API-ключі вимкнені.")).
+			withBody(objectBody("name, scopes, type, role_id, access, actions, user_id, ttl_days. Omitted fields stay."),
+				map[string]any{"access": map[string]any{"sections": []any{"logs"}, "grants": map[string]any{}, "no_stats": true}},
+				http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable),
 		"DELETE /api/api-keys/{id}": func() routeDoc {
 			d := cookieDoc("delete_api_key",
 				docOf("Revoke an API key, or remove a revoked one.",

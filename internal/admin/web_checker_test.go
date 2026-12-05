@@ -2,6 +2,7 @@ package admin
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -109,8 +110,16 @@ func TestSPACheckerRoutes(t *testing.T) {
 	must(t, src, "'/api/checker/apps/'+encodeURIComponent(", "the campaign id is escaped in the path")
 	must(t, spaFunctionLine(spaSource(), "flowPage"), "checkerReset();", "the page forgets the previous reads")
 	render := spaFunctionLine(spaSource(), "renderFlow")
-	must(t, render, `<div id="checker-app"></div>`, "the block has its place on the campaign page")
-	must(t, render, "checkerBlock(g);", "the block is painted with the page")
+	must(t, render, `<span id="checker-btn" style="display:contents"></span>`, "the button of the app panel has its place in the campaign header, between the visitor test and the logs")
+	btn, target, logs := strings.Index(render, `id="checker-btn"`), strings.Index(render, `id="testbtn"`), strings.Index(render, `id="glogs"`)
+	if target < 0 || logs < 0 || btn < target || btn > logs {
+		t.Error("the app button must sit right of the visitor test (target) and left of the logs")
+	}
+	if btn > 0 && btn < strings.Index(render, `id="gstatus"`) {
+		t.Error("the app button must not return to the title row next to the activity switch")
+	}
+	mustNot(t, render, `id="checker-app"`, "the app block no longer hangs in the page flow; it lives in the side panel")
+	must(t, render, "checkerBlock(g);", "the button is painted with the page")
 	mustNot(t, render, "#/flows/${", "the checker block adds no campaign link")
 }
 
@@ -171,6 +180,8 @@ eq([checkerNameLine(11381, '  '), checkerAppName(0, 'Betsson')], ['', 'Betsson']
 
 let h = checkerBlockHTML(ctx({integration:INT, app:A(), app_url:'https://c.example/apps/1', retry_after:0}));
 eq([h.includes('<span class="pill acc">T:chk.st.store_watch</span>'), h.includes('id="cka-refresh"'), h.includes('href="https://c.example/apps/1"')], [true, true, true], 'linked: status pill, refresh and the link');
+eq([h.includes('id="cka-go"'), h.includes('target="_blank" rel="noopener noreferrer">T:chk.app.open</a>')], [true, true], 'linked: the Go button opens the app card in a new tab with noopener');
+eq(h.includes('token'), false, 'linked: no token in the card address');
 eq([h.includes('chk.app.keys{&quot;n&quot;:41}'), h.includes('T:chk.app.existed')], [true, false], 'linked: the keys sent');
 eq(h.includes(' disabled'), false, 'refresh is ready without a wait');
 h = checkerBlockHTML(ctx({integration:INT, app:A({existed:true, keywords_sent:0}), app_url:'http://c.example/apps/1', retry_after:42}));
@@ -210,8 +221,9 @@ eq([checkerDraftEmpty(checkerDraftFrom(null)), checkerDraftEmpty({keyword:'K'})]
 // t is the test handle. It returns nothing and fails when the block appears without the integration.
 func TestSPACheckerBlockOnlyWhenEnabled(t *testing.T) {
 	html := spaSource()
-	funcs := append(append([]string{}, checkerHTMLFuncs...), "checkerReset", "checkerErrText", "checkerStatus", "checkerApp", "checkerConsoles", "checkerBlock", "checkerBind")
+	funcs := append(append([]string{}, checkerHTMLFuncs...), "checkerReset", "checkerErrText", "checkerStatus", "checkerApp", "checkerConsoles", "checkerButtonHTML", "checkerBlock", "checkerBind")
 	assistantNode(t, funcs, checkerPrelude(t, html)+`
+const icon = k => '<svg data-ic="' + k + '"></svg>';
 const host = {innerHTML:'', isConnected:true};
 const q = s => s === '#checker-app' ? host : null;
 const saved = {id:'flow1', num:11381}, fresh = {id:'flow2', num:11382};
@@ -258,6 +270,86 @@ answers['GET /api/checker/apps/flow1'] = Object.assign(new Error('boom'), {statu
 await checkerBlock(saved);
 eq(host.innerHTML, '<callout err>boom</callout>', 'a server failure is shown');
 `)
+}
+
+// TestSPACheckerButtonAndPanel runs the header button and the side panel of the app block under node: the page holds only the
+// button while the panel is closed, the button appears only while the integration is on and the block is usable, a click opens
+// the shared drawer with the same content, and the close button closes it (a click outside and Esc belong to the drawer).
+// t is the test handle. It returns nothing and fails when the block hangs in the page or the button misbehaves.
+func TestSPACheckerButtonAndPanel(t *testing.T) {
+	html := spaSource()
+	funcs := append(append([]string{}, checkerHTMLFuncs...), "checkerReset", "checkerErrText", "checkerStatus", "checkerApp", "checkerConsoles", "checkerButtonHTML", "checkerPanelOpen", "checkerBlock", "checkerBind")
+	assistantNode(t, funcs, checkerPrelude(t, html)+`
+const icon = k => '<svg data-ic="' + k + '"></svg>';
+const slot = {innerHTML:'', isConnected:true};
+const btn = {onclick:null};
+let host = null, panel = null, closed = 0;
+const q = (s, root) => {
+  if (s === '#checker-btn') return slot;
+  if (s === '#chk-open') return slot.innerHTML.includes('id="chk-open"') ? btn : null;
+  if (s === '#checker-app') return host;
+  if (s === '#cka-close') return root && root.close || null;
+  return null;
+};
+const $ = h => { panel = {html:h, close:{onclick:null}}; return panel; };
+const drawer = el => { host = {innerHTML:'', isConnected:true}; return el; };
+const closeDrawer = () => { closed++; host = null; };
+const saved = {id:'flow1', num:11381}, fresh = {id:'flow2', num:11382};
+const rec = (enabled, app) => ({integration:{enabled, create_apps:true}, app, prefill:{}, foreign:false, app_url:'https://c.example/apps/1', retry_after:0});
+const linked = {name:'11604 - 1win', keyword:'1win', bundle_id:'com.x.y', console_id:'c1', console_name:'Main', state:'linked', status:'store_watch', status_at:'2026-11-16T10:00:00Z', keywords_sent:0, existed:true, last_error:''};
+const tick = () => new Promise(r => setTimeout(r, 0));
+`, `
+reset(); slot.innerHTML = ''; host = null;
+SNAP.set(saved, {id:'flow1', json:'{}'});
+answers['GET /api/checker/apps/flow1'] = rec(true, linked);
+await checkerBlock(saved);
+eq([slot.innerHTML.includes('id="chk-open"'), slot.innerHTML.includes('data-ic="checker"'), slot.innerHTML.includes('aria-label="T:chk.app.title"'), typeof btn.onclick], [true, true, true, 'function'], 'linked: the header holds the icon button with its caption');
+eq([host, slot.innerHTML.includes('cka-card'), slot.innerHTML.includes('cka-refresh')], [null, false, false], 'with the panel closed nothing of the card is in the page');
+
+btn.onclick(); await tick();
+eq([panel.html.includes('id="checker-app"'), panel.html.includes('T:chk.app.title'), panel.html.includes('id="cka-close"'), panel.close.onclick === closeDrawer], [true, true, true, true], 'the click opens the drawer with the title and the close button');
+eq([host.innerHTML.includes('id="cka-refresh"'), host.innerHTML.includes('T:chk.app.existed'), host.innerHTML.includes('id="cka-card"')], [true, true, false], 'the panel holds the refresh button and the note about an existing app');
+
+reset(); slot.innerHTML = 'x'; host = null; SNAP.set(saved, {id:'flow1', json:'{}'});
+answers['GET /api/checker/apps/flow1'] = rec(false, null);
+await checkerBlock(saved);
+eq(slot.innerHTML, '', 'integration off: no button');
+
+reset(); slot.innerHTML = 'x'; host = null; edit = false; SNAP.set(saved, {id:'flow1', json:'{}'});
+answers['GET /api/checker/apps/flow1'] = rec(true, null);
+await checkerBlock(saved);
+eq(slot.innerHTML, '', 'a reader of a record without an app gets no button');
+
+reset(); slot.innerHTML = 'x'; host = null; SNAP.set(saved, {id:'flow1', json:'{}'});
+answers['GET /api/checker/apps/flow1'] = Object.assign(new Error('not found'), {status:404});
+await checkerBlock(saved);
+eq(slot.innerHTML, '', 'a 404 leaves no button');
+reset(); slot.innerHTML = ''; host = null; SNAP.set(saved, {id:'flow1', json:'{}'});
+answers['GET /api/checker/apps/flow1'] = Object.assign(new Error('boom'), {status:500});
+await checkerBlock(saved);
+eq(slot.innerHTML.includes('id="chk-open"'), true, 'a server failure keeps the button so the panel can show it');
+
+reset(); slot.innerHTML = ''; host = null;
+answers['GET /api/checker/status'] = {enabled:true, create_apps:true};
+await checkerBlock(fresh);
+eq(slot.innerHTML.includes('id="chk-open"'), true, 'a new campaign with the integration on has the button');
+eq(calls.some(c => c[1] === '/api/checker/consoles'), false, 'the consoles are read only when the panel is open');
+`)
+}
+
+// TestSPACheckerPanelTopGap checks that the content of the checker side panel keeps a gap under the header, so the state pill
+// does not stick to it, and that the gap stays scoped to #checker-app (the shared .db padding is not changed).
+// t is the test handle. It returns nothing and fails when the gap is missing, too small or leaks to other drawers.
+func TestSPACheckerPanelTopGap(t *testing.T) {
+	html := spaSource()
+	m := regexp.MustCompile(`\.db#checker-app\{padding-top:(\d+)px\}`).FindStringSubmatch(html)
+	if m == nil {
+		t.Fatal("the checker panel content has no top padding rule")
+	}
+	if px, _ := strconv.Atoi(m[1]); px < 12 {
+		t.Errorf("top gap %dpx is too small, the pill sticks to the header", px)
+	}
+	must(t, html, ".db{flex:1;overflow-y:auto;padding:4px 18px 24px;", "the shared drawer body padding stays as it was")
 }
 
 // TestSPACheckerCreateOnlyAfterSave runs the deferred checker request of a new campaign under node: nothing goes while the
@@ -365,6 +457,7 @@ const settings = {base_url:'https://x.checkmy.store', tenant_id:'empataso', has_
   postback_url:'https://x.checkmy.store/track?token={checker_token}&status={checker_status}', postback_default:'https://x.checkmy.store/default?status={checker_status}',
   postback_method:'POST', has_postback_token:true, postback_token:'SECRET-PB-TOKEN'};
 const live = () => true;
+const intSortHead = (id, label, num) => '<th id="' + id + '"' + (num ? ' class="num"' : '') + '>' + esc(label) + '</th>';
 const click = async id => { await els[id].onclick({currentTarget:{}}); };
 `, `
 reset(); answers['GET /api/checker/settings'] = settings;

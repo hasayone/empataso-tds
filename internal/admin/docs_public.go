@@ -63,13 +63,22 @@ var docsIntro = map[string]string{
 var docsWords = map[string]map[string]string{
 	"en": {"query": "Query parameters", "required": "required", "body": "Request body", "response": "Response",
 		"empty": "Empty body.", "action": "Key tick", "cookie": "Browser session only: a key gets 403.",
-		"public": "No key needed.", "admin": "Administrators only."},
+		"public": "No key needed.", "admin": "Administrators only.",
+		"also": "Also requires", "stats": "Hidden when the access has no money or summaries.",
+		"readsafe": "Allowed for a read-only access.",
+		"cap":      "Environment owner, or the access flag"},
 	"ru": {"query": "Параметры запроса", "required": "обязательный", "body": "Тело запроса", "response": "Ответ",
 		"empty": "Пустое тело.", "action": "Галочка ключа", "cookie": "Только сессия браузера: ключ получает 403.",
-		"public": "Ключ не нужен.", "admin": "Только администраторы."},
+		"public": "Ключ не нужен.", "admin": "Только администраторы.",
+		"also": "Также нужен раздел", "stats": "Скрыто, если у доступа нет денег и сводок.",
+		"readsafe": "Разрешено доступу только для чтения.",
+		"cap":      "Владелец окружения или признак доступа"},
 	"uk": {"query": "Параметри запиту", "required": "обов'язковий", "body": "Тіло запиту", "response": "Відповідь",
 		"empty": "Порожнє тіло.", "action": "Галочка ключа", "cookie": "Лише сесія браузера: ключ отримує 403.",
-		"public": "Ключ не потрібен.", "admin": "Лише адміністратори."},
+		"public": "Ключ не потрібен.", "admin": "Лише адміністратори.",
+		"also": "Також потрібен розділ", "stats": "Приховано, якщо в доступі немає грошей і зведень.",
+		"readsafe": "Дозволено доступу лише для читання.",
+		"cap":      "Власник середовища або ознака доступу"},
 }
 
 // readDocsSettings loads the docs settings from path.
@@ -289,6 +298,22 @@ func writeDocsRoute(b *strings.Builder, pattern, lang string) {
 	}
 	if rule.action != "" {
 		notes = append(notes, words["action"]+": `"+rule.action+"`.")
+	}
+	if len(rule.also) > 0 {
+		names := make([]string, len(rule.also))
+		for i, sec := range rule.also {
+			names[i] = "`" + string(sec) + "`"
+		}
+		notes = append(notes, words["also"]+": "+strings.Join(names, ", ")+".")
+	}
+	if rule.stats {
+		notes = append(notes, words["stats"])
+	}
+	if rule.readSafe {
+		notes = append(notes, words["readsafe"])
+	}
+	if rule.cap != capNone {
+		notes = append(notes, words["cap"]+" `"+string(rule.cap)+"`.")
 	}
 	if len(notes) > 0 {
 		b.WriteString("\n" + strings.Join(notes, " ") + "\n")

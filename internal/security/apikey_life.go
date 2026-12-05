@@ -2,6 +2,7 @@ package security
 
 import (
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -64,6 +65,29 @@ func (s *KeySet) Check(raw, scope string, now time.Time) (APIKey, error) {
 		return APIKey{}, ErrAPIKeyExpired
 	}
 	return k, nil
+}
+
+// SetUser binds the active key id to a users.json account, or clears the bind.
+//
+// userID empty clears it. The returned key is a copy including Hash.
+// ErrAPIKeyNotFound means no record has id. ErrAPIKeyRevoked means it is not active.
+// A key that is not USER stores no bind: userID is dropped and the field is cleared.
+func (s *KeySet) SetUser(id, userID string) (APIKey, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := s.findID(id)
+	if k == nil {
+		return APIKey{}, ErrAPIKeyNotFound
+	}
+	if !k.Active() {
+		return APIKey{}, ErrAPIKeyRevoked
+	}
+	if k.EffectiveType() != KeyTypeUser {
+		k.UserID = ""
+	} else {
+		k.UserID = strings.TrimSpace(userID)
+	}
+	return k.clone(), nil
 }
 
 // SetExpiry replaces the expiry of the active key id without changing its secret.

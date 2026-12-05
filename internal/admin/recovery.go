@@ -206,7 +206,7 @@ func (s *Server) applyRecoveredPassword(login, password string) error {
 		return errRecoveryRejected
 	}
 	u, ok := s.users.ByLogin(login)
-	if !ok || !u.Enabled || u.Hash == "" {
+	if !ok || !u.Active(time.Now()) || u.Hash == "" {
 		return errRecoveryRejected
 	}
 	return s.setUserPassword(u.ID, password)

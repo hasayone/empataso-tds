@@ -35,9 +35,14 @@ func (r *checkerRig) bind() {
 }
 
 // linked stores rec as the record of campaign id, linked to application app-1 of the saved connection.
+// The record counts as read from the checker already (LinksReadAt), so a sync without refresh uses
+// what the record holds and asks the checker nothing; a test of the first read seeds the record itself.
 func (r *checkerRig) linked(id string, rec checkerApp) {
 	r.t.Helper()
 	rec.State, rec.AppID, rec.Tenant = checkerStLinked, "app-1", linkTenant
+	if rec.LinksReadAt == "" {
+		rec.LinksReadAt = "2026-12-01T00:00:00Z"
+	}
 	r.seedRecord(id, rec)
 }
 
@@ -103,7 +108,7 @@ func TestCheckerLinkOffChangesNothing(t *testing.T) {
 }
 
 // TestCheckerLinkWritesOnlyTheNotionURL: a linked application that has only a Notion address fills
-// change_me_1 and leaves change_me_2 and change_me_3 empty, keeps the user's custom_url, and neither
+// checker_1 and leaves checker_2 and checker_3 empty, keeps the user's custom_url, and neither
 // the checker nor the statistics are called.
 func TestCheckerLinkWritesOnlyTheNotionURL(t *testing.T) {
 	r := newCheckerRig(t, rigSpec{})
@@ -112,12 +117,12 @@ func TestCheckerLinkWritesOnlyTheNotionURL(t *testing.T) {
 	r.setGroups([]config.Group{{ID: "promo", Num: 11381, Name: "Promo", CustomURL: mine}})
 	r.linked("promo", checkerApp{NotionURL: linkNotion})
 	code, v := r.sync("promo")
-	if code != http.StatusOK || !v.Active || strings.Join(v.Changed, ",") != "change_me_1" {
+	if code != http.StatusOK || !v.Active || strings.Join(v.Changed, ",") != "checker_1,checker_4" {
 		t.Fatalf("sync: %d %+v", code, v)
 	}
 	g := r.group("promo")
-	if g.ChangeMe1 != (config.NamedURL{Name: "Notion URL", URL: linkNotion}) || g.ChangeMe2 != (config.NamedURL{}) || g.ChangeMe3 != (config.NamedURL{}) {
-		t.Fatalf("reserved links: %+v %+v %+v", g.ChangeMe1, g.ChangeMe2, g.ChangeMe3)
+	if g.Checker1 != (config.NamedURL{Name: "Notion", URL: linkNotion}) || g.Checker2 != (config.NamedURL{}) || g.Checker3 != (config.NamedURL{}) {
+		t.Fatalf("reserved links: %+v %+v %+v", g.Checker1, g.Checker2, g.Checker3)
 	}
 	if g.CustomURL != mine {
 		t.Fatalf("custom_url was touched: %+v", g.CustomURL)
@@ -131,28 +136,30 @@ func TestCheckerLinkWritesOnlyTheNotionURL(t *testing.T) {
 }
 
 // TestCheckerLinkFillsAllThree: Notion, the Play page of the bundle and the console address fill the
-// three reserved links; a console id that is no address is looked up once in the console list.
+// three reserved links, each under its own name (Notion, Google Play, the developer); a console id that
+// is no address is looked up once in the console list. A console without a developer name keeps the
+// default label and never takes the bundle.
 func TestCheckerLinkFillsAllThree(t *testing.T) {
 	r := newCheckerRig(t, rigSpec{})
 	r.bind()
-	r.linked("promo", checkerApp{NotionURL: linkNotion, BundleID: "com.playcobra.fasterthink", ConsoleID: linkConsole})
-	if code, v := r.sync("promo"); code != http.StatusOK || strings.Join(v.Changed, ",") != "change_me_1,change_me_2,change_me_3" {
+	r.linked("promo", checkerApp{NotionURL: linkNotion, BundleID: "com.playcobra.fasterthink", ConsoleID: linkConsole, ConsoleName: "Tara Studio"})
+	if code, v := r.sync("promo"); code != http.StatusOK || strings.Join(v.Changed, ",") != "checker_1,checker_2,checker_3,checker_4" {
 		t.Fatalf("sync: %d %+v", code, v)
 	}
 	g := r.group("promo")
 	want := [3]config.NamedURL{
-		{Name: "Notion URL", URL: linkNotion},
-		{Name: "App URL", URL: "https://play.google.com/store/apps/details?id=com.playcobra.fasterthink"},
-		{Name: "Console URL", URL: linkConsole},
+		{Name: "Notion", URL: linkNotion},
+		{Name: "Google Play", URL: "https://play.google.com/store/apps/details?id=com.playcobra.fasterthink"},
+		{Name: "Tara Studio", URL: linkConsole},
 	}
-	if got := [3]config.NamedURL{g.ChangeMe1, g.ChangeMe2, g.ChangeMe3}; got != want {
+	if got := [3]config.NamedURL{g.Checker1, g.Checker2, g.Checker3}; got != want {
 		t.Fatalf("reserved links %+v, want %+v", got, want)
 	}
 	if r.fc.total() != 0 {
 		t.Fatalf("a console that already is an address needs no request, got %d", r.fc.total())
 	}
 	r.linked("betclic", checkerApp{ConsoleID: "dev-1"})
-	if code, v := r.sync("betclic"); code != http.StatusOK || len(v.Changed) != 0 {
+	if code, v := r.sync("betclic"); code != http.StatusOK || strings.Join(v.Changed, ",") != "checker_4" {
 		t.Fatalf("console without an address: %d %+v", code, v)
 	}
 	if r.fc.count("GET", "/api/consoles") != 1 {
@@ -177,7 +184,7 @@ func TestCheckerLinkIgnoresUnlinkedRecords(t *testing.T) {
 	}
 }
 
-// TestCheckerLinkRefusesManualWrites: while the binding is on a different pair in change_me_* is 400,
+// TestCheckerLinkRefusesManualWrites: while the binding is on a different pair in checker_* is 400,
 // an empty one keeps the stored pair, an unchanged one passes together with an edit of custom_url, and
 // no new campaign may bring a pair of its own.
 func TestCheckerLinkRefusesManualWrites(t *testing.T) {
@@ -189,40 +196,40 @@ func TestCheckerLinkRefusesManualWrites(t *testing.T) {
 	}
 	base := r.group("promo")
 	forged := base
-	forged.ChangeMe1 = config.NamedURL{Name: "Notion URL", URL: "https://evil.example/n"}
-	if code, body := r.putGroup(forged); code != http.StatusBadRequest || !strings.Contains(body, "change_me_1") {
+	forged.Checker1 = config.NamedURL{Name: "Notion", URL: "https://evil.example/n"}
+	if code, body := r.putGroup(forged); code != http.StatusBadRequest || !strings.Contains(body, "checker_1") {
 		t.Fatalf("forged address: %d %s", code, body)
 	}
 	renamed := base
-	renamed.ChangeMe1.Name = "Mine"
+	renamed.Checker1.Name = "Mine"
 	if code, _ := r.putGroup(renamed); code != http.StatusBadRequest {
 		t.Fatalf("renamed link: %d", code)
 	}
 	extra := base
-	extra.ChangeMe2 = config.NamedURL{Name: "App URL", URL: "https://evil.example/a"}
-	if code, body := r.putGroup(extra); code != http.StatusBadRequest || !strings.Contains(body, "change_me_2") {
-		t.Fatalf("manual change_me_2: %d %s", code, body)
+	extra.Checker2 = config.NamedURL{Name: "Google Play", URL: "https://evil.example/a"}
+	if code, body := r.putGroup(extra); code != http.StatusBadRequest || !strings.Contains(body, "checker_2") {
+		t.Fatalf("manual checker_2: %d %s", code, body)
 	}
-	if code, _ := r.putGroup(config.Group{ID: "fresh1", Name: "New", ChangeMe3: config.NamedURL{Name: "Console URL", URL: "https://evil.example/c"}}); code != http.StatusBadRequest {
+	if code, _ := r.putGroup(config.Group{ID: "fresh1", Name: "New", Checker3: config.NamedURL{Name: "Google Play Console", URL: "https://evil.example/c"}}); code != http.StatusBadRequest {
 		t.Fatalf("new campaign with a reserved link: %d", code)
 	}
-	if got := r.group("promo"); got.ChangeMe1 != base.ChangeMe1 || got.ChangeMe2 != (config.NamedURL{}) {
+	if got := r.group("promo"); got.Checker1 != base.Checker1 || got.Checker2 != (config.NamedURL{}) {
 		t.Fatalf("a refused write changed the campaign: %+v", got)
 	}
 	wiped := base
-	wiped.ChangeMe1 = config.NamedURL{}
+	wiped.Checker1 = config.NamedURL{}
 	if code, body := r.putGroup(wiped); code != http.StatusOK {
 		t.Fatalf("a body without the pair: %d %s", code, body)
 	}
-	if got := r.group("promo"); got.ChangeMe1 != base.ChangeMe1 {
-		t.Fatalf("the stored pair was erased: %+v", got.ChangeMe1)
+	if got := r.group("promo"); got.Checker1 != base.Checker1 {
+		t.Fatalf("the stored pair was erased: %+v", got.Checker1)
 	}
 	edit := base
 	edit.CustomURL = config.NamedURL{Name: "Mine", URL: "https://user.example/a"}
 	if code, body := r.putGroup(edit); code != http.StatusOK {
 		t.Fatalf("custom_url edit: %d %s", code, body)
 	}
-	if got := r.group("promo"); got.CustomURL != edit.CustomURL || got.ChangeMe1 != base.ChangeMe1 {
+	if got := r.group("promo"); got.CustomURL != edit.CustomURL || got.Checker1 != base.Checker1 {
 		t.Fatalf("after the edit: %+v", got)
 	}
 }
@@ -238,10 +245,10 @@ func TestCheckerLinkOffUnlocksAndKeepsValues(t *testing.T) {
 	}
 	r.settings(map[string]any{"link_campaigns": false})
 	g := r.group("promo")
-	if g.ChangeMe1.URL != linkNotion {
-		t.Fatalf("switching off erased the value: %+v", g.ChangeMe1)
+	if g.Checker1.URL != linkNotion {
+		t.Fatalf("switching off erased the value: %+v", g.Checker1)
 	}
-	g.ChangeMe1 = config.NamedURL{Name: "My notion", URL: "https://my.example/n"}
+	g.Checker1 = config.NamedURL{Name: "My notion", URL: "https://my.example/n"}
 	if code, body := r.putGroup(g); code != http.StatusOK {
 		t.Fatalf("manual edit with the binding off: %d %s", code, body)
 	}
@@ -249,7 +256,7 @@ func TestCheckerLinkOffUnlocksAndKeepsValues(t *testing.T) {
 	if code != http.StatusOK || v.Active || v.Reason != syncReasonOff || len(v.Changed) != 0 {
 		t.Fatalf("sync with the binding off: %d %+v", code, v)
 	}
-	if got := r.group("promo").ChangeMe1; got.Name != "My notion" || got.URL != "https://my.example/n" {
+	if got := r.group("promo").Checker1; got.Name != "My notion" || got.URL != "https://my.example/n" {
 		t.Fatalf("the sync overwrote the manual pair: %+v", got)
 	}
 }
@@ -258,7 +265,7 @@ func TestCheckerLinkOffUnlocksAndKeepsValues(t *testing.T) {
 // hidden-macro guard like custom_url.
 func TestReservedLinksAreMacroGuarded(t *testing.T) {
 	v := viewer{hidden: expandHidden([]string{"ip"})}
-	for i := range 3 {
+	for i := range len(config.ReservedLinkNames) {
 		for _, bad := range []config.NamedURL{{Name: "n", URL: "https://x.example/?q=[IP]"}, {Name: "[IP]", URL: "https://x.example/"}} {
 			var g config.Group
 			*g.ReservedLinkSlots()[i] = bad
@@ -269,14 +276,14 @@ func TestReservedLinksAreMacroGuarded(t *testing.T) {
 	}
 }
 
-// TestReservedLinkKeys: the keys and the labels of the three reserved links are fixed.
+// TestReservedLinkKeys: the keys and the labels of the four reserved links are fixed.
 func TestReservedLinkKeys(t *testing.T) {
 	var keys, names []string
-	for i := range 3 {
+	for i := range len(config.ReservedLinkNames) {
 		keys = append(keys, config.ReservedLinkKey(i))
 		names = append(names, config.ReservedLinkNames[i])
 	}
-	if strings.Join(keys, ",") != "change_me_1,change_me_2,change_me_3" || strings.Join(names, ",") != "Notion URL,App URL,Console URL" {
+	if strings.Join(keys, ",") != "checker_1,checker_2,checker_3,checker_4" || strings.Join(names, ",") != "Notion,Google Play,Google Play Console,Чекер" {
 		t.Fatalf("keys %v names %v", keys, names)
 	}
 	for _, key := range keys {
@@ -301,8 +308,8 @@ func (r *checkerRig) waitPass() checkerPassView {
 	}
 }
 
-// TestCheckerLinkButtonWritesOnlyFilled: the sync button asks the checker once, writes the Notion URL and
-// the App URL that the record has and leaves the empty Console URL empty; custom_url stays.
+// TestCheckerLinkButtonWritesOnlyFilled: the sync button asks the checker once, writes the Notion and
+// Google Play links that the record has and leaves the empty console link empty; custom_url stays.
 func TestCheckerLinkButtonWritesOnlyFilled(t *testing.T) {
 	r := newCheckerRig(t, rigSpec{})
 	r.bind()
@@ -313,12 +320,12 @@ func TestCheckerLinkButtonWritesOnlyFilled(t *testing.T) {
 	r.fc.apps = []fcApp{{ID: "app-1", Bundle: "com.playcobra.fasterthink", Status: "store_watch"}}
 	r.linked("promo", checkerApp{NotionURL: linkNotion, BundleID: "com.playcobra.fasterthink"})
 	code, v := r.syncRefresh("promo")
-	if code != http.StatusOK || !v.Active || v.Reason != "" || strings.Join(v.Changed, ",") != "change_me_1,change_me_2" {
+	if code != http.StatusOK || !v.Active || v.Reason != "" || strings.Join(v.Changed, ",") != "checker_1,checker_2,checker_4" {
 		t.Fatalf("button: %d %+v", code, v)
 	}
 	g := r.group("promo")
-	if g.ChangeMe1.URL != linkNotion || g.ChangeMe2.URL != "https://play.google.com/store/apps/details?id=com.playcobra.fasterthink" || g.ChangeMe3 != (config.NamedURL{}) {
-		t.Fatalf("reserved links: %+v %+v %+v", g.ChangeMe1, g.ChangeMe2, g.ChangeMe3)
+	if g.Checker1.URL != linkNotion || g.Checker2.URL != "https://play.google.com/store/apps/details?id=com.playcobra.fasterthink" || g.Checker3 != (config.NamedURL{}) {
+		t.Fatalf("reserved links: %+v %+v %+v", g.Checker1, g.Checker2, g.Checker3)
 	}
 	if g.CustomURL != mine {
 		t.Fatalf("custom_url was touched: %+v", g.CustomURL)
@@ -348,8 +355,8 @@ func TestCheckerLinkButtonExplainsWhyNot(t *testing.T) {
 	if code, v := r.syncRefresh("promo"); code != http.StatusOK || v.Reason != syncReasonNotConnected || v.Active {
 		t.Fatalf("not connected: %d %+v", code, v)
 	}
-	if got := r.group("promo"); got.ChangeMe1 != (config.NamedURL{}) {
-		t.Fatalf("something was written: %+v", got.ChangeMe1)
+	if got := r.group("promo"); got.Checker1 != (config.NamedURL{}) {
+		t.Fatalf("something was written: %+v", got.Checker1)
 	}
 	if r.fc.count("GET", "/api/apps/app-1") != 1 {
 		t.Fatalf("only the first call may ask the checker, got %d", r.fc.count("GET", "/api/apps/app-1"))
@@ -373,18 +380,18 @@ func TestCheckerPassFillsOnlyFilled(t *testing.T) {
 		t.Fatalf("start: %d %s", code, raw)
 	}
 	v := r.waitPass()
-	if v.Total != 4 || v.Checked != 4 || v.Matched != 2 || v.Written != 3 || v.Skipped != 2 || v.Failed != 0 || v.Error != "" || v.FinishedAt == "" {
+	if v.Total != 4 || v.Checked != 4 || v.Matched != 2 || v.Written != 5 || v.Skipped != 2 || v.Failed != 0 || v.Error != "" || v.FinishedAt == "" {
 		t.Fatalf("progress %+v", v)
 	}
 	promo, betclic := r.group("promo"), r.group("betclic")
-	if promo.ChangeMe1 != (config.NamedURL{}) || promo.ChangeMe3 != (config.NamedURL{}) || promo.ChangeMe2.URL != "https://play.google.com/store/apps/details?id=com.playcobra.fasterthink" {
-		t.Fatalf("promo links: %+v %+v %+v", promo.ChangeMe1, promo.ChangeMe2, promo.ChangeMe3)
+	if promo.Checker1 != (config.NamedURL{}) || promo.Checker3 != (config.NamedURL{}) || promo.Checker2.URL != "https://play.google.com/store/apps/details?id=com.playcobra.fasterthink" {
+		t.Fatalf("promo links: %+v %+v %+v", promo.Checker1, promo.Checker2, promo.Checker3)
 	}
 	if promo.CustomURL != mine {
 		t.Fatalf("custom_url was touched: %+v", promo.CustomURL)
 	}
-	if betclic.ChangeMe1.URL != linkNotion || betclic.ChangeMe2.URL == "" || betclic.ChangeMe3 != (config.NamedURL{}) {
-		t.Fatalf("betclic links: %+v %+v %+v", betclic.ChangeMe1, betclic.ChangeMe2, betclic.ChangeMe3)
+	if betclic.Checker1.URL != linkNotion || betclic.Checker2.URL == "" || betclic.Checker3 != (config.NamedURL{}) {
+		t.Fatalf("betclic links: %+v %+v %+v", betclic.Checker1, betclic.Checker2, betclic.Checker3)
 	}
 	if rec, ok := r.rec("promo"); !ok || rec.State != checkerStLinked || rec.AppID != "app-7" || rec.Tenant != linkTenant {
 		t.Fatalf("promo record: %+v %v", rec, ok)

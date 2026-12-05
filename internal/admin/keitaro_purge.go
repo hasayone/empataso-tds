@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/emtds/bridge/ktimport"
 	"github.com/hasayone/empataso-tds/internal/config"
@@ -341,8 +342,8 @@ func (s *Server) purgeStores(ctx context.Context, manifest ktimport.Manifest, ki
 
 // purgeUsers removes or detaches Keitaro-imported panel users listed in the manifest.
 //
-// imported is true for keitaro_id strings from the manifest. Disabled users without a
-// hash and without a role are removed; other accounts keep login but lose keitaro_id.
+// imported is true for keitaro_id strings from the manifest. Users that cannot sign in,
+// and that have no hash and no role, are removed; other accounts keep login but lose keitaro_id.
 // It returns how many users were removed. An error means users.json or that user's
 // views could not be saved. A damaged views file is left unchanged.
 func (s *Server) purgeUsers(imported func(string) bool) (int, error) {
@@ -361,7 +362,7 @@ func (s *Server) purgeUsers(imported func(string) bool) (int, error) {
 		if !ok {
 			continue
 		}
-		if !u.Enabled && u.Hash == "" && u.RoleID == "" {
+		if !u.Active(time.Now()) && u.Hash == "" && u.RoleID == "" {
 			if err := s.dropUserViews(pub.ID); err != nil {
 				return removed, err
 			}

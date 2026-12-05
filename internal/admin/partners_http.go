@@ -19,13 +19,13 @@ var (
 	partnerSlugRe  = regexp.MustCompile(`^[a-z0-9-]{0,80}$`)
 )
 
-// registerPartners mounts the partners routes. All four sit in the integrations section and
-// carry the cookie flag in routeAccess, so only an administrator session reaches them.
+// registerPartners mounts the partners routes. They sit in the integrations section
+// and carry the cookie flag, so an API key cannot call them. Writing a partner
+// (PUT) is reserved for an administrator. Reading totals needs the balance capability.
 // s is the server and mux receives the routes.
 func registerPartners(s *Server, mux *http.ServeMux) {
 	s.handle(mux, "GET /api/partner-drivers", http.HandlerFunc(s.handlePartnerDrivers))
 	s.handle(mux, "GET /api/partners", http.HandlerFunc(s.handlePartnersGet))
-	// secIntegrations: when a dedicated balance capability is enforced on partner routes, this handler should check it too.
 	s.handle(mux, "GET /api/partners/totals", http.HandlerFunc(s.handlePartnersTotals))
 	s.handle(mux, "PUT /api/partners/{id}", http.HandlerFunc(s.handlePartnerPut))
 	s.handle(mux, "GET /api/partners/{id}/stats", http.HandlerFunc(s.handlePartnerStats))
@@ -39,7 +39,7 @@ func (s *Server) handlePartnerDrivers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, Drivers())
 }
 
-// handlePartnersGet answers with one row per network of the catalog, in catalog order.
+// handlePartnersGet answers with one row per network the caller may see, in catalog order.
 // A row holds the driver, its abilities, the status and the last balance; never a token or a login.
 // It answers 500 "read error" when networks.json cannot be read.
 func (s *Server) handlePartnersGet(w http.ResponseWriter, r *http.Request) {
@@ -48,6 +48,7 @@ func (s *Server) handlePartnersGet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "read error")
 		return
 	}
+	nets = s.visiblePartnerNets(r.Context(), nets)
 	now := s.partnerNow()
 	sess := sessionFrom(r.Context())
 	s.partners.mu.RLock()
@@ -60,15 +61,21 @@ func (s *Server) handlePartnersGet(w http.ResponseWriter, r *http.Request) {
 }
 
 // handlePartnersTotals answers with balance, hold and available summed in USD across connected
-// networks. Currencies without a Frankfurter rate are omitted from the sums and listed in
-// missing_currencies. A kind with nothing converted is JSON null, not zero. When the rate feed
-// is down, USD still sums at rate 1 and every other currency is missing; the call stays 200.
+// networks the caller may see. Currencies without a Frankfurter rate are omitted from the sums and
+// listed in missing_currencies. A kind with nothing converted is JSON null, not zero. When the rate
+// feed is down, USD still sums at rate 1 and every other currency is missing; the call stays 200.
+// A hidden profit answers with null sums: the footer is money.
 func (s *Server) handlePartnersTotals(w http.ResponseWriter, r *http.Request) {
+	if s.hidesProfit(sessionFrom(r.Context())) {
+		writeJSON(w, http.StatusOK, partnerTotalsUSD{})
+		return
+	}
 	nets, err := s.partnerNetworks(r.Context())
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "read error")
 		return
 	}
+	nets = s.visiblePartnerNets(r.Context(), nets)
 	s.partners.mu.RLock()
 	balance, hold, available := s.partnerAmountMaps(nets)
 	s.partners.mu.RUnlock()
@@ -82,7 +89,9 @@ func (s *Server) handlePartnersTotals(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// partnerNetwork finds network id in the catalog. found is false when it is absent.
+// partnerNetwork finds network id in the catalog.
+// found is false when it is absent or the caller of ctx may not see it, which the partner
+// routes answer as 404. err is set when the catalog cannot be read.
 func (s *Server) partnerNetwork(ctx context.Context, id string) (n config.AffiliateNetwork, found bool, err error) {
 	nets, err := s.partnerNetworks(ctx)
 	if err != nil {
@@ -90,6 +99,9 @@ func (s *Server) partnerNetwork(ctx context.Context, id string) (n config.Affili
 	}
 	for _, c := range nets {
 		if c.ID == id {
+			if !s.partnerVisible(ctx, c) {
+				return n, false, nil
+			}
 			return c, true, nil
 		}
 	}
@@ -301,7 +313,8 @@ func parsePartnerPeriod(fromQ, toQ string, today time.Time) (from, to time.Time,
 // period, 409 when the integration is off, no token is saved or the engine needs a site and none is
 // chosen, 502 when the partner refuses, changes its format or is unreachable. An engine without a
 // statistics method is answered before any request is made. The partner error text is logged without
-// secrets and not sent on.
+// secrets and not sent on. A hidden profit clears profit and money extras and leaves the
+// date, the currency and every other column.
 func (s *Server) handlePartnerStats(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	set, d, ok := s.partnerGate(w, r, id, func(spec DriverSpec) bool { return spec.Stats })
@@ -340,6 +353,9 @@ func (s *Server) handlePartnerStats(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []StatRow{}
 	}
+	if s.hidesProfit(sessionFrom(r.Context())) {
+		rows = stripStatMoney(rows)
+	}
 	out := map[string]any{
 		"network_id": id, "driver_id": set.DriverID,
 		"from": from.Format("2006-01-02"), "to": to.Format("2006-01-02"), "rows": rows,
@@ -350,18 +366,22 @@ func (s *Server) handlePartnerStats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// handlePartnerBalance reads the balance of one network live through its driver.
+// handlePartnerBalance reads the balance of one network through its driver.
 // It answers like partnerGate when the integration is off, the token is missing, the site is
-// required but empty, or the engine has no balance method. A failed live sync answers 502 with
-// partner_status (auth_error, format_changed, platform_error, stale). A success updates the
-// stored snapshot and answers with the maps and status ok; empty maps stay null, not zero-filled.
+// required but empty, or the engine has no balance method. A caller who is not read-only syncs
+// first. A read-only caller gets the stored snapshot and does not call the partner. A failed
+// live sync answers 502 with partner_status (auth_error, format_changed, platform_error, stale).
+// A success answers with the maps and status ok; empty maps stay null, not zero-filled.
 func (s *Server) handlePartnerBalance(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	_, _, ok := s.partnerGate(w, r, id, func(spec DriverSpec) bool { return spec.Balance })
 	if !ok {
 		return
 	}
-	s.partnerSyncOne(r.Context(), id)
+	sess := sessionFrom(r.Context())
+	if !s.viewerFrom(r.Context()).readOnly {
+		s.partnerSyncOne(r.Context(), id)
+	}
 	n, found, err := s.partnerNetwork(r.Context(), id)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "read error")
@@ -371,7 +391,6 @@ func (s *Server) handlePartnerBalance(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	sess := sessionFrom(r.Context())
 	row := s.partnerRowForViewer(sess, s.partnerRowFor(n, s.partnerNow()))
 	switch row.Status {
 	case partnerAuthError, partnerFormatChange, partnerPlatformError:

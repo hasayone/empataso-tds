@@ -82,9 +82,34 @@ type fcReq struct {
 }
 
 // fcApp is an application the fake checker holds. Hidden hides it from the list but not from POST.
+// Play, Notion, Keitaro, DevName and DevURL are the store page, the Notion page, the Keitaro link and the
+// developer console the checker answers for the application; an empty one is sent as null.
 type fcApp struct {
 	ID, Bundle, Status string
 	Hidden             bool
+	Play, Notion       string
+	Keitaro            string
+	DevName, DevURL    string
+}
+
+// json returns the application the way GET /api/apps and GET /api/apps/{id} describe it.
+// status replaces the stored status when it is not empty.
+func (a fcApp) json(status string) map[string]any {
+	null := func(v string) any {
+		if v == "" {
+			return nil
+		}
+		return v
+	}
+	if status == "" {
+		status = a.Status
+	}
+	var console any
+	if a.DevName != "" || a.DevURL != "" {
+		console = map[string]any{"id": "console-" + a.ID, "name": null(a.DevName), "url": null(a.DevURL), "has_url": a.DevURL != ""}
+	}
+	return map[string]any{"id": a.ID, "bundle_id": a.Bundle, "status": status, "play_store_url": null(a.Play),
+		"notion_url": null(a.Notion), "keitaro_url": null(a.Keitaro), "console": console}
 }
 
 // fakeChecker stands in for the checker API; the tests never reach a real host.
@@ -204,16 +229,18 @@ func (f *fakeChecker) handle(w http.ResponseWriter, r *http.Request) {
 		if f.onList != nil {
 			f.onList()
 		}
-		bundle := q.Get("bundle_id")
-		if bundle == "" || q.Get("show_banned") != "true" || q.Get("show_archived") != "true" {
+		bundle, term := q.Get("bundle_id"), q.Get("search")
+		if (bundle == "" && term == "") || q.Get("show_banned") != "true" || q.Get("show_archived") != "true" {
 			f.reply(w, http.StatusBadRequest, map[string]any{"message": "show_banned and show_archived are required"})
 			return
 		}
 		out := []map[string]any{}
 		f.mu.Lock()
 		for _, a := range f.apps {
-			if a.Bundle == bundle && !a.Hidden {
-				out = append(out, map[string]any{"id": a.ID, "bundle_id": a.Bundle, "status": a.Status})
+			byBundle := bundle != "" && a.Bundle == bundle
+			bySearch := term != "" && (strings.Contains(a.Keitaro, term) || strings.Contains(a.Bundle, term))
+			if (byBundle || bySearch) && !a.Hidden {
+				out = append(out, a.json(""))
 			}
 		}
 		f.mu.Unlock()
@@ -252,11 +279,7 @@ func (f *fakeChecker) handle(w http.ResponseWriter, r *http.Request) {
 		defer f.mu.Unlock()
 		for _, a := range f.apps {
 			if a.ID == id {
-				st := a.Status
-				if f.statusOf != "" {
-					st = f.statusOf
-				}
-				f.reply(w, http.StatusOK, map[string]any{"data": map[string]any{"id": a.ID, "bundle_id": a.Bundle, "status": st}})
+				f.reply(w, http.StatusOK, map[string]any{"data": a.json(f.statusOf)})
 				return
 			}
 		}

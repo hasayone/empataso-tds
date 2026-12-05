@@ -27,9 +27,10 @@ func emptyAccess() security.Access {
 	return security.Access{Sections: []string{}, Grants: map[string]security.Grant{}}
 }
 
-// accessBlank reports whether a holds no section, grant or hidden field.
+// accessBlank reports whether a holds no section, grant, hidden field or access flag.
 func accessBlank(a security.Access) bool {
-	return len(a.Sections) == 0 && len(a.Grants) == 0 && len(a.Hidden) == 0
+	return len(a.Sections) == 0 && len(a.Grants) == 0 && len(a.Hidden) == 0 &&
+		!a.ReadOnly && !a.NoStats && !a.ManagePartnerAccounts && !a.ManageNetworkTemplates
 }
 
 // closedAccess returns the access that opens nothing: no sections and no
@@ -47,9 +48,22 @@ func closedAccess() security.Access {
 //
 // An administrator and a user without a role use the own record. A user with a
 // role uses the role; when the role is missing or roles.json is unusable the
-// result is closedAccess. Administrators are never limited by this function:
-// callers check isAdmin first.
+// result is closedAccess. A no-stats access then loses the money and summary
+// sections and hides profit and cost, on a copy. Administrators are never
+// limited: their record is returned as stored.
 func (s *Server) accessOf(u security.User) security.Access {
+	acc := s.storedAccess(u)
+	if u.Type == security.UserAdmin {
+		return acc
+	}
+	return applyNoStats(acc)
+}
+
+// storedAccess returns the access record in force for u, before no-stats filtering.
+// An administrator and a user without a role use the own record. A user with a
+// role uses the role; a missing role or an unusable roles file yields closedAccess.
+// The returned value may share slices with the stored record.
+func (s *Server) storedAccess(u security.User) security.Access {
 	if u.RoleID == "" || u.Type == security.UserAdmin {
 		return u.Access
 	}
@@ -59,6 +73,43 @@ func (s *Server) accessOf(u security.User) security.Access {
 		}
 	}
 	return closedAccess()
+}
+
+// noStatsSections are the panel areas applyNoStats removes.
+var noStatsSections = map[string]bool{
+	string(secDashboard): true, string(secReport): true, string(secConversions): true,
+	string(secKeywords): true, string(secIntegrationsBalance): true,
+	string(secIntegrationsStats): true, string(secIntegrationsConversions): true,
+}
+
+// applyNoStats returns the access a no-stats caller may use.
+// When a.NoStats is false, a is returned unchanged. Otherwise the result is a
+// copy: the money and summary sections are removed and profit and cost are
+// hidden. The stored record is not changed. There is no error.
+func applyNoStats(a security.Access) security.Access {
+	if !a.NoStats {
+		return a
+	}
+	out := a
+	out.Sections = append([]string(nil), a.Sections...)
+	out.Hidden = append([]string(nil), a.Hidden...)
+	kept := make([]string, 0, len(out.Sections))
+	for _, sec := range out.Sections {
+		if !noStatsSections[sec] {
+			kept = append(kept, sec)
+		}
+	}
+	out.Sections = kept
+	have := make(map[string]bool, len(out.Hidden))
+	for _, name := range out.Hidden {
+		have[name] = true
+	}
+	for _, name := range []string{"profit", "cost"} {
+		if !have[name] {
+			out.Hidden = append(out.Hidden, name)
+		}
+	}
+	return out
 }
 
 // normalizeRoleAccess validates the access of a role for storage.

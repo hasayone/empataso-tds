@@ -244,9 +244,10 @@ func TestNetTemplatesHandler(t *testing.T) {
 	}
 }
 
-// TestNetTemplatesRouteIsGated checks the access rule and the documented route of each of the
-// four template routes: the networks section, no admin-only rule, and the three writes closed
-// to an Api-Key.
+// TestNetTemplatesRouteIsGated checks the access rule of the four template routes.
+// Reading stays on the networks section. Creating, replacing and deleting a template
+// needs the environment owner or manage_network_templates. The writes are not
+// closed to an Api-Key: a USER key with the flag may call them.
 func TestNetTemplatesRouteIsGated(t *testing.T) {
 	cookie := map[string]bool{}
 	for _, p := range cookieRoutes {
@@ -257,14 +258,15 @@ func TestNetTemplatesRouteIsGated(t *testing.T) {
 		"PUT /api/affiliate-network-templates/{id}", "DELETE /api/affiliate-network-templates/{id}",
 	} {
 		rule, ok := routeAccess[pattern]
-		if !ok || rule.sec != secNetworks || rule.admin {
+		write := !strings.HasPrefix(pattern, "GET ")
+		if !ok || rule.sec != secNetworks || rule.admin || (write && rule.cap != capNetworkTemplates) || (!write && rule.cap != capNone) {
 			t.Fatalf("%s: access rule %+v ok=%v", pattern, rule, ok)
 		}
 		if _, ok := buildRouteDocs()[pattern]; !ok {
 			t.Fatalf("%s is not in routeDocs", pattern)
 		}
-		if write := !strings.HasPrefix(pattern, "GET "); write != cookie[pattern] {
-			t.Errorf("%s: cookie-only is %v, want %v", pattern, cookie[pattern], write)
+		if cookie[pattern] {
+			t.Errorf("%s: template routes are not cookie-only", pattern)
 		}
 	}
 }

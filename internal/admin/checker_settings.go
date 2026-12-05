@@ -67,7 +67,7 @@ var checkerDefaultLocales = sync.OnceValue(func() []checkerLocale {
 // Keitaro link of an application and AppURL the template of an application page with {id}.
 // LinkCampaigns switches the binding of campaigns to the applications they are linked to: while
 // it is on, opening a campaign copies the Notion, app and console addresses of the application
-// into the reserved links change_me_1, change_me_2 and change_me_3, and the server keeps them
+// into the reserved links checker_1 through checker_4, and the server keeps them
 // read-only. A campaign is bound to the application of its record in checker-apps.json.
 // Locales is the own list of codes; an empty list means the built-in one.
 // PostbackURL is the template of the status postback (empty means the default one built from
@@ -523,7 +523,7 @@ func (s *Server) handleCheckerStatus(w http.ResponseWriter, r *http.Request) {
 
 // checkerIntegration is what the campaign page needs to know about the integration.
 // LinkCampaigns is true only while the binding is in force (see checkerSettings.linkActive):
-// the campaign links change_me_1…change_me_3 are then read-only.
+// the campaign links checker_1…checker_4 are then read-only.
 type checkerIntegration struct {
 	Enabled       bool `json:"enabled"`
 	CreateApps    bool `json:"create_apps"`

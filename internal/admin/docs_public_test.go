@@ -106,7 +106,10 @@ func TestPublicDocs(t *testing.T) {
 	}
 
 	_, md := doReq(t, nil, http.MethodGet, srv.URL+"/api/docs.md?lang=ru", "", "", "")
-	for _, want := range []string{"# API админки emtds", "### `GET /api/offers`", "Галочка ключа: `keitaro_purge`."} {
+	for _, want := range []string{
+		"# API админки emtds", "### `GET /api/offers`", "Галочка ключа: `keitaro_purge`.",
+		"Также нужен раздел", "Скрыто, если у доступа нет денег и сводок.", "Разрешено доступу только для чтения.",
+	} {
 		if !strings.Contains(string(md), want) {
 			t.Fatalf("docs.md misses %q", want)
 		}

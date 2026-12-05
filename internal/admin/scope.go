@@ -20,6 +20,7 @@ const (
 // viewer is the resolved access of one request: who asks and what they may touch.
 type viewer struct {
 	admin        bool
+	readOnly     bool
 	uid          string
 	grants       map[string]security.Grant
 	hidden       map[string]bool
@@ -65,6 +66,7 @@ func (s *Server) viewerFrom(ctx context.Context) viewer {
 			v.hidden["origin_stream"] = true
 			v.hidden["origin_keyword"] = true
 		}
+		v.readOnly = acc.ReadOnly
 		v.sections = make(map[string]bool, len(acc.Sections))
 		for _, sec := range acc.Sections {
 			v.sections[sec] = true
@@ -221,6 +223,9 @@ func (v viewer) canWrite(res string, r ref) bool {
 	if v.admin {
 		return true
 	}
+	if v.readOnly {
+		return false
+	}
 	if !v.boardRoleWrite(res, r) {
 		return false
 	}
@@ -254,6 +259,9 @@ func scopedCampaigns(v viewer) bool {
 func (v viewer) canCreate(res string) bool {
 	if v.admin {
 		return true
+	}
+	if v.readOnly {
+		return false
 	}
 	switch v.mode(res) {
 	case security.ModeFull, security.ModeCreated:

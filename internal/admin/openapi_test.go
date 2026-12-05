@@ -128,7 +128,7 @@ func TestOpenAPIAdminKeyHidesCookieAndActionRoutes(t *testing.T) {
 	for _, keyType := range []string{"", security.KeyTypeAdmin} {
 		_, ops := openAPIOperations(t, s, security.Session{API: true, KeyType: keyType})
 		sameKeys(t, "admin key "+keyType, gotKeys(ops), wantKeys(s, func(r routeRule) bool {
-			return !r.cookie && r.action == ""
+			return !r.cookie && r.action == "" && r.cap == capNone
 		}))
 	}
 }
@@ -151,7 +151,7 @@ func TestOpenAPIKeyActionUnlocksItsRoutes(t *testing.T) {
 	}
 	all := security.Session{API: true, KeyType: security.KeyTypeAdmin, KeyActions: security.AllActions()}
 	_, full := openAPIOperations(t, s, all)
-	sameKeys(t, "all actions", gotKeys(full), wantKeys(s, func(r routeRule) bool { return !r.cookie }))
+	sameKeys(t, "all actions", gotKeys(full), wantKeys(s, func(r routeRule) bool { return !r.cookie && r.cap == capNone }))
 }
 
 func TestOpenAPIUserKeySeesOnlyItsSections(t *testing.T) {
@@ -328,6 +328,38 @@ func TestOpenAPIExtensionsMirrorTheAccessRule(t *testing.T) {
 		}
 		if got, _ := op["x-emtds-cookie-only"].(bool); got != rule.cookie {
 			t.Errorf("%s: cookie-only %v, want %v", pattern, got, rule.cookie)
+		}
+		if _, present := op["x-emtds-write"]; present {
+			t.Errorf("%s: x-emtds-write is set; the method already says whether the route writes", pattern)
+		}
+		gotAlso, _ := op["x-emtds-also"].([]any)
+		if len(gotAlso) != len(rule.also) {
+			t.Errorf("%s: also %v, want %d sections", pattern, gotAlso, len(rule.also))
+		}
+		for i, sec := range rule.also {
+			if i >= len(gotAlso) || gotAlso[i] != string(sec) {
+				t.Errorf("%s: also[%d] = %v, want %s", pattern, i, gotAlso, sec)
+			}
+		}
+		if got, _ := op["x-emtds-stats"].(bool); got != rule.stats {
+			t.Errorf("%s: stats %v, want %v", pattern, got, rule.stats)
+		}
+		if got, _ := op["x-emtds-read-safe"].(bool); got != rule.readSafe {
+			t.Errorf("%s: read-safe %v, want %v", pattern, got, rule.readSafe)
+		}
+		if got, _ := op["x-emtds-cap"].(string); got != string(rule.cap) {
+			t.Errorf("%s: cap %q, want %q", pattern, got, rule.cap)
+		}
+	}
+}
+
+// TestOpenAPIMCPWriteMatchesRuleWrite requires every route documented as an MCP
+// write to be a write in the access rule. A read tool may still be a write when
+// the route is read-safe; the check is one way.
+func TestOpenAPIMCPWriteMatchesRuleWrite(t *testing.T) {
+	for pattern, doc := range routeDocs {
+		if doc.MCP == mcpWrite && !ruleOf(pattern).write {
+			t.Errorf("%s: x-mcp write on a route that is not a write", pattern)
 		}
 	}
 }

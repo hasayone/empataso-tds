@@ -209,6 +209,16 @@ func (c *CH) postbackMatch(ctx context.Context, q PostbackQuery, originConv, roo
 	return tot, where, args, from, false, nil
 }
 
+// postbackPageSQL builds the SELECT of one conversion page.
+// sel is the column list, from the union of conversion sources, where the
+// shared match predicate with placeholders and order the ORDER BY terms. The
+// predicate and the order apply to the whole union, and LIMIT ? OFFSET ? come
+// last, so a page is a slice of the ordered filtered set. The two trailing
+// placeholders take the page size and the offset. It does not fail.
+func postbackPageSQL(sel, from, where, order string) string {
+	return "SELECT " + sel + " FROM (" + from + ") WHERE " + where + " ORDER BY " + order + " LIMIT ? OFFSET ?"
+}
+
 // queryPostbackRows loads one page of conversion rows with click backfill.
 // ctx bounds the queries. page carries the union FROM clause, WHERE, sort,
 // pagination and origin-wave flags. It returns scanned rows or a query error.
@@ -218,7 +228,7 @@ func (c *CH) queryPostbackRows(ctx context.Context, page postbackPage) ([]Postba
 		return nil, err
 	}
 	sel, extCols := c.postbackColumns(page.origin.originConv, page.origin.rootConv)
-	q := "SELECT " + sel + " FROM (" + page.from + ") WHERE " + page.where + " ORDER BY " + order + " LIMIT ? OFFSET ?"
+	q := postbackPageSQL(sel, page.from, page.where, order)
 	qctx := ctx
 	if slow {
 		qctx = c.analyticsCtx(ctx, journalSortMaxExecution)

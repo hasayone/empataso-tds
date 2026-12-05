@@ -410,12 +410,44 @@ func (c *checkerClient) me(ctx context.Context, prio checkerPrio) (checkerUser, 
 	return u, nil
 }
 
-// checkerAppInfo is the part of an application the integration reads: the id, the bundle and
-// the status of the checker.
+// checkerAppConsole is the developer console of an application as the checker embeds it:
+// the developer name and the address of the developer page. Both are empty when the
+// application has no console.
+type checkerAppConsole struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+// checkerAppInfo is the part of an application the integration reads: the id, the bundle, the
+// name, the status of the checker, the store page, the Notion page, the Keitaro link and the console.
+// A field the checker leaves null or does not send stays empty; Console is nil then.
 type checkerAppInfo struct {
-	ID       string `json:"id"`
-	BundleID string `json:"bundle_id"`
-	Status   string `json:"status"`
+	ID           string             `json:"id"`
+	Name         string             `json:"name"`
+	BundleID     string             `json:"bundle_id"`
+	Status       string             `json:"status"`
+	PlayStoreURL string             `json:"play_store_url"`
+	NotionURL    string             `json:"notion_url"`
+	KeitaroURL   string             `json:"keitaro_url"`
+	Console      *checkerAppConsole `json:"console"`
+}
+
+// searchApps calls GET /api/apps?search=…&show_banned=true&show_archived=true&per_page=50.
+// term is the text the checker matches against its applications. It returns the applications
+// the checker lists, in its order, and the *checkerError of a failed call.
+func (c *checkerClient) searchApps(ctx context.Context, prio checkerPrio, term string) ([]checkerAppInfo, error) {
+	q := url.Values{"search": {term}, "show_banned": {"true"}, "show_archived": {"true"}, "per_page": {"50"}}
+	raw, err := c.do(ctx, prio, http.MethodGet, "/api/apps", q, nil)
+	if err != nil {
+		return nil, err
+	}
+	var list struct {
+		Data []checkerAppInfo `json:"data"`
+	}
+	if json.Unmarshal(raw, &list) != nil {
+		return nil, &checkerError{Status: http.StatusOK, Msg: checkerNotJSONMsg, NotJSON: true}
+	}
+	return list.Data, nil
 }
 
 // findByBundle calls GET /api/apps?bundle_id=…&show_banned=true&show_archived=true.
@@ -501,7 +533,7 @@ func (c *checkerClient) appByID(ctx context.Context, prio checkerPrio, id string
 
 // checkerConsole is one console offered for the choice: the id the checker takes in
 // console_developer_id and the name to show. URL is the address of the console page the
-// checker keeps; it is read for the Console URL of a campaign and is not part of the JSON answer.
+// checker keeps; it is read for the console link of a campaign and is not part of the JSON answer.
 type checkerConsole struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`

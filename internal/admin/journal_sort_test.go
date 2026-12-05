@@ -71,3 +71,28 @@ func TestJournalSortReachesStore(t *testing.T) {
 		t.Fatalf("postback sort=%q desc=%v", st.lastPB.Sort, st.lastPB.Desc)
 	}
 }
+
+// TestPostbackSortCoversWholeMatch checks that the order and the page reach the store as
+// two separate parameters: the store orders the whole filtered set and then cuts the page,
+// so page two of a revenue sort continues the same order instead of re-sorting 50 rows.
+func TestPostbackSortCoversWholeMatch(t *testing.T) {
+	st := &sortCaptureStats{}
+	base, c := serverWithStats(t, st)
+	for _, dir := range []string{"desc", "asc"} {
+		resp, err := c.Get(base + "/api/postbacks?sort=profit&dir=" + dir + "&limit=50&offset=50&status=sale")
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status = %d", dir, resp.StatusCode)
+		}
+		q := st.lastPB
+		if q.Sort != "profit" || q.Desc != (dir == "desc") {
+			t.Fatalf("%s: sort=%q desc=%v", dir, q.Sort, q.Desc)
+		}
+		if q.Limit != 50 || q.Offset != 50 || q.Status != "sale" {
+			t.Fatalf("%s: limit=%d offset=%d status=%q", dir, q.Limit, q.Offset, q.Status)
+		}
+	}
+}

@@ -67,18 +67,20 @@ func CustomLinkKey(i int) string {
 	return "custom_url_" + strconv.Itoa(i+1)
 }
 
-// ReservedLinkNames are the labels of the three reserved campaign links, in slot order:
-// change_me_1 is the Notion page of the application, change_me_2 its app page and
-// change_me_3 the console the application lives in.
-var ReservedLinkNames = [3]string{"Notion URL", "App URL", "Console URL"}
+// ReservedLinkNames are the default labels of the four reserved campaign links, in slot order:
+// checker_1 is the Notion page of the application, checker_2 its store page and
+// checker_3 the developer console the application lives in and checker_4 the campaign of the
+// application in the checker itself. The sync names the console link after the developer and the
+// checker link after the campaign; the labels are used only when the checker gives no name.
+var ReservedLinkNames = [4]string{"Notion", "Google Play", "Google Play Console", "Чекер"}
 
 // ReservedLinkKey is the JSON name of reserved link slot i.
-// i is zero-based: 0 is change_me_1 and 2 is change_me_3. An i outside 0…2 returns change_me_1.
+// i is zero-based: 0 is checker_1 and 3 is checker_4. An i outside 0…3 returns checker_1.
 func ReservedLinkKey(i int) string {
 	if i < 0 || i >= len(ReservedLinkNames) {
 		i = 0
 	}
-	return "change_me_" + strconv.Itoa(i+1)
+	return "checker_" + strconv.Itoa(i+1)
 }
 
 // Group is a group of streams.
@@ -182,22 +184,45 @@ type Group struct {
 	CustomURL9  NamedURL `json:"custom_url_9,omitzero"`
 	CustomURL10 NamedURL `json:"custom_url_10,omitzero"`
 
-	// ChangeMe1, ChangeMe2 and ChangeMe3 are the reserved links the checker binding fills:
-	// the Notion URL, the App URL and the Console URL of the application tied to the campaign.
-	// They do not take the ten custom_url slots. While the binding is on the server refuses a
-	// manual change; an empty pair is omitted. The engine does not read them.
-	ChangeMe1 NamedURL `json:"change_me_1,omitzero"`
-	ChangeMe2 NamedURL `json:"change_me_2,omitzero"`
-	ChangeMe3 NamedURL `json:"change_me_3,omitzero"`
+	// Checker1 through Checker4 are the reserved links the checker binding fills:
+	// the Notion page, the store page, the developer console page and the checker campaign of the application tied to
+	// the campaign. They do not take the ten custom_url slots. While the binding is on the server
+	// refuses a manual change; an empty pair is omitted. The engine does not read them.
+	Checker1 NamedURL `json:"checker_1,omitzero"`
+	Checker2 NamedURL `json:"checker_2,omitzero"`
+	Checker3 NamedURL `json:"checker_3,omitzero"`
+	Checker4 NamedURL `json:"checker_4,omitzero"`
+
+	// LegacyChecker1, LegacyChecker2 and LegacyChecker3 hold the keys change_me_1…change_me_3 that
+	// older records carry. They exist only so such a record can be read: FoldLegacyLinks moves their
+	// values into Checker1…Checker3 and empties them, so they are never written back.
+	LegacyChecker1 NamedURL `json:"change_me_1,omitzero"`
+	LegacyChecker2 NamedURL `json:"change_me_2,omitzero"`
+	LegacyChecker3 NamedURL `json:"change_me_3,omitzero"`
 
 	Streams []Stream `json:"streams"`
 }
 
-// ReservedLinkSlots returns the three reserved links of g, change_me_1 first.
+// ReservedLinkSlots returns the four reserved links of g, checker_1 first.
 // The pointers address the fields of g, so a write is kept on g.
 // It does not fail. g must not be nil.
 func (g *Group) ReservedLinkSlots() []*NamedURL {
-	return []*NamedURL{&g.ChangeMe1, &g.ChangeMe2, &g.ChangeMe3}
+	return []*NamedURL{&g.Checker1, &g.Checker2, &g.Checker3, &g.Checker4}
+}
+
+// FoldLegacyLinks moves the old keys change_me_1…change_me_3 of g into checker_1…checker_3.
+// A legacy value is taken only when its checker_* slot is empty; a filled checker_* slot wins. The
+// legacy fields are emptied in every case, so the record is written with the checker_* keys alone.
+// g is updated in place. It does not fail. g must not be nil.
+func (g *Group) FoldLegacyLinks() {
+	old := []*NamedURL{&g.LegacyChecker1, &g.LegacyChecker2, &g.LegacyChecker3}
+	slots := g.ReservedLinkSlots()
+	for i := range old {
+		if *slots[i] == (NamedURL{}) {
+			*slots[i] = *old[i]
+		}
+		*old[i] = NamedURL{}
+	}
 }
 
 // CustomLinkSlots returns the ten labeled links of g, custom_url first.

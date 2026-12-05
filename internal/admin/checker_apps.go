@@ -42,6 +42,8 @@ const (
 	checkerMaxPosts = 30
 	// checkerRefreshGap is the least time between two status refreshes of one campaign.
 	checkerRefreshGap = 60 * time.Second
+	// checkerLookupGap is the least time between two automatic searches of the application of one campaign.
+	checkerLookupGap = 10 * time.Minute
 	// checkerConsolesTTL is how long the list of consoles is kept.
 	checkerConsolesTTL = 10 * time.Minute
 	// checkerOrphanAge is how long a record of a deleted campaign is kept.
@@ -61,7 +63,10 @@ const (
 // the queue and what the checker answered. Tenant fingerprints the connection the record is
 // bound to. StatusAt, NextAttemptAt, CreatedAt and UpdatedAt are RFC 3339 times or empty.
 // Existed marks an application that was in the checker already: it was linked and no keyword
-// was sent.
+// was sent. PlayStoreURL, ConsoleURL and, with NotionURL and ConsoleName, the addresses of a linked
+// record are what the checker answered for the application, and CheckerName is the name the checker
+// holds for it; LinksReadAt is the RFC 3339 time they were read, empty while the application data
+// has not been read yet.
 type checkerApp struct {
 	Keyword       string `json:"keyword"`
 	BundleID      string `json:"bundle_id"`
@@ -69,6 +74,10 @@ type checkerApp struct {
 	NotionURL     string `json:"notion_url"`
 	ConsoleID     string `json:"console_id"`
 	ConsoleName   string `json:"console_name"`
+	PlayStoreURL  string `json:"play_store_url,omitempty"`
+	ConsoleURL    string `json:"console_url,omitempty"`
+	CheckerName   string `json:"checker_name,omitempty"`
+	LinksReadAt   string `json:"links_read_at,omitempty"`
 	State         string `json:"state"`
 	AppID         string `json:"app_id"`
 	Status        string `json:"status"`
@@ -105,6 +114,7 @@ type checkerState struct {
 	apps    map[string]checkerApp
 	appsErr string
 	refresh map[string]time.Time
+	lookup  map[string]time.Time
 	posts   []time.Time
 
 	paused atomic.Bool
@@ -153,6 +163,7 @@ func (s *Server) loadChecker() {
 	c := &s.checker
 	c.apps = map[string]checkerApp{}
 	c.refresh = map[string]time.Time{}
+	c.lookup = map[string]time.Time{}
 	c.kick = make(chan struct{}, 1)
 	s.loadCheckerSettings()
 	if s.cfg.CheckerAppsFile == "" {
@@ -285,8 +296,8 @@ func (s *Server) checkerAnswer(g config.Group, set checkerSettings) checkerAppAn
 		if rec.BundleID != "" {
 			pre.BundleID = rec.BundleID
 		}
-		if rec.AppID != "" && set.AppURL != "" && !ans.Foreign {
-			ans.AppURL = strings.ReplaceAll(set.AppURL, "{id}", url.PathEscape(rec.AppID))
+		if !ans.Foreign {
+			ans.AppURL = checkerAppPageURL(set, rec.AppID)
 		}
 	}
 	pre.Name = checkerAppName(g.Num, pre.Keyword)

@@ -101,8 +101,8 @@ func contrastRatio(a, b string) float64 {
 }
 
 // TestDatepickerStyles checks the picker skin: one rule sets the picker variables with no variable
-// twice, each slider thumb is styled once, the Start/End row of the range popup keeps its grid and
-// both inputs, and the picker buttons stay readable in both dark token blocks.
+// twice, each slider thumb is styled once, the Start/End row of the range popup keeps both inputs
+// and OK on that same row, and the picker buttons stay readable in both dark token blocks.
 func TestDatepickerStyles(t *testing.T) {
 	html := spaSource()
 
@@ -137,9 +137,9 @@ func TestDatepickerStyles(t *testing.T) {
 		}
 	}
 
-	must(t, html, ".rangepop .rangerow{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}", "Start/End row is a wrapping grid")
+	must(t, html, ".rangepop .rangerow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;min-width:0;max-width:100%}", "Start/End and OK share one row and wrap when the popover is narrow")
 	must(t, html, ".rangepop input{width:100%;min-width:0}", "Start/End inputs fill their cell")
-	row := spaBetween(html, `<div class="rangerow">`, `<div class="row">`)
+	row := spaBetween(html, `<div class="rangerow">`, `id="range-ok"`)
 	for _, want := range []string{`tr('spend.from')`, `id="range-a"`, `tr('spend.to')`, `id="range-b"`} {
 		must(t, row, want, "Start/End row of the range popup")
 	}

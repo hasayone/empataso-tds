@@ -22,7 +22,8 @@ let answers={}, calls=[];
 const call=async(m,p)=>{calls.push(p); const a=answers[p.split('?')[0]]; if(a instanceof Error) throw a; return a;};
 const get=(p,def)=>call('GET',p).catch(()=>def);
 let FACTS={ready:false,clicks:[],status:[]}, SPEND=[], PERF=null;
-`, []string{"statsGet", "statsFailed", "statOr", "statsFailHTML", "loadMoney", "loadPerf"}, `
+let ME=null;
+`, []string{"noStats", "statsGet", "statsFailed", "statOr", "statsFailHTML", "loadMoney", "loadPerf"}, `
 (async()=>{
 answers={'/api/stats/facts':new Error('query too heavy'), '/api/spend':[]};
 await loadMoney();

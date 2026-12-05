@@ -13,7 +13,39 @@ import (
 
 const userBodyLimit = 64 << 10
 
-var errSelfDisable = errors.New("cannot disable yourself")
+var (
+	errSelfDisable = errors.New("cannot disable yourself")
+	errSelfExpire  = errors.New("cannot expire yourself")
+	errAccessFlags = errors.New("access flags are not allowed for administrators")
+	errExpires     = errors.New("invalid expires_at")
+)
+
+// parseExpiresAt reads an expires_at JSON value.
+// raw nil or empty means the field was absent: present is false and at is nil.
+// JSON null and an empty string clear the expiry. A future RFC3339 timestamp
+// sets it, in UTC. A past time or a value that is not a string returns errExpires.
+// now is the instant a timestamp must be after.
+func parseExpiresAt(raw json.RawMessage, now time.Time) (at *time.Time, present bool, err error) {
+	if len(raw) == 0 {
+		return nil, false, nil
+	}
+	if string(raw) == "null" {
+		return nil, true, nil
+	}
+	var text string
+	if json.Unmarshal(raw, &text) != nil {
+		return nil, true, errExpires
+	}
+	if text == "" {
+		return nil, true, nil
+	}
+	t, perr := time.Parse(time.RFC3339, text)
+	if perr != nil || !t.After(now) {
+		return nil, true, errExpires
+	}
+	t = t.UTC()
+	return &t, true, nil
+}
 
 // registerUsers mounts CRUD routes for users.json behind cookie sessions.
 func registerUsers(s *Server, mux *http.ServeMux) {
@@ -79,6 +111,7 @@ func (s *Server) handleUsersCreate(w http.ResponseWriter, r *http.Request) {
 		Access   security.Access   `json:"access"`
 		RoleID   string            `json:"role_id"`
 		NoMain   bool              `json:"no_main_board"`
+		Expires  json.RawMessage   `json:"expires_at"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, userBodyLimit)).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad request")
@@ -91,6 +124,11 @@ func (s *Server) handleUsersCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	exp, _, err := parseExpiresAt(body.Expires, time.Now())
+	if err != nil {
+		writeUserErr(w, err)
+		return
+	}
 	u, err := s.createUser(userDraft{
 		Login:       body.Login,
 		Password:    body.Password,
@@ -100,6 +138,7 @@ func (s *Server) handleUsersCreate(w http.ResponseWriter, r *http.Request) {
 		Access:      body.Access,
 		RoleID:      strings.TrimSpace(body.RoleID),
 		NoMainBoard: body.NoMain,
+		ExpiresAt:   exp,
 	})
 	if err != nil {
 		writeUserErr(w, err)
@@ -148,6 +187,7 @@ func (s *Server) handleUsersUpdate(w http.ResponseWriter, r *http.Request) {
 		Prefs   *security.Prefs   `json:"prefs"`
 		RoleID  *string           `json:"role_id"`
 		NoMain  *bool             `json:"no_main_board"`
+		Expires json.RawMessage   `json:"expires_at"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, userBodyLimit)).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad request")
@@ -158,6 +198,15 @@ func (s *Server) handleUsersUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess := sessionFrom(r.Context())
+	exp, expSet, err := parseExpiresAt(body.Expires, time.Now())
+	if err != nil {
+		writeUserErr(w, err)
+		return
+	}
+	if exp != nil && sess.UID == id {
+		writeUserUpdateErr(w, errSelfExpire)
+		return
+	}
 	u, err := s.updateUser(id, func(u *security.User) error {
 		if body.Enabled != nil {
 			if sess.UID == id && !*body.Enabled {
@@ -181,8 +230,13 @@ func (s *Server) handleUsersUpdate(w http.ResponseWriter, r *http.Request) {
 		if body.NoMain != nil {
 			u.NoMainBoard = *body.NoMain
 		}
+		if expSet {
+			u.ExpiresAt = exp
+		}
 		if u.Type == security.UserAdmin {
 			u.NoMainBoard = false
+			u.Access.ReadOnly = false
+			u.Access.NoStats = false
 		}
 		return s.applyRole(u, body.RoleID)
 	})
@@ -286,6 +340,15 @@ func (s *Server) handleUsersAccess(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad request")
 		return
 	}
+	cur, found := s.userByID(id)
+	if !found {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if cur.Type == security.UserAdmin && (body.ReadOnly || body.NoStats) {
+		writeUserErr(w, errAccessFlags)
+		return
+	}
 	acc, err := normalizeAccess(body)
 	if err != nil {
 		writeUserErr(w, err)
@@ -294,6 +357,10 @@ func (s *Server) handleUsersAccess(w http.ResponseWriter, r *http.Request) {
 	u, err := s.updateUser(id, func(u *security.User) error {
 		if u.RoleID != "" {
 			return errRoleAssigned
+		}
+		if u.Type == security.UserAdmin {
+			acc.ReadOnly = false
+			acc.NoStats = false
 		}
 		u.Access = acc
 		u.AccessSource = "manual"
@@ -355,6 +422,10 @@ func writeUserErr(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusBadRequest, security.ErrUserType.Error())
 	case errors.Is(err, errPasswordShort):
 		writeErr(w, http.StatusBadRequest, errPasswordShort.Error())
+	case errors.Is(err, errAccessFlags), errors.Is(err, errExpires):
+		writeErr(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, security.ErrLastAdmin):
+		writeErr(w, http.StatusConflict, "last administrator")
 	case errors.Is(err, errAccessSection), errors.Is(err, errAccessResource),
 		errors.Is(err, errAccessMode), errors.Is(err, errAccessLimit), errors.Is(err, errAccessHidden):
 		writeErr(w, http.StatusBadRequest, err.Error())
@@ -379,6 +450,10 @@ func writeUserUpdateErr(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusConflict, "last administrator")
 	case errors.Is(err, errSelfDisable):
 		writeErr(w, http.StatusConflict, errSelfDisable.Error())
+	case errors.Is(err, errSelfExpire):
+		writeErr(w, http.StatusConflict, errSelfExpire.Error())
+	case errors.Is(err, errAccessFlags), errors.Is(err, errExpires):
+		writeErr(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, security.ErrUserLogin), errors.Is(err, security.ErrUserType):
 		writeErr(w, http.StatusBadRequest, err.Error())
 	default:

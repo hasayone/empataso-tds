@@ -534,6 +534,25 @@ func TestRefreshSpin(t *testing.T) {
 	must(t, html, "busy(ref,()=>Promise.resolve(onRefresh())).catch(e=>toast(e.message,true))", "column refresh spins and toasts errors")
 }
 
+// TestSettingsCompanyGuard checks that settings does not query the owner-only company block for every session,
+// that network template writes follow manage_network_templates from /api/me, and that an explicit logout returns the address to the root.
+func TestSettingsCompanyGuard(t *testing.T) {
+	html := spaSource()
+	must(t, html, "const q=(s,r=document)=>r&&r.querySelector?r.querySelector(s):null;", "query helper tolerates a missing root")
+	must(t, html, "if(!coHoverPrev) return;", "hover fit leaves when the company block is absent")
+	must(t, html, "if(!coHoverDarkPrev) return;", "dark hover fit leaves when the company block is absent")
+	must(t, html, "if(q('#company-card')){", "company logo sync runs only with the company card")
+	must(t, html, "const tplWrite=meCanNetworkTemplates();", "network template write follows /api/me")
+	must(t, html, "function meCanPartnerAccounts(){return !!(ME&&ME.manage_partner_accounts)}", "partner cabinet write follows /api/me")
+	must(t, html, "data-apa", "access editor offers partner cabinets")
+	must(t, html, "data-ant", "access editor offers network templates")
+	form := spaBetween(html, "function userFormHTML(", "function userBoardAccess(")
+	must(t, form, "tr('lang.ru')", "user form shows the language name")
+	must(t, form, "tr('lang.en')", "user form shows the English name")
+	must(t, form, "tr('lang.uk')", "user form shows the Ukrainian name")
+	must(t, html, "history.replaceState(null,'','#/')", "logout returns the address to the root")
+}
+
 func must(t *testing.T, html, needle, what string) {
 	t.Helper()
 	if !strings.Contains(html, needle) {
@@ -1133,6 +1152,53 @@ func TestPeriodButtonShowsLabel(t *testing.T) {
 	must(t, fit, "['nav-icons','nav-short','nav-fold']", "the label goes after the nav labels and before the burger")
 }
 
+// TestPeriodPopoverStaysUnderButton checks the header period popover stays on the period button
+// inside the window. The page title must not move it, and opening it closes other header menus.
+func TestPeriodPopoverStaysUnderButton(t *testing.T) {
+	html := spaSource()
+	fn := spaFunctionLine(html, "placeRange")
+	if fn == "" {
+		t.Fatal("placeRange not found")
+	}
+	must(t, fn, "popLeft(r, w, true)", "period popover right-aligns to its button")
+	must(t, fn, "r.right-edge", "width shrinks to the space left of the button")
+	must(t, fn, "maxHeight", "a tall period popover scrolls inside the window")
+	must(t, fn, "r.bottom+6", "the popover opens under the button")
+	mustNot(t, fn, "#view h1", "the page title does not move the popover")
+	mustNot(t, fn, "hb.bottom", "the popover is not pushed below the title")
+	open := spaFunctionLine(html, "openPeriod")
+	must(t, open, "closeMenu()", "opening the period closes other header menus")
+	menu := spaFunctionLine(html, "menu")
+	must(t, menu, "closeRange()", "opening a header menu closes the period")
+}
+
+// TestPeriodPopoverOkOnFieldRow checks the custom period: Start, End and OK sit in one rangerow.
+// Labels stay on the fields. OK matches the input height and aligns to the bottom of the fields.
+// A narrow popover may wrap the row. The Keitaro custom period uses the same row.
+// t is the test handle. It returns nothing and fails when OK drops back under the fields.
+func TestPeriodPopoverOkOnFieldRow(t *testing.T) {
+	html := spaSource()
+	row := spaBetween(html, `<div class="rangerow">`, `id="range-ok"`)
+	must(t, row, `id="range-a"`, "start field is in the row")
+	must(t, row, `id="range-b"`, "end field is in the row")
+	must(t, row, `tr('spend.from')`, "start label stays above its field")
+	must(t, row, `tr('spend.to')`, "end label stays above its field")
+	mustNot(t, row, `<div class="row">`, "OK is not a row under the fields")
+	if strings.Count(row, `<div class="fld">`) != 2 {
+		t.Error("the range row must hold exactly the Start and End fields")
+	}
+	must(t, html, `.rangepop .rangerow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;min-width:0;max-width:100%}`, "OK aligns to the bottom of the fields and the row may wrap")
+	must(t, html, `.rangepop .rangerow>button{flex:none;height:32px;margin-left:auto}`, "OK matches the field height and stays on the right")
+	must(t, html, `.rangepop .rangerow:has(.when-clock:not([hidden]))>.fld{min-width:min(100%,15em)}`, "a time range keeps room for the clock before the row wraps")
+	must(t, html, `.rangepop .fld .when-clock input{width:2.5em;flex:none;padding:0 2px}`, "clock fields are compact")
+	must(t, html, `.rangepop .fld .when>input{width:auto;flex:1 1 8em;min-width:min(100%,8em);padding:0 8px}`, "the date field can be narrower than the clock row")
+	kt := spaBetween(html, `<div id="kt-range-pop" class="rangepop"`, `id="kt-range-ok"`)
+	ktRow := spaBetween(kt, `<div class="rangerow">`, `id="kt-range-ok"`)
+	must(t, ktRow, `id="kt-from"`, "Keitaro start field is in the same row")
+	must(t, ktRow, `id="kt-to"`, "Keitaro end field is in the same row")
+	mustNot(t, ktRow, `<div class="row">`, "Keitaro OK is not a row under the fields")
+}
+
 // TestNavExportAndCampaignTable — icon nav, HTML export, period label, campaign table.
 func TestNavExportAndCampaignTable(t *testing.T) {
 	html := spaSource()
@@ -1243,14 +1309,15 @@ func TestFlowsHeaderExportMenu(t *testing.T) {
 	}
 	cards := spaFunctionLine(html, "paintFlowCards")
 	must(t, cards, `e.shiftKey`, "campaign checkbox reads Shift on click")
-	must(t, cards, `pickSpan(FLOW_PICK, FLOW_PICK_MEM, page.map(g=>g.id)`, "range uses the visible page")
+	must(t, cards, `const pagePick=page.filter(flowPickable)`, "range uses the pickable rows of the visible page")
+	must(t, cards, `pickSpan(FLOW_PICK, FLOW_PICK_MEM, pagePick.map(g=>g.id)`, "range uses the pickable rows of the visible page")
 	mustNot(t, cards, `pickSpan(FLOW_PICK, FLOW_PICK_MEM, rows`, "range does not take every filtered row")
 	must(t, cards, `id==='*'`, "header checkbox stays select-all")
 	span := spaFunctionLine(html, "pickSpan")
 	must(t, span, `list.slice(lo, hi+1)`, "span is the inclusive visible slice")
 	must(t, span, `mem.span=on?next:[]`, "a later Shift drops ids that left the span")
 	doms := spaFunctionLine(html, "domains")
-	must(t, doms, `pickSpan(DOM_PICK, DOM_PICK_MEM, list.map(d=>String(d.id))`, "domain range uses the visible page")
+	must(t, doms, `pickSpan(DOM_PICK, DOM_PICK_MEM, list.filter(domPickable).map(d=>String(d.id))`, "domain range uses the pickable rows of the visible page")
 	must(t, doms, `bulkAct('dbulk-check','check'`, "domain bulk check icon")
 	must(t, doms, `bulkAct('dbulk-group','lists'`, "domain bulk group icon")
 	must(t, cards, `bulkAct('bulk-on','play'`, "bulk enable icon")
@@ -2582,7 +2649,9 @@ func TestDomainStatusPop(t *testing.T) {
 	must(t, spaFunctionLine(html, "domainStatusText"), "if(!d||!d.checked) return tr('dom.unchecked')", "unchecked phrase")
 	must(t, html, `'dom.unchecked':'не проверялся'`, "ru unchecked")
 	dom := spaFunctionLine(html, "domains")
-	must(t, dom, "${domainCheckBtn(d)}", "the check button is drawn by its helper in the actions cell")
+	must(t, dom, "${can?domainCheckBtn(d):''}", "the check button is drawn by its helper in the actions cell, and only with the edit right")
+	must(t, dom, `const domPickable=d=>canEdit(ME,'domains',d)`, "can is the domain edit right")
+	must(t, dom, `const can=domPickable(d)`, "the actions cell reads that edit right")
 	btn := spaFunctionLine(html, "domainCheckBtn")
 	must(t, btn, `class="icon sm ghost dom-pulse" data-check=`, "the existing check button always pulses when drawn")
 	must(t, btn, "icon('eye')", "the check button is the system eye")
@@ -2593,7 +2662,7 @@ func TestDomainStatusPop(t *testing.T) {
 	if strings.Count(dom, `data-check=`) != 0 || strings.Count(btn, `data-check=`) != 1 {
 		t.Errorf("check button must stay one, in domainCheckBtn")
 	}
-	if i, j := strings.Index(dom, `${domainCheckBtn(d)}`), strings.Index(dom, `data-more=`); i < 0 || j < 0 || i > j {
+	if i, j := strings.Index(dom, `${can?domainCheckBtn(d):''}`), strings.Index(dom, `data-more=`); i < 0 || j < 0 || i > j {
 		t.Error("the check button must stay left of the row menu")
 	}
 	must(t, html, `#domains-grid td.acts>button.icon[data-check].dom-pulse{color:var(--ok)`, "pulse uses the theme green")

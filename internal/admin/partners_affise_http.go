@@ -79,6 +79,7 @@ func partnerFail(w http.ResponseWriter, s *Server, id string, set partnerSetting
 
 // handlePartnerConversions returns conversions of one network for a period.
 // Query from and to, YYYY-MM-DD. Answers like handlePartnerStats; no_method when the driver has no report.
+// A hidden profit clears payouts and leaves status, currency, country and the date.
 func (s *Server) handlePartnerConversions(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	set, d, ok := s.partnerGate(w, r, id, func(spec DriverSpec) bool { return spec.Conversions })
@@ -104,6 +105,9 @@ func (s *Server) handlePartnerConversions(w http.ResponseWriter, r *http.Request
 	}
 	if rows == nil {
 		rows = []ConversionRow{}
+	}
+	if s.hidesProfit(sessionFrom(r.Context())) {
+		rows = stripConvMoney(rows)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"network_id": id, "driver_id": set.DriverID,

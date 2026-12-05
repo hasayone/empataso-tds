@@ -316,6 +316,12 @@ func alanbaseData(raw []byte) ([]map[string]json.RawMessage, int, error) {
 	return items, env.Meta.LastPage, nil
 }
 
+// alanbaseExtraKeys are the StatRow.Extra names alanbaseStat copies, in write order.
+var alanbaseExtraKeys = []string{
+	"clicks", "unique_clicks", "confirmed_count",
+	"pending_payout", "hold_payout", "rejected_payout", "total_payout", "total_count",
+}
+
 // alanbaseStat maps one common-report object to a StatRow.
 // item is one element of data. Profit is conversions.confirmed.payout, otherwise total.payout, otherwise 0.
 // The date is the day group label. Currency is alanbaseCurrency.
@@ -374,14 +380,19 @@ func alanbaseStat(item map[string]json.RawMessage) StatRow {
 			extra[key] = strings.TrimSpace(text)
 		}
 	}
-	put("clicks", item["click_count"])
-	put("unique_clicks", item["click_unique_count"])
-	put("confirmed_count", conv.Confirmed.Count)
-	put("pending_payout", conv.Pending.Payout)
-	put("hold_payout", conv.Hold.Payout)
-	put("rejected_payout", conv.Rejected.Payout)
-	put("total_payout", conv.Total.Payout)
-	put("total_count", conv.Total.Count)
+	values := map[string]json.RawMessage{
+		"clicks":           item["click_count"],
+		"unique_clicks":    item["click_unique_count"],
+		"confirmed_count":  conv.Confirmed.Count,
+		"pending_payout":   conv.Pending.Payout,
+		"hold_payout":      conv.Hold.Payout,
+		"rejected_payout":  conv.Rejected.Payout,
+		"total_payout":     conv.Total.Payout,
+		"total_count":      conv.Total.Count,
+	}
+	for _, key := range alanbaseExtraKeys {
+		put(key, values[key])
+	}
 	if len(extra) == 0 {
 		extra = nil
 	}

@@ -89,15 +89,34 @@ func isAccessErr(err error) bool {
 // cookie marks a route that an Api-Key session may not call. action names the
 // dangerous operation (one of the security.Action constants) an API key must
 // hold; cookie sessions are not limited by it. heavy marks a route that reads
-// large ranges of ClickHouse data.
+// large ranges of ClickHouse data. write marks every method other than GET.
+// readSafe keeps a write open for a read-only access. stats marks a route that
+// a no-stats access may not call even when its section stays open.
 type routeRule struct {
-	sec   section
-	also  []section
-	admin bool
-	cookie bool
-	action string
-	heavy  bool
+	sec      section
+	also     []section
+	admin    bool
+	cookie   bool
+	action   string
+	heavy    bool
+	write    bool
+	readSafe bool
+	stats    bool
+	// cap names an optional privilege. The environment owner has it.
+	// Any other session has it only when its access stores the matching flag
+	// and is not read-only. An administrator who is not the owner does not.
+	cap routeCap
 }
+
+// routeCap names a privilege that is off unless the session is the environment
+// owner or the access holds the flag. Empty means the route has no such privilege.
+type routeCap string
+
+const (
+	capNone               routeCap = ""
+	capPartnerAccounts    routeCap = "manage_partner_accounts"
+	capNetworkTemplates   routeCap = "manage_network_templates"
+)
 
 // cookieRoutes lists the routes closed to Api-Key sessions: sessions, accounts,
 // keys, roles, integration secrets, domain connection and update write actions.
@@ -120,12 +139,10 @@ var cookieRoutes = append([]string{
 	"GET /api/checker/apps/{group}", "PUT /api/checker/apps/{group}",
 	"POST /api/checker/apps/{group}/create", "POST /api/checker/apps/{group}/refresh",
 	"POST /api/checker/apps/{group}/sync", "GET /api/checker/sync", "POST /api/checker/sync",
-	"GET /api/partner-drivers", "GET /api/partners", "GET /api/partners/totals", "PUT /api/partners/{id}",
+	"GET /api/partner-drivers", "GET /api/partners", "GET /api/partners/totals",
 	"GET /api/partners/{id}/stats", "GET /api/partners/{id}/conversions", "GET /api/partners/{id}/offers",
 	"GET /api/partners/{id}/balance",
 	"GET /api/docs/settings", "PUT /api/docs/settings",
-	"POST /api/affiliate-network-templates", "PUT /api/affiliate-network-templates/{id}",
-	"DELETE /api/affiliate-network-templates/{id}",
 	"GET /api/registrars/namecheap", "PUT /api/registrars/namecheap",
 	"POST /api/registrars/namecheap/test", "POST /api/registrars/namecheap/check",
 	"POST /api/registrars/namecheap/register",
@@ -155,6 +172,30 @@ var actionRoutes = map[string][]string{
 	security.ActionListsRead: {
 		"GET /api/lists", "GET /api/lists/{name}",
 	},
+}
+
+// readSafeRoutes are writes a read-only access may still call.
+// POST /api/password is not among them: a shared guest account does not change the password.
+var readSafeRoutes = []string{
+	"POST /api/logout",
+	"PUT /api/me/lang", "PUT /api/me/tz", "PUT /api/me/views", "PUT /api/me/icon",
+	"POST /api/simulate",
+}
+
+// statsRoutes are routes that reveal money or summaries and stay reachable
+// from a section a no-stats access still holds, plus the routes of the sections
+// applyNoStats removes. A no-stats session is refused on every one of them.
+var statsRoutes = []string{
+	"GET /api/stats/performance",
+	"GET /api/spend", "POST /api/spend", "DELETE /api/spend/{id}",
+	"GET /api/log-values",
+	"GET /api/partners/totals",
+	"GET /api/stats/summary", "GET /api/stats/timeseries", "GET /api/stats/breakdown", "GET /api/stats/facts",
+	"GET /api/report",
+	"GET /api/keys", "GET /api/keys/download",
+	"GET /api/keywords/stats", "GET /api/keywords/trend",
+	"GET /api/postbacks", "GET /api/postbacks/export", "GET /api/postback-log",
+	"GET /api/partners/{id}/stats", "GET /api/partners/{id}/conversions", "GET /api/partners/{id}/balance",
 }
 
 // heavyRoutes lists the routes that scan large ranges of ClickHouse data.
@@ -212,6 +253,15 @@ func buildRouteAccess() map[string]routeRule {
 	for action, patterns := range actionRoutes {
 		flagRoutes(m, patterns, func(rr *routeRule) { rr.action = action })
 	}
+	for pattern, rr := range m {
+		method, _, _ := strings.Cut(pattern, " ")
+		if method != http.MethodGet {
+			rr.write = true
+			m[pattern] = rr
+		}
+	}
+	flagRoutes(m, readSafeRoutes, func(rr *routeRule) { rr.readSafe = true })
+	flagRoutes(m, statsRoutes, func(rr *routeRule) { rr.stats = true })
 	return m
 }
 
@@ -288,14 +338,11 @@ func addCatalogRoutes(m map[string]routeRule, rule func(section) routeRule, addC
 	addCRUD("/api/landings", secLandings)
 	addCRUD("/api/traffic-sources", secSources)
 	addCRUD("/api/affiliate-networks", secNetworks)
-	for _, p := range []string{
-		"GET /api/affiliate-network-templates",
-		"POST /api/affiliate-network-templates",
-		"PUT /api/affiliate-network-templates/{id}",
-		"DELETE /api/affiliate-network-templates/{id}",
-	} {
-		m[p] = rule(secNetworks)
-	}
+	m["GET /api/affiliate-network-templates"] = rule(secNetworks)
+	tplGrant := routeRule{sec: secNetworks, cap: capNetworkTemplates}
+	m["POST /api/affiliate-network-templates"] = tplGrant
+	m["PUT /api/affiliate-network-templates/{id}"] = tplGrant
+	m["DELETE /api/affiliate-network-templates/{id}"] = tplGrant
 	addCRUD("/api/domains", secDomains)
 
 	land := rule(secLandings)
@@ -318,9 +365,8 @@ func addCatalogRoutes(m map[string]routeRule, rule func(section) routeRule, addC
 	m["POST /api/cloudflare/test"] = integrationAdminRule()
 	m["GET /api/partner-drivers"] = rule(secIntegrations)
 	m["GET /api/partners"] = rule(secIntegrations)
-	// secIntegrations: when balance-only access is split out, require that capability here too.
-	m["GET /api/partners/totals"] = rule(secIntegrations)
-	m["PUT /api/partners/{id}"] = rule(secIntegrations)
+	m["GET /api/partners/totals"] = partnerRoute(secIntegrationsBalance)
+	m["PUT /api/partners/{id}"] = routeRule{sec: secIntegrations, cap: capPartnerAccounts}
 	m["GET /api/partners/{id}/stats"] = partnerRoute(secIntegrationsStats)
 	m["GET /api/partners/{id}/conversions"] = partnerRoute(secIntegrationsConversions)
 	m["GET /api/partners/{id}/offers"] = partnerRoute(secIntegrationsOffers)
@@ -505,21 +551,42 @@ func (s *Server) aiAllowed(sess security.Session) bool {
 }
 
 // allowed reports whether sess may use a route described by rule.
+// A read-only access is refused on a write that is not read-safe before the
+// open-route shortcut, so boards/import and boards/move cannot skip the check.
+// A no-stats access is refused on a stats route even when the section remains.
 func (s *Server) allowed(sess security.Session, rule routeRule) bool {
+	if rule.cap != capNone && !s.capAllowed(sess, rule.cap) {
+		return false
+	}
 	if s.isAdmin(sess) {
 		return true
 	}
 	if rule.admin {
 		return false
 	}
+	var (
+		u   security.User
+		ok  bool
+		acc security.Access
+	)
+	if (rule.write && !rule.readSafe) || rule.sec != secAny || rule.stats {
+		u, ok = s.sessionUser(sess)
+		if ok {
+			acc = s.accessOf(u)
+		}
+	}
+	if rule.write && !rule.readSafe && ok && acc.ReadOnly {
+		return false
+	}
+	if rule.stats && ok && acc.NoStats {
+		return false
+	}
 	if rule.sec == secAny {
 		return true
 	}
-	u, ok := s.sessionUser(sess)
 	if !ok {
 		return false
 	}
-	acc := s.accessOf(u)
 	if !accessHasSection(acc, rule.sec) {
 		return false
 	}
@@ -540,6 +607,44 @@ func accessHasSection(acc security.Access, sec section) bool {
 		}
 	}
 	return false
+}
+
+// capAllowed reports whether sess holds rule privilege cap.
+// The environment owner holds every privilege. Any other session holds it only
+// when the access in force stores the flag and is not read-only. A file
+// administrator, an ADMIN key and a USER key are not the owner: they need the
+// flag. A session with no account does not hold it. There is no error.
+func (s *Server) capAllowed(sess security.Session, cap routeCap) bool {
+	if cap == capNone {
+		return true
+	}
+	if isOwnerSession(sess) {
+		return true
+	}
+	u, ok := s.sessionUser(sess)
+	if !ok {
+		return false
+	}
+	acc := s.accessOf(u)
+	if acc.ReadOnly {
+		return false
+	}
+	switch cap {
+	case capPartnerAccounts:
+		return acc.ManagePartnerAccounts
+	case capNetworkTemplates:
+		return acc.ManageNetworkTemplates
+	default:
+		return false
+	}
+}
+
+// sessionPrivileges reports the optional privileges sess may use.
+// The environment owner has both. A read-only access has neither.
+// partners is manage_partner_accounts, templates is manage_network_templates.
+// There is no error.
+func (s *Server) sessionPrivileges(sess security.Session) (partners, templates bool) {
+	return s.capAllowed(sess, capPartnerAccounts), s.capAllowed(sess, capNetworkTemplates)
 }
 
 // integrationAdminRule is an integrations route reserved for administrators (Keitaro, Cloudflare, …).
@@ -723,6 +828,12 @@ func normalizeAccess(a security.Access) (security.Access, error) {
 			}
 			out.Grants[res] = ng
 		}
+	}
+	out.ReadOnly = a.ReadOnly
+	out.NoStats = a.NoStats
+	if !a.ReadOnly {
+		out.ManagePartnerAccounts = a.ManagePartnerAccounts
+		out.ManageNetworkTemplates = a.ManageNetworkTemplates
 	}
 	if a.Hidden != nil {
 		seen := make(map[string]struct{})

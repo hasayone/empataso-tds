@@ -288,9 +288,9 @@ const aiCatalogPagingNote = "The answer is {items, total, offset, limit, next_of
 // promises every campaign with its streams.
 const aiCampaignListNote = "List the campaigns the user may see. Each item is a summary {id, num, name, status, aliases, " +
 	"folder, board_id, domain_id, source_id, streams_total, streams_active, custom_url, custom_url_2, …, custom_url_10, " +
-	"change_me_1, change_me_2, change_me_3}; " +
-	"a custom_url slot is {name, url} and is omitted when empty; change_me_1 is the Notion URL, change_me_2 the App URL and " +
-	"change_me_3 the Console URL of the checker application, reserved links that the checker binding fills. id is the slug of the campaign page. " +
+	"checker_1, checker_2, checker_3, checker_4}; " +
+	"a custom_url slot is {name, url} and is omitted when empty; checker_1 is the Notion page, checker_2 the Google Play page and " +
+	"checker_3 the developer page and checker_4 the campaign of the application in the checker itself, reserved links that the checker binding fills. id is the slug of the campaign page. " +
 	"To read the streams of a campaign pass ids with at most 5 ids: those campaigns come whole. " +
 	"The list can hold thousands of campaigns: take large pages, the summaries are small, and read page after page " +
 	"with offset = next_offset until it is missing, and never call a partial list all campaigns. " +

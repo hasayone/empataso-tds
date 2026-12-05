@@ -14,6 +14,8 @@ var sortForbidden = map[string]bool{
 // table is "events" or "conversions". name is the field name or the group alias.
 // ready reports whether wave w is on table; a nil function treats every wave
 // except base on events and conversions as not ready.
+// A numeric or date field is ordered by its own column, so 100 ranks above 9.5
+// and AS64512 above AS9; a text field keeps its display expression.
 // The expression comes from the static field list only. ErrBadSort covers every
 // other case. It does not touch the database.
 func SortColumn(table, name string, ready func(w wave) bool) (string, error) {
@@ -33,6 +35,9 @@ func SortColumn(table, name string, ready func(w wave) bool) (string, error) {
 	}
 	if !ready(w) {
 		return "", ErrBadSort
+	}
+	if !stringType(f.Type) {
+		return col, nil
 	}
 	return columnExpr(f, col), nil
 }
@@ -59,27 +64,43 @@ func SortColumnFor(info FieldsInfo, table, name string) (string, error) {
 	})
 }
 
+// journalTieBreak returns the trailing ORDER BY terms that make the order of
+// a journal table total, so that two rows never rank equal and a page boundary
+// is the same on every request.
+// table is "events" or "conversions". A conversion is one row per cid and
+// status (the table key), so both close the order; an event closes on cid.
+func journalTieBreak(table string) string {
+	if table == "conversions" {
+		return "cid, status"
+	}
+	return "cid"
+}
+
 // journalOrderBy builds ORDER BY for a journal query on table.
-// sort is the API field name; empty means ts DESC with a cid tie-breaker.
-// sort ts uses dir on ts only. Any other sort adds ts DESC and cid after the
-// primary key. ready selects which waves SortColumn may use. The bool is true
-// when the query runs under journalSortMaxExecution.
+// sort is the API field name; empty means ts DESC with the table tie-breaker.
+// sort ts uses dir on ts only. Any other sort adds ts DESC after the primary
+// key. Every form ends with journalTieBreak(table), so the whole filtered set
+// has one order and LIMIT/OFFSET cut consecutive pages from it. ready selects
+// which waves SortColumn may use. The bool is true when the query runs under
+// journalSortMaxExecution. ErrBadSort is returned for a field that cannot be
+// ordered.
 func journalOrderBy(table, sort string, desc bool, ready func(w wave) bool) (string, bool, error) {
 	dir := "DESC"
 	if !desc {
 		dir = "ASC"
 	}
+	tie := journalTieBreak(table)
 	if sort == "" {
-		return "ts DESC, cid", false, nil
+		return "ts DESC, " + tie, false, nil
 	}
 	if sort == "ts" {
-		return fmt.Sprintf("ts %s, cid", dir), true, nil
+		return fmt.Sprintf("ts %s, %s", dir, tie), true, nil
 	}
 	expr, err := SortColumn(table, sort, ready)
 	if err != nil {
 		return "", false, err
 	}
-	return fmt.Sprintf("%s %s, ts DESC, cid", expr, dir), true, nil
+	return fmt.Sprintf("%s %s, ts DESC, %s", expr, dir, tie), true, nil
 }
 
 // journalOrderByCH is journalOrderBy with readiness from c.

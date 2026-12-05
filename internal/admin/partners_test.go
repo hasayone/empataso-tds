@@ -1459,12 +1459,18 @@ func TestPartnersBalanceRouteAuthNoZeros(t *testing.T) {
 	}
 }
 
-func TestPartnersRoutesAreAdministratorOnly(t *testing.T) {
-	for _, p := range []string{"GET /api/partner-drivers", "GET /api/partners", "GET /api/partners/totals", "PUT /api/partners/{id}"} {
+func TestPartnersRouteAccess(t *testing.T) {
+	for _, p := range []string{"GET /api/partner-drivers", "GET /api/partners"} {
 		rule, ok := routeAccess[p]
 		if !ok || rule.sec != secIntegrations || rule.admin || !rule.cookie {
 			t.Errorf("%s: rule %+v ok=%v", p, rule, ok)
 		}
+	}
+	if rule, ok := routeAccess["PUT /api/partners/{id}"]; !ok || rule.admin || rule.cookie || rule.cap != capPartnerAccounts {
+		t.Errorf("PUT partners: rule %+v ok=%v", rule, ok)
+	}
+	if rule, ok := routeAccess["GET /api/partners/totals"]; !ok || rule.admin || !rule.cookie || len(rule.also) != 1 || rule.also[0] != secIntegrationsBalance {
+		t.Errorf("totals: rule %+v ok=%v", rule, ok)
 	}
 	caps := map[string]section{
 		"GET /api/partners/{id}/stats":       secIntegrationsStats,

@@ -82,8 +82,17 @@ func (s *Server) importUser(cu ktimport.CatUser) (saved, changed bool, loss *kti
 			return true, false, loss
 		case "keitaro", "":
 			if err := s.users.Update(existing.ID, func(u *security.User) error {
+				ro, ns := u.Access.ReadOnly, u.Access.NoStats
+				partners, templates := u.Access.ManagePartnerAccounts, u.Access.ManageNetworkTemplates
+				exp := copyExpiry(u.ExpiresAt)
 				u.Type = uType
 				u.Access = acc
+				if uType == security.UserAdmin {
+					ro, ns = false, false
+				}
+				u.Access.ReadOnly, u.Access.NoStats = ro, ns
+				u.Access.ManagePartnerAccounts, u.Access.ManageNetworkTemplates = partners, templates
+				u.ExpiresAt = exp
 				u.Prefs = prefs
 				u.AccessSource = "keitaro"
 				u.KeitaroID = kid

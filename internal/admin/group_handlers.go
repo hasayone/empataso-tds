@@ -12,11 +12,15 @@ import (
 	"github.com/hasayone/empataso-tds/internal/config"
 )
 
-// handleGroupsGet answers every campaign the caller may see, with its streams, or with
-// ?shared=1 the same list with the long stream filters shared. ?summary=1 answers the
-// short rows the campaigns list paints (groupListRows), without rules or notes.
-// A request of the assistant tool carries an aiCampaignView in its context and gets
-// the summary rows of that view instead. A missing store gives an empty list; a store failure is 500.
+// handleGroupsGet answers every campaign the caller may see.
+// A caller with the flows section gets the campaigns and their streams, or with
+// ?shared=1 the same list with the long stream filters shared, or with ?summary=1
+// the short rows the campaigns list paints (groupListRows). A caller without that
+// section gets groupRefRows for every variant: identity and stream names, with
+// redirect, out, domain_id and source_id empty, and an empty name when the campaign
+// field is hidden. A request of the assistant tool carries an aiCampaignView in its
+// context and gets the rows of that view instead; the assistant is an administrator,
+// who has the flows section. A missing store gives an empty list; a store failure is 500.
 func (s *Server) handleGroupsGet(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Groups == nil {
 		writeJSON(w, http.StatusOK, []config.Group{})
@@ -28,6 +32,11 @@ func (s *Server) handleGroupsGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	filtered := omitDisabled(s.visibleGroups(r, groups), hideOffQuery(r), func(g config.Group) bool { return g.Status })
+	v := s.viewerFrom(r.Context())
+	if !v.hasSection(secFlows) {
+		writeJSON(w, http.StatusOK, groupRefRows(filtered, fieldHidden(v, "campaign")))
+		return
+	}
 	if view, ok := r.Context().Value(aiCampaignViewKey{}).(aiCampaignView); ok {
 		writeJSON(w, http.StatusOK, view.rows(filtered))
 		return
@@ -43,9 +52,12 @@ func (s *Server) handleGroupsGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, filtered)
 }
 
-// handleGroupGet answers one campaign the caller may see, with its streams and rules.
-// The path id is the campaign id. A missing store, an unknown id and a campaign the
-// caller may not see answer 404 "not found". A store failure is 500.
+// handleGroupGet answers one campaign the caller may see.
+// The path id is the campaign id. A caller with the flows section gets the campaign
+// with its streams and rules. A caller without that section gets one groupRefRows
+// row, with an empty name when the campaign field is hidden. A missing store, an
+// unknown id and a campaign the caller may not see answer 404 "not found".
+// A store failure is 500.
 func (s *Server) handleGroupGet(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Groups == nil {
 		writeErr(w, http.StatusNotFound, "not found")
@@ -57,11 +69,20 @@ func (s *Server) handleGroupGet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "groups error")
 		return
 	}
-	for _, g := range s.visibleGroups(r, groups) {
-		if g.ID == id {
-			writeJSON(w, http.StatusOK, g)
+	visible := s.visibleGroups(r, groups)
+	v := s.viewerFrom(r.Context())
+	refOnly := !v.hasSection(secFlows)
+	hideName := fieldHidden(v, "campaign")
+	for _, g := range visible {
+		if g.ID != id {
+			continue
+		}
+		if refOnly {
+			writeJSON(w, http.StatusOK, groupRefRows([]config.Group{g}, hideName)[0])
 			return
 		}
+		writeJSON(w, http.StatusOK, g)
+		return
 	}
 	writeErr(w, http.StatusNotFound, "not found")
 }
@@ -442,7 +463,7 @@ type groupWrite struct {
 	// tracker to a campaign of this panel (see relinkNewCampaigns), so the caller can report them.
 	relinked *[]config.Group
 	// checkerSync marks the write of the checker binding, the only one that may change the reserved
-	// links change_me_1…change_me_3 while the binding is on (see guardReservedLinks).
+	// links checker_1…checker_4 while the binding is on (see guardReservedLinks).
 	checkerSync bool
 }
 
@@ -459,8 +480,13 @@ type groupWrite struct {
 // is sent to that campaign in this panel first (relinkNewCampaigns). A restore and an assistant write
 // keep their destinations as given.
 // While the checker binding is on, a write other than the binding's own and a restore may not change
-// the reserved links (guardReservedLinks): such a change is 400.
+// the reserved links (guardReservedLinks): such a change is 400. A candidate that carries the old keys
+// change_me_1…change_me_3 has them moved into checker_1…checker_3 first, so they are judged like
+// checker_* and the saved record holds only the checker_* keys.
 func (s *Server) saveGroups(ctx context.Context, v viewer, stored, groups []config.Group, gw groupWrite) (int, string) {
+	for i := range groups {
+		groups[i].FoldLegacyLinks()
+	}
 	if !gw.restore && !gw.checkerSync {
 		if msg := s.guardReservedLinks(stored, groups); msg != "" {
 			return http.StatusBadRequest, msg

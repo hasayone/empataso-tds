@@ -719,3 +719,109 @@ func TestLogFiltersErrFieldNotReady(t *testing.T) {
 		t.Fatalf("non-ready error body: %s", string(raw2))
 	}
 }
+
+// TestUserKeyFollowsAccount checks that a USER key with user_id stops when that
+// account is disabled, missing or past expires_at, with the same 401 as a wrong
+// secret. The key's own expiry still answers key_expired, and a key with no
+// user_id keeps working. An unknown user_id on create is 400.
+func TestUserKeyFollowsAccount(t *testing.T) {
+	rig := newKeyRig(t, richStats{})
+	if code, raw := rig.asAdmin(t, http.MethodPost, "/api/api-keys", map[string]any{
+		"name": "missing", "scopes": []string{"admin"}, "type": "USER", "user_id": "no-such-user",
+		"access": map[string]any{"sections": []string{"offers"}, "grants": map[string]any{}},
+	}); code != http.StatusBadRequest || !strings.Contains(string(raw), "unknown user") {
+		t.Fatalf("unknown user: %d %s", code, raw)
+	}
+	u, err := rig.s.createUser(userDraft{
+		Login: "keyowner", Password: "secret1", Type: security.UserRegular, Enabled: true,
+		Access: security.Access{Sections: []string{"offers"}, Grants: map[string]security.Grant{}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, raw := rig.asAdmin(t, http.MethodPost, "/api/api-keys", map[string]any{
+		"name": "bound", "scopes": []string{"admin"}, "type": "USER", "user_id": u.ID,
+		"access": map[string]any{"sections": []string{"offers"}, "grants": map[string]any{}},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %s", code, raw)
+	}
+	var created apiKeyCreated
+	if err := json.Unmarshal(raw, &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Item.UserID != u.ID {
+		t.Fatalf("user_id %q", created.Item.UserID)
+	}
+	if code, body := rig.call(t, created.Key, http.MethodGet, "/api/offers", nil); code != http.StatusOK {
+		t.Fatalf("live owner: %d %s", code, body)
+	}
+	_, loose := rig.newKey(t, security.KeyAccess{
+		Type: security.KeyTypeUser, Access: &security.Access{Sections: []string{"offers"}},
+	})
+	past := time.Now().Add(-time.Minute)
+	if _, err := rig.s.updateUser(u.ID, func(user *security.User) error {
+		user.ExpiresAt = &past
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	code, body := rig.call(t, created.Key, http.MethodGet, "/api/offers", nil)
+	if code != http.StatusUnauthorized || !strings.Contains(body, `"error":"unauthorized"`) || strings.Contains(body, "key_expired") {
+		t.Fatalf("expired owner: %d %s", code, body)
+	}
+	if code, body := rig.call(t, loose, http.MethodGet, "/api/offers", nil); code != http.StatusOK {
+		t.Fatalf("unbound key: %d %s", code, body)
+	}
+	if _, err := rig.s.updateUser(u.ID, func(user *security.User) error {
+		user.ExpiresAt = nil
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rig.s.keys.SetExpiry(created.Item.ID, &past); err != nil {
+		t.Fatal(err)
+	}
+	code, body = rig.call(t, created.Key, http.MethodGet, "/api/offers", nil)
+	if code != http.StatusUnauthorized || !strings.Contains(body, `"code":"key_expired"`) {
+		t.Fatalf("key expiry wins: %d %s", code, body)
+	}
+	if _, err := rig.s.keys.SetExpiry(created.Item.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rig.s.updateUser(u.ID, func(user *security.User) error {
+		user.Enabled = false
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	code, body = rig.call(t, created.Key, http.MethodGet, "/api/offers", nil)
+	if code != http.StatusUnauthorized || !strings.Contains(body, `"error":"unauthorized"`) || strings.Contains(body, "key_expired") {
+		t.Fatalf("disabled owner: %d %s", code, body)
+	}
+	if _, err := rig.s.updateUser(u.ID, func(user *security.User) error {
+		user.Enabled = true
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rig.s.keys.SetUser(created.Item.ID, "gone"); err != nil {
+		t.Fatal(err)
+	}
+	code, body = rig.call(t, created.Key, http.MethodGet, "/api/offers", nil)
+	if code != http.StatusUnauthorized || strings.Contains(body, "key_expired") {
+		t.Fatalf("missing owner: %d %s", code, body)
+	}
+	if code, raw := rig.asAdmin(t, http.MethodPut, "/api/api-keys/"+created.Item.ID, map[string]any{"user_id": ""}); code != http.StatusOK {
+		t.Fatalf("clear bind: %d %s", code, raw)
+	}
+	if _, err := rig.s.updateUser(u.ID, func(user *security.User) error {
+		user.Enabled = false
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := rig.call(t, created.Key, http.MethodGet, "/api/offers", nil); code != http.StatusOK {
+		t.Fatalf("cleared bind: %d %s", code, body)
+	}
+}

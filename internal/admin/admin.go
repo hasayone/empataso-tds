@@ -891,10 +891,14 @@ func apiJSONErrors(next *http.ServeMux) http.Handler {
 
 // handleNotices writes the system notices: the engine's warnings, then the
 // Redis memory alert and the event loss alert from the cron status when they
-// are raised, then an update available line for administrators when a fresh
-// check is available. The body is a list of lines, empty rather than null.
-// An unreachable engine contributes no lines.
+// are raised, then an update available line when a fresh check is available.
+// A caller who is not an administrator gets an empty list. The body is a list
+// of lines, empty rather than null. An unreachable engine contributes no lines.
 func (s *Server) handleNotices(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(sessionFrom(r.Context())) {
+		writeJSON(w, http.StatusOK, []string{})
+		return
+	}
 	lines := s.engineNotices(r.Context())
 	if s.cfg.CronFile != "" {
 		if st, err := cron.ReadStatus(cron.StatusPath(s.cfg.CronFile)); err == nil {
@@ -967,7 +971,7 @@ func (s *Server) auth(next http.Handler) http.Handler {
 		// Legacy cookies without UID remain environment-administrator sessions.
 		if sess.UID != "" {
 			u, ok := s.userByID(sess.UID)
-			if !ok || !u.Enabled || u.Hash == "" || !security.EqualTokens(sess.PwFP, u.Fingerprint()) {
+			if !ok || !u.Active(time.Now()) || u.Hash == "" || !security.EqualTokens(sess.PwFP, u.Fingerprint()) {
 				_ = s.cfg.Sessions.Delete(r.Context(), c.Value)
 				writeErr(w, http.StatusUnauthorized, "unauthorized")
 				return

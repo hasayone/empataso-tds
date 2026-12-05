@@ -110,6 +110,10 @@ func (s *Server) authAPIKey(w http.ResponseWriter, r *http.Request, next http.Ha
 		writeErr(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
+	if !s.keyOwnerAlive(k, now) {
+		writeErr(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
 	sess, ok := s.keySession(k)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "unauthorized")
@@ -163,6 +167,20 @@ func (s *Server) FlushKeyUse() {
 		s.logWarn("api key use save failed", "err", err)
 		s.keys.MarkDirty()
 	}
+}
+
+// keyOwnerAlive reports whether a bound USER key may still be used at now.
+// A key with no user_id, and every key that is not USER, is alive: old keys
+// are not bound and keep working. A bound key is alive only while that
+// users.json account is enabled and not past expires_at. A missing account
+// is not alive. The key's own expiry is decided earlier by Check; when both
+// deadlines are set, the earlier one stops the key. There is no error.
+func (s *Server) keyOwnerAlive(k security.APIKey, now time.Time) bool {
+	if k.EffectiveType() != security.KeyTypeUser || strings.TrimSpace(k.UserID) == "" {
+		return true
+	}
+	u, ok := s.userByID(k.UserID)
+	return ok && u.Active(now)
 }
 
 // keySession builds the API session for the verified key k.
@@ -223,6 +241,36 @@ type keyBody struct {
 	Access  *security.Access `json:"access"`
 	Actions []string         `json:"actions"`
 	TTLDays *int             `json:"ttl_days"`
+	// UserID binds a USER key to a users.json account. Nil on update keeps
+	// the stored id. Empty clears it. An unknown id is refused.
+	UserID *string `json:"user_id"`
+}
+
+// errKeyUser is returned when a USER key names an account that is not in users.json.
+var errKeyUser = errors.New("unknown user")
+
+// keyUserID resolves the account a key stores.
+// typ is the key type after the update. sent is the user_id field: nil on
+// update keeps cur, and on create cur is empty. An unknown non-empty id
+// returns errKeyUser. A key that is not USER stores no account. The result
+// is the id to store.
+func (s *Server) keyUserID(typ string, sent *string, cur string) (string, error) {
+	if typ != security.KeyTypeUser {
+		return "", nil
+	}
+	uid := cur
+	if sent != nil {
+		uid = strings.TrimSpace(*sent)
+	} else {
+		return strings.TrimSpace(uid), nil
+	}
+	if uid == "" {
+		return "", nil
+	}
+	if _, ok := s.userByID(uid); !ok {
+		return "", errKeyUser
+	}
+	return uid, nil
 }
 
 // expiry returns whether b sets the lifetime and the expiry it asks for.
@@ -300,7 +348,7 @@ func (s *Server) handleAPIKeysList(w http.ResponseWriter, _ *http.Request) {
 
 // handleAPIKeysCreate adds a key and returns the raw secret once.
 //
-// The body is a keyBody: {"name","scopes","type","role_id","access","actions","ttl_days"},
+// The body is a keyBody: {"name","scopes","type","role_id","access","actions","user_id","ttl_days"},
 // limited to userBodyLimit bytes. Without ttl_days the key never expires; a
 // ttl_days outside security.KeyTTLDays answers 400. A bad body, an unknown role, an access
 // refused by normalizeAccess, ErrAPIKeyName, ErrAPIKeyNameLen, ErrAPIKeyScope,
@@ -325,6 +373,11 @@ func (s *Server) handleAPIKeysCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	uid, err := s.keyUserID(ka.Type, body.UserID, "")
+	if err != nil {
+		writeAPIKeyErr(w, err)
+		return
+	}
 	_, expires, err := body.expiry(time.Now())
 	if err != nil {
 		writeAPIKeyErr(w, err)
@@ -339,6 +392,9 @@ func (s *Server) handleAPIKeysCreate(w http.ResponseWriter, r *http.Request) {
 	raw, k, err := s.keys.GenerateWith(name, body.Scopes, ka)
 	if err == nil && expires != nil {
 		k, err = s.keys.SetExpiry(k.ID, expires)
+	}
+	if err == nil {
+		k, err = s.keys.SetUser(k.ID, uid)
 	}
 	if err != nil {
 		writeAPIKeyErr(w, err)
@@ -378,7 +434,7 @@ func (s *Server) handleAPIKeyRotate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, apiKeyCreated{Key: raw, Item: k.Public()})
 }
 
-// handleAPIKeyUpdate changes the name, scopes, type, role, access and actions of one key.
+// handleAPIKeyUpdate changes the name, scopes, type, role, access, user_id and actions of one key.
 //
 // The body is a keyBody limited to userBodyLimit bytes. A field that is not
 // sent keeps the stored value, so a client that sends only name and scopes
@@ -416,6 +472,10 @@ func (s *Server) handleAPIKeyUpdate(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		ka, err = security.ValidKeyAccess(ka)
 	}
+	var uid string
+	if err == nil {
+		uid, err = s.keyUserID(ka.Type, body.UserID, cur.UserID)
+	}
 	if err != nil {
 		writeAPIKeyErr(w, err)
 		return
@@ -437,6 +497,9 @@ func (s *Server) handleAPIKeyUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	k, err := s.keys.SetAccess(id, ka)
+	if err == nil {
+		k, err = s.keys.SetUser(id, uid)
+	}
 	if err == nil && setExpiry {
 		k, err = s.keys.SetExpiry(id, expires)
 	}
@@ -502,7 +565,7 @@ func writeAPIKeyErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, security.ErrAPIKeyName), errors.Is(err, security.ErrAPIKeyNameLen), errors.Is(err, security.ErrAPIKeyScope),
 		errors.Is(err, security.ErrAPIKeyType), errors.Is(err, security.ErrAPIKeyAction),
 		errors.Is(err, security.ErrAPIKeyAccess), errors.Is(err, security.ErrAPIKeyUserAction),
-		errors.Is(err, security.ErrAPIKeyTTL), errors.Is(err, errRoleUnknown), isAccessErr(err):
+		errors.Is(err, security.ErrAPIKeyTTL), errors.Is(err, errRoleUnknown), errors.Is(err, errKeyUser), isAccessErr(err):
 		writeErr(w, http.StatusBadRequest, err.Error())
 	default:
 		writeErr(w, http.StatusInternalServerError, "internal error")

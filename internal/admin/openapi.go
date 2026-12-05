@@ -239,6 +239,22 @@ func applyRuleExtensions(op map[string]any, rule routeRule) {
 	if rule.cookie {
 		op["x-emtds-cookie-only"] = true
 	}
+	if len(rule.also) > 0 {
+		also := make([]string, len(rule.also))
+		for i, sec := range rule.also {
+			also[i] = string(sec)
+		}
+		op["x-emtds-also"] = also
+	}
+	if rule.stats {
+		op["x-emtds-stats"] = true
+	}
+	if rule.readSafe {
+		op["x-emtds-read-safe"] = true
+	}
+	if rule.cap != capNone {
+		op["x-emtds-cap"] = string(rule.cap)
+	}
 }
 
 // generatedOperationID derives a stable operationId from a method and a mux

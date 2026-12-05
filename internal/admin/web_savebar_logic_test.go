@@ -113,8 +113,9 @@ func TestSaveBarWiring(t *testing.T) {
 	must(t, cards, "dropGroups(list);", "bulk delete removes in one pass")
 	must(t, cards, "FLOW_PICK.clear(); syncSaveBar();\n      afterPaint(paintFlowCards);", "the bar shows before the table is redrawn")
 	mustNot(t, cards, "GROUPS.splice(i,1)", "no splice per removed campaign")
-	must(t, cards, "page.forEach(g=>box.checked?FLOW_PICK.add(g.id):FLOW_PICK.delete(g.id))", "the header box picks the visible page")
-	must(t, cards, "const allOn=page.length>0&&page.every(", "the header box reflects the visible page")
+	must(t, cards, "const pagePick=page.filter(flowPickable)", "the header box picks the pickable rows of the visible page")
+	must(t, cards, "pagePick.forEach(g=>box.checked?FLOW_PICK.add(g.id):FLOW_PICK.delete(g.id))", "the header box picks the pickable rows of the visible page")
+	must(t, cards, "const allOn=pagePick.length>0&&pagePick.every(", "the header box reflects the pickable rows of the visible page")
 }
 
 // saveChordChecks are the assertions of TestSaveChord.

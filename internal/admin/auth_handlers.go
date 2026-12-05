@@ -151,8 +151,8 @@ func (s *Server) issueSession(w http.ResponseWriter, r *http.Request, uid string
 		sess.PwFP = s.current().fp
 	} else {
 		u, ok := s.userByID(uid)
-		if !ok {
-			return "", fmt.Errorf("admin: user %q not found", uid)
+		if !ok || !u.Active(time.Now()) || u.Hash == "" {
+			return "", fmt.Errorf("admin: user %q is not active", uid)
 		}
 		sess.User = u.Login
 		sess.UID = u.ID
@@ -220,6 +220,12 @@ type meResponse struct {
 	IconFrameX     float64 `json:"icon_frame_x,omitempty"`
 	IconFrameY     float64 `json:"icon_frame_y,omitempty"`
 	IconFrameScale float64 `json:"icon_frame_scale,omitempty"`
+	// ManagePartnerAccounts and ManageNetworkTemplates are the optional
+	// privileges of this session. The environment owner has both. Everyone
+	// else has a privilege only when the access in force stores it and is
+	// not read-only. The panel shows the write buttons from these fields.
+	ManagePartnerAccounts  bool `json:"manage_partner_accounts"`
+	ManageNetworkTemplates bool `json:"manage_network_templates"`
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
@@ -232,6 +238,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		Hidden: []string{},
 	}
 	out.UniqMaxSeconds = int(s.cfg.UniqMax / time.Second)
+	out.ManagePartnerAccounts, out.ManageNetworkTemplates = s.sessionPrivileges(sess)
 	if sess.UID != "" {
 		u, ok := s.userByID(sess.UID)
 		if ok {

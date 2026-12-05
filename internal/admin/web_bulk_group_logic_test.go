@@ -24,7 +24,7 @@ const calls=[]; let failAt=-1, askAnswer=true, reloaded=0, toasts=[];
 const call=async(m,p,b)=>{calls.push(m+' '+p); if(calls.length===failAt) throw new Error('boom');};
 const ask=async()=>askAnswer, toast=(m,err)=>toasts.push(m);
 const q=()=>null, groupInputValue=()=>'', resolveGroupName=x=>x;
-`, []string{"catalogPickSync", "catalogPickHead", "catalogPickCell", "catalogBulkBar", "catalogBulkDelete"}, `
+`, []string{"bulkActions", "catalogPickSync", "catalogPickHead", "catalogPickCell", "catalogBulkBar", "catalogBulkDelete"}, `
 (async()=>{
 const rows=[{id:'1'},{id:'2'},{id:'9'}];
 CAT_PICK.offers.add('1'); CAT_PICK.offers.add('9'); CAT_PICK.offers.add('77');

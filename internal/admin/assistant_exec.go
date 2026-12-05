@@ -117,7 +117,7 @@ func (s *Server) aiSessionValid(sess security.Session) bool {
 		return security.EqualTokens(sess.PwFP, s.current().fp)
 	}
 	u, ok := s.userByID(sess.UID)
-	return ok && u.Enabled && u.Hash != "" && security.EqualTokens(sess.PwFP, u.Fingerprint())
+	return ok && u.Active(time.Now()) && u.Hash != "" && security.EqualTokens(sess.PwFP, u.Fingerprint())
 }
 
 // aiRunRead runs one read tool for the user of sess and returns its result as JSON: parsed,

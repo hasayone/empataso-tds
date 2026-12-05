@@ -197,9 +197,10 @@ func (s *Server) checkerPassCampaign(ctx context.Context, v viewer, cl *checkerC
 }
 
 // checkerPassLink makes sure campaign g has a record linked to a checker application.
-// A record linked to another connection, one that is queued or being sent, and a campaign without a
-// bundle are left alone. A draft, an error or a missing record is looked up with findByBundle and, when
-// the checker has the application and no other campaign holds it, becomes a linked record.
+// A record linked to another connection, one that is queued or being sent, and a campaign that names no
+// application are left alone. A draft, an error or a missing record is looked up with checkerFindApp
+// by id and bundle (no search by Keitaro link in the pass) and, when the checker has the application
+// and no other campaign holds it, becomes a linked record.
 // It returns whether the campaign is linked to the current connection after the call.
 func (s *Server) checkerPassLink(ctx context.Context, v viewer, cl *checkerClient, set checkerSettings, g config.Group, groups []config.Group) (bool, error) {
 	s.checker.mu.Lock()
@@ -213,18 +214,18 @@ func (s *Server) checkerPassLink(ctx context.Context, v viewer, cl *checkerClien
 			return false, nil
 		}
 	}
-	bundle := strings.TrimSpace(rec.BundleID)
-	if bundle == "" {
-		bundle = checkerBundleFromName(g.Name)
-	}
-	if bundle == "" {
+	if len(checkerBundleCandidates(g, rec)) == 0 && len(checkerAppIDCandidates(g)) == 0 {
 		return false, nil
 	}
 	cctx, cancel := context.WithTimeout(ctx, checkerTestTimeout)
 	defer cancel()
-	info, err := cl.findByBundle(cctx, prioQueue, bundle)
+	info, err := s.checkerFindApp(cctx, cl, prioQueue, g, rec, false)
 	if err != nil || info == nil {
 		return false, err
+	}
+	bundle := strings.ToLower(strings.TrimSpace(info.BundleID))
+	if bundle == "" {
+		bundle = strings.ToLower(strings.TrimSpace(rec.BundleID))
 	}
 	return s.checkerPassBind(v, set, g, bundle, info, groups), nil
 }
@@ -258,5 +259,6 @@ func (s *Server) checkerPassBind(v viewer, set checkerSettings, g config.Group, 
 	}
 	rec.BundleID, rec.State, rec.AppID, rec.Status, rec.StatusAt = bundle, checkerStLinked, info.ID, info.Status, now
 	rec.Tenant, rec.Existed, rec.Attempts, rec.NextAttemptAt, rec.LastError, rec.UpdatedAt = set.tenantKey(), true, 0, "", "", now
+	rec = checkerWithAppInfo(rec, info, now)
 	return s.checkerCommitLocked(g.ID, rec) == nil
 }

@@ -323,6 +323,40 @@ func (d *affiseDriver) FetchBalance(ctx context.Context, creds Creds) (BalanceSn
 // affiseStatusSlices are the action groups of a day row the report keeps, in output order.
 var affiseStatusSlices = []string{"confirmed", "pending", "declined", "hold"}
 
+// affiseTrafficExtra are traffic counters copied into StatRow.Extra. They are not amounts.
+var affiseTrafficExtra = []string{"raw", "uniq"}
+
+// affiseTotalExtra are total-action fields copied into StatRow.Extra.
+// charge and earning are money; count is not. Each status slice adds its own keys.
+var affiseTotalExtra = []string{"charge", "earning", "count"}
+
+// affiseExtraKeys lists every StatRow.Extra key affiseStatRow may write.
+// Status names come from affiseStatusSlices. The result is a new slice. It does not fail.
+func affiseExtraKeys() []string {
+	out := make([]string, 0, len(affiseTrafficExtra)+len(affiseTotalExtra)+2*len(affiseStatusSlices))
+	out = append(out, affiseTrafficExtra...)
+	out = append(out, affiseTotalExtra...)
+	for _, status := range affiseStatusSlices {
+		out = append(out, status+"_revenue", status+"_count")
+	}
+	return out
+}
+
+// affiseTotalAmount returns the total-action number named key.
+// key is one of affiseTotalExtra. An unknown key returns nil. There is no error.
+func affiseTotalAmount(total affiseAction, key string) *affiseAmount {
+	switch key {
+	case "charge":
+		return total.Charge
+	case "earning":
+		return total.Earning
+	case "count":
+		return total.Count
+	default:
+		return nil
+	}
+}
+
 // affiseAction is one action group of a day row. A missing or null number is nil.
 type affiseAction struct {
 	Revenue *affiseAmount `json:"revenue"`
@@ -547,15 +581,15 @@ func affiseStatRow(day affiseStatDay) (StatRow, error) {
 	}
 	var traffic map[string]json.RawMessage
 	if json.Unmarshal(day.Traffic, &traffic) == nil {
-		for _, key := range []string{"raw", "uniq"} {
+		for _, key := range affiseTrafficExtra {
 			if text, ok := rawText(traffic[key]); ok {
 				extra[key] = text
 			}
 		}
 	}
-	putText("charge", total.Charge)
-	putText("earning", total.Earning)
-	putText("count", total.Count)
+	for _, key := range affiseTotalExtra {
+		putText(key, affiseTotalAmount(total, key))
+	}
 	for _, status := range affiseStatusSlices {
 		act := actions[status]
 		putText(status+"_revenue", act.Revenue)

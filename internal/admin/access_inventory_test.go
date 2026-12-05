@@ -234,7 +234,6 @@ var writeRouteGuard = map[string]string{
 	"PUT /api/me/lang":                          "own panel language, no template",
 	"PUT /api/me/tz":                            "own statistics timezone, no template",
 	"PUT /api/me/icon":                          "own profile icon files on disk, no templates",
-	"PUT /api/partners/{id}":                    "partner driver settings, no templates",
 	"PUT /api/groups":                           "validateGroupMacros, validateGroupParams",
 	"PUT /api/groups/{id}":                      "validateGroupMacros, validateGroupParams",
 	"DELETE /api/groups/{id}":                   "removes a campaign",
@@ -251,9 +250,10 @@ var writeRouteGuard = map[string]string{
 	"POST /api/affiliate-networks":              "macroCheck on offer_query",
 	"PUT /api/affiliate-networks/{id}":          "macroCheck on offer_query",
 	"DELETE /api/affiliate-networks/{id}":       "removes a record",
-	"POST /api/affiliate-network-templates":        "template text only, never expanded; macroCheck on offer_query runs when a network is saved",
-	"PUT /api/affiliate-network-templates/{id}":    "template text only, never expanded; macroCheck on offer_query runs when a network is saved",
-	"DELETE /api/affiliate-network-templates/{id}": "removes an edit or an added template",
+	"POST /api/affiliate-network-templates":     "picker text; a network save runs macroCheck on offer_query",
+	"PUT /api/affiliate-network-templates/{id}": "picker text; a network save runs macroCheck on offer_query",
+	"DELETE /api/affiliate-network-templates/{id}": "removes a saved edit, stores no template",
+	"PUT /api/partners/{id}":                    "cabinet token, login and https origin, never expanded",
 	"POST /api/traffic-sources":                 "sourceCheck",
 	"PUT /api/traffic-sources/{id}":             "sourceCheck",
 	"DELETE /api/traffic-sources/{id}":          "removes a record",
@@ -271,7 +271,7 @@ var writeRouteGuard = map[string]string{
 	"PUT /api/checker/apps/{group}":             "keyword, bundle, notion and console are stored as data and never expanded",
 	"POST /api/checker/apps/{group}/create":     "queues the stored record; no template",
 	"POST /api/checker/apps/{group}/refresh":    "reads the checker status; stores no template",
-	"POST /api/checker/apps/{group}/sync":       "writes the Notion, Play and console addresses of the stored record into change_me_1…3 through commitGroups, which runs hiddenMacroUse for the caller",
+	"POST /api/checker/apps/{group}/sync":       "writes the Notion, Play and console addresses of the stored record into checker_1…4 through commitGroups, which runs hiddenMacroUse for the caller",
 }
 
 func TestEveryWriteRouteIsInventoried(t *testing.T) {

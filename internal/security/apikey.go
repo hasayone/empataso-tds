@@ -95,6 +95,13 @@ type APIKey struct {
 	// ExpiresAt nil means the key never expires; a record written before the
 	// field existed has none.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	// UserID is the users.json id of the account a USER key follows.
+	// Empty means the key is not bound. A key file written before the field
+	// existed has none, and those keys keep working. When it is set, the key
+	// stops with that account: a disabled or expired owner is refused the
+	// same way as an unknown secret. The earlier of this expiry and the
+	// account expiry wins.
+	UserID string `json:"user_id,omitempty"`
 	// LastUsedAt and LastUsedIP are the last recorded admin API use, at most
 	// KeyTouchEvery stale; LastUsedIP is masked (a.b.c.x or an IPv6 /48).
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`

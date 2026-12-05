@@ -112,7 +112,8 @@ func TestSearchFieldsShareThePause(t *testing.T) {
 
 // TestOfferStatusDotToggle checks the status dot of the offers table: it is the only element that carries
 // data-otoggle, the name is outside it, a viewer who may not edit the offer or a list that is read only gets
-// a plain dot, and the row opens the dialog for every click except the dot, the menu and the tick.
+// a plain dot, and the row opens the dialog for every click except the dot, the menu, the country button and the tick.
+// The closest() list names the country button before the tick; the set of ignored targets is what the check holds.
 func TestOfferStatusDotToggle(t *testing.T) {
 	runSPANode(t, `
 const ME = { id: 'u' }; let FAILED = false;
@@ -145,7 +146,7 @@ if (FAILED) process.exit(1);
 	}
 	table = strings.ReplaceAll(table, "\r\n", "\n")
 	must(t, table, "offerRowHTML(o, netName, offActs(o), true, true)", "the offers table asks for the switch and the country button")
-	must(t, table, "if(e.target.closest('[data-omore],[data-otoggle],.pick,[data-ogeo]')) return;", "a click on the dot does not open the dialog")
+	must(t, table, "if(e.target.closest('[data-omore],[data-otoggle],[data-ogeo],.pick')) return;", "a click on the dot, the country button or the tick does not open the dialog")
 	must(t, table, "qa('[data-otoggle]',grid).forEach(", "the dot has its own handler")
 	must(t, table, "if(o&&canEdit(ME,'offers',o)) toggleOffer(o);", "the dot saves through the same toggle as the menu, with the same right")
 	must(t, table, "e.stopPropagation();", "the dot click does not reach the row")

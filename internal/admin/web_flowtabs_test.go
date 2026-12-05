@@ -15,6 +15,7 @@ import (
 // settings, links, S2S postbacks and, last, the notes; a panel is hidden unless its tab is open; the notes
 // field is an editable textarea holding the stored text; showGTab opens one panel; and collectFlow puts what
 // was typed into the campaign's notes (and drops a blank note) without touching the uniqueness fields.
+// collectReservedLinks is stubbed because this drawer has no reserved-link rows.
 // It skips when node is absent.
 func TestSettingsTabsLogic(t *testing.T) {
 	node, err := exec.LookPath("node")
@@ -26,6 +27,7 @@ func TestSettingsTabsLogic(t *testing.T) {
 	src.WriteString(`const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const DICT={'flow.tabs':'Разделы кампании','flow.tab.notes':'Заметки','flow.notes.ph':'Заметки об этой кампании','Parameters':'Параметры','ed.links':'Ссылки','s2s.title':'S2S постбеки','Settings':'Настройки'};
 const tr=k=>DICT[k]||k;
+function collectReservedLinks(){}
 `)
 	var gtabsLine string
 	for _, marker := range []string{"const GTABS="} {
@@ -127,8 +129,8 @@ func TestSettingsTabsMarkup(t *testing.T) {
 		}
 	}
 	render := spaFunctionLine(html, "renderFlow")
-	if !strings.Contains(render, `<div id="tester"></div>`) || !strings.Contains(render, `<div id="checker-app"></div>`) {
-		t.Error("the canvas page lost the tester or the checker block")
+	if !strings.Contains(render, `<div id="tester"></div>`) || !strings.Contains(render, `id="checker-btn"`) {
+		t.Error("the canvas page lost the tester or the checker button")
 	}
 	open := spaFunctionLine(html, "openFlowSettings")
 	at := func(s string) int {

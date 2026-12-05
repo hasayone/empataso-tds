@@ -20,8 +20,9 @@ const trFill=(k,map)=>k;
 let OFFERS=[], LANDINGS=[];
 const flowStreamOfferMap=()=>null;
 const streamHint=()=>'';
+let ME=null;
 ` + spaConstLine(html, "const FLOW_DEST_BADGES=") + "\n"
-	runSPANode(t, prelude, []string{"thenURL", "thenLive", "thenMode", "nameOf", "flowSharePcts", "flowDestLabel", "flowOfferStopped", "flowDestItems", "flowDestOfferBadge", "flowOfferMark", "flowStreamStopped", "flowDestMarks", "flowDestStatsHTML"}, `
+	runSPANode(t, prelude, []string{"noStats", "thenURL", "thenLive", "thenMode", "nameOf", "flowSharePcts", "flowDestLabel", "flowOfferStopped", "flowDestItems", "flowDestOfferBadge", "flowOfferMark", "flowStreamStopped", "flowDestMarks", "flowDestStatsHTML"}, `
 OFFERS=[{id:'on',name:'Alive',status:true},{id:'off',name:'Dead',status:false},{id:'on2',name:'Alive two',status:true}];
 LANDINGS=[{id:'l1',name:'Land',status:false}];
 const st=(status,out)=>({name:'s',status,out:Object.assign({redirect:'http_redirect'},out)});

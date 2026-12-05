@@ -58,10 +58,20 @@ type Grant struct {
 }
 
 // Access lists visible sections and per-section grants.
+// ReadOnly forbids every write except the routes marked read-safe.
+// NoStats hides money, dashboards and conversion summaries; the stored
+// sections stay in the file and are removed only when the access is applied.
+// ManagePartnerAccounts and ManageNetworkTemplates are optional privileges.
+// They are off unless set. A read-only access does not receive them: the
+// check ignores the stored bits while ReadOnly is set.
 type Access struct {
-	Sections []string         `json:"sections"`
-	Grants   map[string]Grant `json:"grants"`
-	Hidden   []string         `json:"hidden,omitempty"`
+	Sections               []string         `json:"sections"`
+	Grants                 map[string]Grant `json:"grants"`
+	Hidden                 []string         `json:"hidden,omitempty"`
+	ReadOnly               bool             `json:"read_only,omitempty"`
+	NoStats                bool             `json:"no_stats,omitempty"`
+	ManagePartnerAccounts  bool             `json:"manage_partner_accounts,omitempty"`
+	ManageNetworkTemplates bool             `json:"manage_network_templates,omitempty"`
 }
 
 // Prefs holds UI preferences for a user.
@@ -75,10 +85,10 @@ type User struct {
 	ID      string   `json:"id"`
 	Login   string   `json:"login"`
 	Type    UserType `json:"type"`
-	Enabled bool     `json:"enabled"`
-	Hash    string   `json:"hash,omitempty"`
-	Prefs   Prefs    `json:"prefs"`
-	Access  Access   `json:"access"`
+	Enabled bool   `json:"enabled"`
+	Hash    string `json:"hash,omitempty"`
+	Prefs   Prefs  `json:"prefs"`
+	Access  Access `json:"access"`
 	// BoardIDs mirrors the sections other than main that list this user as a member.
 	// For a regular user without AllBoards they add to the main section; an
 	// administrator sees every section.
@@ -95,6 +105,9 @@ type User struct {
 	AccessSource string    `json:"access_source,omitempty"`
 	// RoleID names a Role in roles.json. When set, the role replaces Access for a USER.
 	RoleID string `json:"role_id,omitempty"`
+	// ExpiresAt is the UTC instant after which the account cannot sign in.
+	// Nil means the account does not expire. The stored instant itself is already expired.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 	// Source is set only in API responses ("env" for the environment admin, "file" for users.json); it is not stored in users.json.
 	Source string `json:"source,omitempty"`
 }
@@ -106,14 +119,27 @@ func (u User) Public() User {
 	return cp
 }
 
-// Fingerprint returns PasswordFingerprint(Hash) for an enabled user with a hash.
+// Expired reports whether the account's expiry is set and not after now.
+// A nil or zero ExpiresAt never expires. now is the instant to compare.
+// There is no error.
+func (u User) Expired(now time.Time) bool {
+	return u.ExpiresAt != nil && !u.ExpiresAt.IsZero() && !now.Before(*u.ExpiresAt)
+}
+
+// Active reports whether the account can sign in at now.
+// It is enabled and not expired. now is the instant to compare. There is no error.
+func (u User) Active(now time.Time) bool {
+	return u.Enabled && !u.Expired(now)
+}
+
+// Fingerprint returns PasswordFingerprint(Hash) for an active user with a hash.
 //
-// An empty string is returned when the user is disabled or has no hash. That
-// fingerprint never matches a session issued while the user was active, so
-// disabling the account or changing the password invalidates all sessions without
-// enumerating tokens.
+// An empty string is returned when the user is disabled, expired or has no hash.
+// That fingerprint never matches a session issued while the user was active, so
+// disabling the account, letting it expire or changing the password invalidates
+// all sessions without enumerating tokens.
 func (u User) Fingerprint() string {
-	if !u.Enabled || u.Hash == "" {
+	if !u.Active(time.Now()) || u.Hash == "" {
 		return ""
 	}
 	return PasswordFingerprint(u.Hash)
@@ -124,6 +150,10 @@ func (u User) clone() User {
 	u.Access = u.Access.clone()
 	if u.BoardIDs != nil {
 		u.BoardIDs = append([]string{}, u.BoardIDs...)
+	}
+	if u.ExpiresAt != nil {
+		t := u.ExpiresAt.UTC()
+		u.ExpiresAt = &t
 	}
 	return u
 }
@@ -330,28 +360,30 @@ func (s *UserSet) Len() int {
 	return len(s.users)
 }
 
-// CountEnabledAdmins counts enabled users with Type ADMIN.
+// CountEnabledAdmins counts administrators who can still sign in.
 func (s *UserSet) CountEnabledAdmins() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.countEnabledAdminsLocked()
 }
 
-// countEnabledAdminsLocked counts enabled administrators; the caller holds s.mu.
+// countEnabledAdminsLocked counts administrators who can still sign in; the caller holds s.mu.
 func (s *UserSet) countEnabledAdminsLocked() int {
 	n := 0
+	now := time.Now()
 	for _, u := range s.users {
-		if u != nil && u.Enabled && u.Type == UserAdmin {
+		if u != nil && u.Active(now) && u.Type == UserAdmin {
 			n++
 		}
 	}
 	return n
 }
 
-// SetOutsideAdmins records how many enabled administrators live outside this set.
+// SetOutsideAdmins records how many active administrators live outside this set.
 // n is that count; a negative value is stored as 0. It returns nothing.
-// Update and Remove then treat those administrators as still present, so the
-// last administrator stored in the set can be demoted or removed.
+// Active means enabled and not expired. Update and Remove then treat those
+// administrators as still present, so the last administrator stored in the set
+// can be demoted or removed.
 func (s *UserSet) SetOutsideAdmins(n int) {
 	if n < 0 {
 		n = 0
@@ -361,12 +393,38 @@ func (s *UserSet) SetOutsideAdmins(n int) {
 	s.mu.Unlock()
 }
 
-// countEnabledAdminsExceptLocked counts enabled administrators other than exceptID.
+// expiryLocksLastAdmin reports whether storing u would put a future deadline
+// on the last administrator who can still sign in.
+// id is left out of the count; an empty id counts every stored administrator.
+// The caller holds s.mu. A user who is not an enabled administrator, or whose
+// deadline is missing or not strictly after now, does not lock anyone: a past
+// deadline already makes the account inactive, and Update refuses that through
+// the active-administrator count. It returns true when this future deadline
+// would be the only way left to sign in as an administrator.
+func (s *UserSet) expiryLocksLastAdmin(id string, u User) bool {
+	if u.Type != UserAdmin || !u.Enabled || u.ExpiresAt == nil || !u.ExpiresAt.After(time.Now()) {
+		return false
+	}
+	return s.countEnabledAdminsExceptLocked(id) == 0
+}
+
+// sameExpiry reports whether a and b are the same deadline.
+// Two nil pointers match. One nil and one set deadline do not.
+// There is no error.
+func sameExpiry(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Equal(*b)
+}
+
+// countEnabledAdminsExceptLocked counts administrators who can still sign in, other than exceptID.
 // The caller holds s.mu for writing.
 func (s *UserSet) countEnabledAdminsExceptLocked(exceptID string) int {
 	n := s.outsideAdmins
+	now := time.Now()
 	for _, u := range s.users {
-		if u != nil && u.ID != exceptID && u.Enabled && u.Type == UserAdmin {
+		if u != nil && u.ID != exceptID && u.Active(now) && u.Type == UserAdmin {
 			n++
 		}
 	}
@@ -408,6 +466,9 @@ func (s *UserSet) Add(u User) error {
 	if s.byLogin[key] != nil {
 		return ErrUserExists
 	}
+	if s.expiryLocksLastAdmin(u.ID, u) {
+		return ErrLastAdmin
+	}
 	rec := u.clonePtr()
 	s.users = append(s.users, rec)
 	s.byID[rec.ID] = rec
@@ -445,9 +506,13 @@ func (s *UserSet) Update(id string, fn func(*User) error) error {
 	if other := s.byLogin[key]; other != nil && other.ID != id {
 		return ErrUserExists
 	}
-	wasAdmin := cur.Enabled && cur.Type == UserAdmin
-	willAdmin := updated.Enabled && updated.Type == UserAdmin
+	now := time.Now()
+	wasAdmin := cur.Active(now) && cur.Type == UserAdmin
+	willAdmin := updated.Active(now) && updated.Type == UserAdmin
 	if wasAdmin && !willAdmin && s.countEnabledAdminsExceptLocked(id) == 0 {
+		return ErrLastAdmin
+	}
+	if s.expiryLocksLastAdmin(id, updated) && !sameExpiry(cur.ExpiresAt, updated.ExpiresAt) {
 		return ErrLastAdmin
 	}
 	*cur = updated
@@ -463,7 +528,7 @@ func (s *UserSet) Remove(id string) error {
 	if cur == nil {
 		return ErrUserNotFound
 	}
-	if cur.Enabled && cur.Type == UserAdmin && s.countEnabledAdminsExceptLocked(id) == 0 {
+	if cur.Active(time.Now()) && cur.Type == UserAdmin && s.countEnabledAdminsExceptLocked(id) == 0 {
 		return ErrLastAdmin
 	}
 	kept := make([]*User, 0, len(s.users))

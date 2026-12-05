@@ -69,3 +69,25 @@ func groupListRows(groups []config.Group) []groupListRow {
 	}
 	return out
 }
+
+// groupRefRows builds reference rows of groups for a caller who cannot open flows.
+// groups is the campaigns the caller may see, in list order. hideName, when true, clears
+// Name because the campaign field is hidden. Redirect, out, domain_id and source_id stay
+// empty on the campaign and on every stream; a stream keeps its name and status.
+// A nil or empty groups returns an empty, non-nil slice. It does not fail.
+func groupRefRows(groups []config.Group, hideName bool) []groupListRow {
+	rows := groupListRows(groups)
+	for i := range rows {
+		if hideName {
+			rows[i].Name = ""
+		}
+		rows[i].SourceID = ""
+		rows[i].DomainID = ""
+		rows[i].Redirect = ""
+		rows[i].Out = ""
+		for j := range rows[i].Streams {
+			rows[i].Streams[j].Out = nil
+		}
+	}
+	return rows
+}

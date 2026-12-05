@@ -3,6 +3,7 @@ package admin
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/hasayone/empataso-tds/internal/security"
 )
@@ -24,6 +25,8 @@ type userDraft struct {
 	RoleID   string
 	// NoMainBoard removes the main section from a regular user; an administrator never stores it.
 	NoMainBoard bool
+	// ExpiresAt is the UTC instant after which the account cannot sign in. Nil does not expire.
+	ExpiresAt *time.Time
 }
 
 // usersEnabled reports whether users.json storage is configured.
@@ -83,6 +86,9 @@ func (s *Server) createUser(d userDraft) (security.User, error) {
 		return security.User{}, err
 	}
 	d.Access = acc
+	if d.Type == security.UserAdmin && (d.Access.ReadOnly || d.Access.NoStats) {
+		return security.User{}, errAccessFlags
+	}
 	if d.RoleID != "" {
 		d.Access = emptyAccess()
 	}
@@ -107,6 +113,7 @@ func (s *Server) createUser(d userDraft) (security.User, error) {
 		AccessSource: "manual",
 		RoleID:       d.RoleID,
 		NoMainBoard:  d.NoMainBoard && d.Type != security.UserAdmin,
+		ExpiresAt:    copyExpiry(d.ExpiresAt),
 	}
 	s.userMu.Lock()
 	defer s.userMu.Unlock()
@@ -238,9 +245,18 @@ func (s *Server) credentialFor(login string) (hash, uid string, userOK bool) {
 		return s.currentHash(), "", true
 	}
 	if s.users != nil {
-		if u, ok := s.users.ByLogin(login); ok && u.Enabled && u.Hash != "" {
+		if u, ok := s.users.ByLogin(login); ok && u.Active(time.Now()) && u.Hash != "" {
 			return u.Hash, u.ID, true
 		}
 	}
 	return security.DummyHash, "", false
+}
+
+// copyExpiry returns a UTC copy of at, or nil when at is nil or zero.
+func copyExpiry(at *time.Time) *time.Time {
+	if at == nil || at.IsZero() {
+		return nil
+	}
+	t := at.UTC()
+	return &t
 }

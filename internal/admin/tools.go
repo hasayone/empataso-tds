@@ -237,7 +237,8 @@ func (s *Server) handleSimulate(w http.ResponseWriter, r *http.Request) {
 	if lang == "" {
 		lang = router.Empty
 	}
-	subsOf := s.simSubs(r.Context(), q)
+	vw := s.viewerFrom(r.Context())
+	subsOf := s.simSubs(r.Context(), q, vw)
 	v := router.Visitor{
 		Lang: lang, Country: vi.Country, City: g.City, Region: g.Region,
 		UA: req.Visitor.UserAgent, Referer: ref, Domain: domain, Key: req.Visitor.Key,
@@ -251,7 +252,7 @@ func (s *Server) handleSimulate(w http.ResponseWriter, r *http.Request) {
 		roll := *req.Roll
 		deps.Roll = func(n int) int { return roll }
 	}
-	cats := s.simCatalogs(r.Context(), req, s.viewerFrom(r.Context()))
+	cats := s.simCatalogs(r.Context(), req, vw)
 	cats.Country = vi.Country
 
 	var path []simStep
@@ -381,11 +382,12 @@ func simDomain(ref string) string {
 // simSubs returns a function that reads the sub ids of a group the way the
 // engine does: through the traffic source the group names.
 //
-// ctx bounds the read of the source store; q is the simulated query. The sources
-// are read once per simulation. Without a store, or on a read error, the plain
-// parameter names are used.
-func (s *Server) simSubs(ctx context.Context, q url.Values) func(*config.Group) [config.MaxSubID]string {
-	sources := s.simSources(ctx)
+// ctx bounds the read of the source store. q is the simulated query. v is the
+// caller: a closed sources section does not load the stored catalog, so sub ids
+// are read under their own names. The sources are read once per simulation.
+// Without a store, or on a read error, the plain parameter names are used.
+func (s *Server) simSubs(ctx context.Context, q url.Values, v viewer) func(*config.Group) [config.MaxSubID]string {
+	sources := s.simSources(ctx, v)
 	return func(g *config.Group) [config.MaxSubID]string {
 		_, subs := config.ApplySource(q, config.EffectiveSource(g, sources[g.SourceID]))
 		return subs
@@ -393,12 +395,14 @@ func (s *Server) simSubs(ctx context.Context, q url.Values) func(*config.Group) 
 }
 
 // simSources indexes the stored traffic sources by id for one simulation.
-// ctx bounds the read. A missing store or a read error returns an empty map,
-// so a group's sub ids are then read under their own names. The pointers in the
-// map are never nil; a missing id yields a nil pointer, which ApplySource accepts.
-func (s *Server) simSources(ctx context.Context) map[string]*config.TrafficSource {
+// ctx bounds the read. v is the caller. The stored catalog is returned only when
+// the sources section is open for v; otherwise the map is empty. A missing store
+// or a read error also returns an empty map, so a group's sub ids are then read
+// under their own names. The pointers in the map are never nil; a missing id
+// yields a nil pointer, which ApplySource accepts.
+func (s *Server) simSources(ctx context.Context, v viewer) map[string]*config.TrafficSource {
 	out := map[string]*config.TrafficSource{}
-	if s.cfg.Sources == nil {
+	if !v.hasSection(secSources) || s.cfg.Sources == nil {
 		return out
 	}
 	list, err := s.cfg.Sources.List(ctx)
@@ -412,11 +416,18 @@ func (s *Server) simSources(ctx context.Context) map[string]*config.TrafficSourc
 }
 
 // simCatalogs builds the offer and landing maps for one simulation.
-// An omitted list is read from the store and filtered by v. A list in the
-// request replaces it unchanged, so an unsaved edit can be tried on its own.
+// ctx bounds the store read. req is the simulation body. v is the caller.
+// A saved catalog, and a list sent in req, is used only when that panel section
+// is open for v. A closed section leaves the map empty, so stored addresses are
+// not resolved into the answer. When the section is open, a list in the request
+// replaces the store unchanged, and an omitted list is read from the store and
+// filtered by v. A store failure leaves that catalog empty. It does not return
+// an error. Networks are not loaded: the simulator does not read that store.
 func (s *Server) simCatalogs(ctx context.Context, req simRequest, v viewer) router.Catalogs {
 	offers := req.Offers
-	if offers == nil && s.cfg.Offers != nil {
+	if !v.hasSection(secOffers) {
+		offers = []config.Offer{}
+	} else if offers == nil && s.cfg.Offers != nil {
 		if list, err := s.cfg.Offers.List(ctx); err == nil {
 			offers = visibleCatalog(v, &catalogHooks[config.Offer]{
 				res:   resOffers,
@@ -426,7 +437,9 @@ func (s *Server) simCatalogs(ctx context.Context, req simRequest, v viewer) rout
 		}
 	}
 	landings := req.Landings
-	if landings == nil && s.cfg.Landings != nil {
+	if !v.hasSection(secLandings) {
+		landings = []config.Landing{}
+	} else if landings == nil && s.cfg.Landings != nil {
 		if list, err := s.cfg.Landings.List(ctx); err == nil {
 			landings = visibleCatalog(v, &catalogHooks[config.Landing]{
 				res:   resLandings,

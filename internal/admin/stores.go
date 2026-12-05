@@ -47,6 +47,8 @@ func NewFileGroups(path string) *FileGroups { return &FileGroups{path: path} }
 // are shared with the cache: handlers do not mutate them in place; they
 // replace the group as a whole. Equal long list filters of the streams share
 // one Raw string and one Values slice (config.ShareListFilters).
+// A campaign that still carries the old keys change_me_1…change_me_3 is returned with their values
+// in checker_1…checker_3 (config.Group.FoldLegacyLinks); the file keeps them until the next save.
 // A missing file returns an empty slice and a nil error.
 // It returns an error when the file cannot be read or the JSON is invalid.
 func (f *FileGroups) List(context.Context) ([]config.Group, error) {
@@ -77,6 +79,9 @@ func (f *FileGroups) List(context.Context) ([]config.Group, error) {
 		return nil, err
 	}
 	config.ShareListFilters(groups)
+	for i := range groups {
+		groups[i].FoldLegacyLinks()
+	}
 	f.cache = groups
 	f.stamp.mod = info.ModTime()
 	f.stamp.size = info.Size()

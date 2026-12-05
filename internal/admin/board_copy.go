@@ -154,11 +154,30 @@ func (s *Server) sessionCanOpenBoard(ctx context.Context, sess security.Session,
 	return meta.canOpen(board), nil
 }
 
+// resourceSection maps a pick-list resource to the panel section that must be
+// open before that list may be copied or moved. Campaigns and s2s templates
+// both belong to flows. Domains are not a field of boardPickBody.
+var resourceSection = map[string]section{
+	resCampaigns: secFlows,
+	resOffers:    secOffers,
+	resLandings:  secLandings,
+	resNetworks:  secNetworks,
+	resSources:   secSources,
+	resS2S:       secFlows,
+}
+
 // boardTransferCreateAccess checks create rights for every non-empty pick list.
+// v is the caller. body is the import or move request.
+// A resource whose panel section is closed is refused even when the grant would
+// allow a create. It returns "forbidden" when a list is refused, or an empty
+// string when every non-empty list may be created.
 func boardTransferCreateAccess(v viewer, body boardPickBody) string {
 	check := func(res string, ids []string) string {
 		if len(ids) == 0 {
 			return ""
+		}
+		if sec, ok := resourceSection[res]; ok && !v.hasSection(sec) {
+			return "forbidden"
 		}
 		if !v.canCreate(res) {
 			return "forbidden"
@@ -180,10 +199,7 @@ func boardTransferCreateAccess(v viewer, body boardPickBody) string {
 	if msg := check(resSources, body.Sources); msg != "" {
 		return msg
 	}
-	if len(body.S2S) > 0 && !v.admin {
-		return "forbidden"
-	}
-	return ""
+	return check(resS2S, body.S2S)
 }
 
 // runBoardImport copies the picked records from board from onto board to.

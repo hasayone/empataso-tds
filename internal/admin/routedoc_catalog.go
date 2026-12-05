@@ -182,7 +182,25 @@ func catalogRouteDocs(c catalogDoc) map[string]routeDoc {
 				loc("1 не возвращает офферы с выключенным status. Любое другое значение и отсутствие параметра возвращают их.",
 					"1 не повертає офери з вимкненим status. Будь-яке інше значення і відсутність параметра повертають їх."),
 		}
+		const (
+			payEN = " When profit is hidden, payout, payout_currency, payout_model and payout_param are omitted."
+			payRU = " При скрытом profit не отдаются payout, payout_currency, payout_model и payout_param."
+			payUK = " За прихованого profit не віддаються payout, payout_currency, payout_model і payout_param."
+		)
+		get.Description += payEN
+		get.RU.Description += payRU
+		get.UK.Description += payUK
 		docs["GET "+c.base] = get
+		one := docs["GET "+c.base+"/{id}"]
+		one.Description += payEN
+		one.RU.Description += payRU
+		one.UK.Description += payUK
+		docs["GET "+c.base+"/{id}"] = one
+		put := docs["PUT "+c.base+"/{id}"]
+		put.Description += " When profit is hidden, a save keeps the stored payout, payout_currency, payout_model and payout_param, and the answer omits them."
+		put.RU.Description += " При скрытом profit сохранение оставляет записанные payout, payout_currency, payout_model и payout_param, а ответ их не содержит."
+		put.UK.Description += " За прихованого profit збереження лишає записані payout, payout_currency, payout_model і payout_param, а відповідь їх не містить."
+		docs["PUT "+c.base+"/{id}"] = put
 	}
 	return docs
 }
@@ -192,15 +210,15 @@ var catalogDocs = []catalogDoc{
 	{
 		base: "/api/offers", one: "offer", many: "offers",
 		body: "Offer record. Key fields: id, name, url, status (boolean), network_id, group, " +
-			"countries (lowercase ISO codes), payout_model (cpa, cpc or cpl; empty means cpa; a lead of a cpl offer is counted as a sale), payout, payout_currency, payout_param (boolean), " +
+			"countries (lowercase ISO codes), payout_model (cpa, cpc or cpl; empty means cpa; a lead of a cpl offer is counted as a sale), payout, payout_currency, payout_param (boolean; when profit is hidden the answer omits payout, payout_currency, payout_model and payout_param, a save keeps the stored values and a new offer stores them empty), " +
 			"values (list of {name, value}: the engine puts the encoded value in place of {offer_value:name} in url), notes (text), " +
 			"upsell (boolean: a later sale of the same click with a new tid is another sale), conv_cap (boolean), conv_cap_limit (number N: with conv_cap on, the offer leaves the rotation until midnight in cap_tz once it has N leads and sales; an empty cap_tz is the UTC day; the number stays when the switch is off) and conv_cap_offer_id (kept so a save does not drop an old value; the engine uses fallback_id), conv_total (boolean), conv_total_limit (number N: with conv_total on, the offer leaves the rotation once it has N leads and sales over all time; a rejected conversion is not counted; the number stays when the switch is off) and conv_total_offer_id (kept the same way), cap_tz (IANA time zone of the daily limit; empty means the UTC day) and fallback_id (one alternative: a stopped offer and an offer whose limit is used up send the click there and it is counted there; empty means the offer is skipped; a loop ends). action is empty, 404, text, html or none: empty keeps the URL redirect; 404 answers 404; text and html show action_body as text/plain and text/html and are refused when the body is empty; none does not redirect and does not replace the page. An unknown action is refused on save and, if already stored, stays a URL redirect.",
 		bodyRU: "Запись оффера. Ключевые поля: id, name, url, status (логическое), network_id, group, " +
-			"countries (коды ISO в нижнем регистре), payout_model (cpa, cpc или cpl; пусто — cpa; лид оффера cpl считается продажей), payout, payout_currency, payout_param (логическое), " +
+			"countries (коды ISO в нижнем регистре), payout_model (cpa, cpc или cpl; пусто — cpa; лид оффера cpl считается продажей), payout, payout_currency, payout_param (логическое; при скрытом profit ответ не содержит payout, payout_currency, payout_model и payout_param, сохранение оставляет записанные значения, а новый оффер хранит их пустыми), " +
 			"values (список {name, value}: движок подставляет закодированное значение вместо {offer_value:name} в url), notes (текст), " +
 			"upsell (логическое: повторная продажа того же клика с новым tid — ещё одна продажа), conv_cap (логическое), conv_cap_limit (число N: при включённом conv_cap оффер выходит из ротации до полуночи cap_tz, когда набрал N лидов и продаж; пустой cap_tz — сутки UTC; выключенный лимит число хранит) и conv_cap_offer_id (хранится, чтобы сохранение не стёрло старое значение; движок берёт fallback_id), conv_total (логическое), conv_total_limit (число N: при включённом conv_total оффер выходит из ротации, когда набрал N лидов и продаж за всё время; отказ не считается; выключенный лимит число хранит) и conv_total_offer_id (хранится так же), cap_tz (часовой пояс IANA суточного лимита; пусто — сутки UTC) и fallback_id (один альтернативный оффер: остановленный оффер и оффер с исчерпанным лимитом отдают клик туда, и клик считается там; пусто — оффер пропускается; цикл обрывается). action — пусто, 404, text, html или none: пусто оставляет редирект по URL; 404 отвечает 404; text и html отдают action_body как text/plain и text/html и не сохраняются с пустым телом; none не редиректит и не подменяет страницу. Неизвестный action на сохранении отклоняется, а уже записанный на клике остаётся редиректом.",
 		bodyUK: "Запис офера. Ключові поля: id, name, url, status (логічне), network_id, group, " +
-			"countries (коди ISO в нижньому регістрі), payout_model (cpa, cpc або cpl; порожньо — cpa; лід офера cpl вважається продажем), payout, payout_currency, payout_param (логічне), " +
+			"countries (коди ISO в нижньому регістрі), payout_model (cpa, cpc або cpl; порожньо — cpa; лід офера cpl вважається продажем), payout, payout_currency, payout_param (логічне; за прихованого profit відповідь не містить payout, payout_currency, payout_model і payout_param, збереження лишає записані значення, а новий офер зберігає їх порожніми), " +
 			"values (список {name, value}: рушій підставляє закодоване значення замість {offer_value:name} в url), notes (текст), " +
 			"upsell (логічне: повторний продаж того самого кліку з новим tid — ще один продаж), conv_cap (логічне), conv_cap_limit (число N: при ввімкненому conv_cap офер виходить із ротації до півночі cap_tz, коли набрав N лідів і продажів; порожній cap_tz — доба UTC; вимкнений ліміт число зберігає) і conv_cap_offer_id (зберігається, щоб збереження не стерло старе значення; рушій бере fallback_id), conv_total (логічне), conv_total_limit (число N: при ввімкненому conv_total офер виходить із ротації, коли набрав N лідів і продажів за весь час; відмова не рахується; вимкнений ліміт число зберігає) і conv_total_offer_id (зберігається так само), cap_tz (часовий пояс IANA добового ліміту; порожньо — доба UTC) і fallback_id (один альтернативний офер: зупинений офер і офер з вичерпаним лімітом віддають клік туди, і клік рахується там; порожньо — офер пропускається; цикл обривається). action — порожньо, 404, text, html або none: порожньо лишає редирект за URL; 404 відповідає 404; text і html віддають action_body як text/plain і text/html і не зберігаються з порожнім тілом; none не редиректить і не підміняє сторінку. Невідомий action при збереженні відхиляється, а вже записаний на кліку лишається редиректом.",
 		ru: catalogNoun{"оффер", "офферы", "офферов"},
@@ -316,9 +334,10 @@ var campaignSample = map[string]any{
 	"redirect": "stop", "uniq_method": "ip", "uniq_seconds": 86400,
 	"custom_url":   map[string]any{"name": "Brief", "url": "https://example.com/brief"},
 	"custom_url_2": map[string]any{"name": "Bundle ID", "url": "https://example.com/app"},
-	"change_me_1":  map[string]any{"name": "Notion URL", "url": "https://example.com/notion"},
-	"change_me_2":  map[string]any{"name": "App URL", "url": "https://play.google.com/store/apps/details?id=com.example.app"},
-	"change_me_3":  map[string]any{"name": "Console URL", "url": "https://example.com/console"},
+	"checker_1":  map[string]any{"name": "Notion", "url": "https://example.com/notion"},
+	"checker_2":  map[string]any{"name": "Google Play", "url": "https://play.google.com/store/apps/details?id=com.example.app"},
+	"checker_3":  map[string]any{"name": "Example Studio", "url": "https://play.google.com/store/apps/developer?id=example"},
+	"checker_4":  map[string]any{"name": "Example campaign", "url": "https://checker.example.com/apps/example"},
 	"streams":      []any{map[string]any{"name": "Default", "status": true}},
 }
 
@@ -345,19 +364,22 @@ func campaignCoreDocs() map[string]routeDoc {
 		"GET /api/groups": {
 			ID: "list_campaigns", Summary: "List campaigns.", MCP: mcpRead,
 			Description: "Returns every campaign (group) the caller may see, with its streams. " +
+				"Without the flows section every variant, including ?shared=1 and ?summary=1, is a list of reference rows: id, name, status and stream names, with redirect, out, domain_id and source_id empty; a hidden campaign name is empty too. " +
 				"Labeled links are custom_url and custom_url_2 through custom_url_10, each {name, url}, omitted when empty. " +
-				"change_me_1 (Notion URL), change_me_2 (App URL) and change_me_3 (Console URL) are the reserved links of the checker binding, also {name, url}; they take none of the ten slots.",
+				"checker_1 (Notion), checker_2 (Google Play), checker_3 (the developer console, named after the developer) and checker_4 (the application card in the checker, named after its campaign) are the reserved links of the checker binding, also {name, url}; they take none of the ten slots.",
 			RU: docText{
 				Summary: "Список кампаний.",
 				Description: "Возвращает все кампании (группы), доступные вызывающему, вместе с потоками. " +
+					"Без раздела flows любой вариант, включая ?shared=1 и ?summary=1, — справочные строки: id, имя, статус и имена потоков, а redirect, out, domain_id и source_id пустые; скрытое имя кампании тоже пустое. " +
 					"Свои ссылки — custom_url и custom_url_2 … custom_url_10, у каждой {name, url}; пустая пара не пишется. " +
-					"change_me_1 (Notion URL), change_me_2 (App URL) и change_me_3 (Console URL) — зарезервированные ссылки привязки к чекеру, тоже {name, url}; они не занимают ни один из десяти слотов.",
+					"checker_1 (Notion), checker_2 (Google Play), checker_3 (консоль разработчика, с именем разработчика) и checker_4 (карточка приложения в чекере, с названием его кампании) — зарезервированные ссылки привязки к чекеру, тоже {name, url}; они не занимают ни один из десяти слотов.",
 			},
 			UK: docText{
 				Summary: "Список кампаній.",
 				Description: "Повертає всі кампанії (групи), доступні викликачу, разом із потоками. " +
+					"Без розділу flows будь-який варіант, включно з ?shared=1 і ?summary=1, — довідкові рядки: id, ім'я, статус і імена потоків, а redirect, out, domain_id і source_id порожні; приховане ім'я кампанії теж порожнє. " +
 					"Власні посилання — custom_url і custom_url_2 … custom_url_10, у кожного {name, url}; порожня пара не пишеться. " +
-					"change_me_1 (Notion URL), change_me_2 (App URL) і change_me_3 (Console URL) — зарезервовані посилання прив'язки до чекера, теж {name, url}; вони не займають жоден із десяти слотів.",
+					"checker_1 (Notion), checker_2 (Google Play), checker_3 (консоль розробника, з іменем розробника) і checker_4 (картка застосунку в чекері, з назвою його кампанії) — зарезервовані посилання прив'язки до чекера, теж {name, url}; вони не займають жоден із десяти слотів.",
 			},
 			Query: []queryParam{
 				strQ("shared", "1 returns {groups, lists, refs}: every long list filter of a stream (1 KB of text or more) is cut down to its flag, "+
@@ -378,14 +400,14 @@ func campaignCoreDocs() map[string]routeDoc {
 		},
 		"GET /api/groups/{id}": {
 			ID: "get_campaign", Summary: "Read one campaign.", MCP: mcpRead,
-			Description: "Returns one campaign the caller may see, with its streams and rules. An unknown id and a campaign the caller may not see answer 404.",
+			Description: "Returns one campaign the caller may see, with its streams and rules. Without the flows section the answer is one reference row: id, name, status and stream names, with redirect, out, domain_id and source_id empty. An unknown id and a campaign the caller may not see answer 404.",
 			RU: docText{
 				Summary:     "Одна кампания.",
-				Description: "Возвращает одну кампанию, доступную вызывающему, вместе с потоками и правилами. Неизвестный id и кампания, которую вызывающий не видит, дают 404.",
+				Description: "Возвращает одну кампанию, доступную вызывающему, вместе с потоками и правилами. Без раздела flows ответ — одна справочная строка: id, имя, статус и имена потоков, а redirect, out, domain_id и source_id пустые. Неизвестный id и кампания, которую вызывающий не видит, дают 404.",
 			},
 			UK: docText{
 				Summary:     "Одна кампанія.",
-				Description: "Повертає одну кампанію, доступну викликачу, разом із потоками і правилами. Невідомий id і кампанія, яку викликач не бачить, дають 404.",
+				Description: "Повертає одну кампанію, доступну викликачу, разом із потоками і правилами. Без розділу flows відповідь — один довідковий рядок: id, ім'я, статус і імена потоків, а redirect, out, domain_id і source_id порожні. Невідомий id і кампанія, яку викликач не бачить, дають 404.",
 			},
 			Response: campaignSample,
 			Errors:   []int{404, 500},
@@ -447,7 +469,7 @@ func campaignCoreDocs() map[string]routeDoc {
 			Body: objectBody("Campaign record. Key fields: id, name, status (boolean), aliases, redirect, uniq_method (legacy ip or cookie), " +
 				"uniq_by (ip or ip_ua), uniq_cookie (boolean), uniq_seconds, weight (boolean), streams (list of streams with name, on, rules and out). " +
 				"custom_url and custom_url_2 through custom_url_10 are labeled links {name, url}. name is required when url is set. An empty pair is omitted. custom_url_11 and custom_url2 without the underscore are rejected. " +
-				"change_me_1 (Notion URL), change_me_2 (App URL) and change_me_3 (Console URL) are reserved {name, url} links that the checker binding fills; while the binding is on (link_campaigns in the checker settings) " +
+				"checker_1 (Notion), checker_2 (Google Play), checker_3 (the developer console, named after the developer) and checker_4 (the application card in the checker) are reserved {name, url} links that the checker binding fills; while the binding is on (link_campaigns in the checker settings) " +
 				"a different pair answers 400, an empty one keeps the stored pair, and when it is off they are edited like custom_url."),
 			Example:  campaignSample,
 			Response: catalogSavedAnswer,
@@ -897,18 +919,21 @@ func boardDocs() map[string]routeDoc {
 			ID: "import_board_items", Summary: "Copy records from another panel section into the current one.",
 			Description: "Copies the picked records from the section named in from into the section of the request (the X-Emtds-Board header). " +
 				"The copies get new ids and their links are remapped; a record that already exists in the target and a link that cannot be kept are reported in dropped. " +
-				boardPickFields + " Needs the boards key action.",
+				boardPickFields + " Needs the boards key action. " +
+				"A non-empty list is 403 when its panel section is closed: campaigns and s2s need flows, offers need offers, landings need landings, networks need networks, sources need sources.",
 			RU: docText{
 				Summary: "Скопировать записи из другого раздела панели в текущий.",
 				Description: "Копирует выбранные записи из раздела from в раздел запроса (заголовок X-Emtds-Board). " +
 					"Копии получают новые id, их связи переназначаются; запись, которая уже есть в целевом разделе, и связь, которую нельзя сохранить, попадают в dropped. " +
-					"campaigns, offers, landings, networks, sources и s2s — списки id записей; пропущенный список ничего не выбирает. Нужна галочка ключа boards.",
+					"campaigns, offers, landings, networks, sources и s2s — списки id записей; пропущенный список ничего не выбирает. Нужна галочка ключа boards. " +
+					"Непустой список даёт 403, если его раздел закрыт: campaigns и s2s требуют flows, offers — offers, landings — landings, networks — networks, sources — sources.",
 			},
 			UK: docText{
 				Summary: "Скопіювати записи з іншого розділу панелі в поточний.",
 				Description: "Копіює вибрані записи з розділу from до розділу запиту (заголовок X-Emtds-Board). " +
 					"Копії отримують нові id, їхні зв'язки перепризначаються; запис, який уже є в цільовому розділі, і зв'язок, який не можна зберегти, потрапляють у dropped. " +
-					"campaigns, offers, landings, networks, sources і s2s — списки id записів; пропущений список нічого не вибирає. Потрібна позначка ключа boards.",
+					"campaigns, offers, landings, networks, sources і s2s — списки id записів; пропущений список нічого не вибирає. Потрібна позначка ключа boards. " +
+					"Непорожній список дає 403, якщо його розділ закритий: campaigns і s2s потребують flows, offers — offers, landings — landings, networks — networks, sources — sources.",
 			},
 			Body: objectBody("Pick. Fields: from (source section id), " + boardPickFields),
 			Example: map[string]any{
@@ -928,18 +953,21 @@ func boardDocs() map[string]routeDoc {
 			ID: "move_board_items", Summary: "Move records from the current panel section into another one.",
 			Description: "Moves the picked records from the section of the request (the X-Emtds-Board header) into the section named in to; ids stay the same. " +
 				"A link between campaigns that ends up in different sections is cleared and reported in dropped. " +
-				boardPickFields + " Needs the boards key action.",
+				boardPickFields + " Needs the boards key action. " +
+				"A non-empty list is 403 when its panel section is closed: campaigns and s2s need flows, offers need offers, landings need landings, networks need networks, sources need sources.",
 			RU: docText{
 				Summary: "Переместить записи из текущего раздела панели в другой.",
 				Description: "Перемещает выбранные записи из раздела запроса (заголовок X-Emtds-Board) в раздел to; id остаются прежними. " +
 					"Связь между кампаниями, которые оказываются в разных разделах, сбрасывается и попадает в dropped. " +
-					"campaigns, offers, landings, networks, sources и s2s — списки id записей; пропущенный список ничего не выбирает. Нужна галочка ключа boards.",
+					"campaigns, offers, landings, networks, sources и s2s — списки id записей; пропущенный список ничего не выбирает. Нужна галочка ключа boards. " +
+					"Непустой список даёт 403, если его раздел закрыт: campaigns и s2s требуют flows, offers — offers, landings — landings, networks — networks, sources — sources.",
 			},
 			UK: docText{
 				Summary: "Перемістити записи з поточного розділу панелі в інший.",
 				Description: "Переміщує вибрані записи з розділу запиту (заголовок X-Emtds-Board) до розділу to; id лишаються тими самими. " +
 					"Зв'язок між кампаніями, які опиняються в різних розділах, скидається й потрапляє в dropped. " +
-					"campaigns, offers, landings, networks, sources і s2s — списки id записів; пропущений список нічого не вибирає. Потрібна позначка ключа boards.",
+					"campaigns, offers, landings, networks, sources і s2s — списки id записів; пропущений список нічого не вибирає. Потрібна позначка ключа boards. " +
+					"Непорожній список дає 403, якщо його розділ закритий: campaigns і s2s потребують flows, offers — offers, landings — landings, networks — networks, sources — sources.",
 			},
 			Body: objectBody("Pick. Fields: to (target section id), " + boardPickFields),
 			Example: map[string]any{

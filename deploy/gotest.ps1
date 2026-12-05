@@ -121,16 +121,16 @@ function Get-SuiteCommand {
     param([string]$Name)
     switch ($Name) {
         'unit' {
-            return 'go vet ./... && go test -race -count=1 ./...'
+            return 'go vet ./... && go test -race -timeout 30m -count=1 ./...'
         }
         'ui' {
-            return 'go test -race -count=1 -tags=uitest ./internal/admin/...'
+            return 'go test -race -timeout 30m -count=1 -tags=uitest ./internal/admin/...'
         }
         'integration' {
             return 'go test -tags=integration -count=1 ./internal/store/'
         }
         default {
-            return 'go vet ./... && go test -race -count=1 ./... && go test -race -count=1 -tags=uitest ./internal/admin/...'
+            return 'go vet ./... && go test -race -timeout 30m -count=1 ./... && go test -race -timeout 30m -count=1 -tags=uitest ./internal/admin/...'
         }
     }
 }

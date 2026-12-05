@@ -132,16 +132,12 @@ var cookieOnlyRoutes = map[string]bool{
 	"GET /api/partner-drivers":                true,
 	"GET /api/partners":                       true,
 	"GET /api/partners/totals":                true,
-	"PUT /api/partners/{id}":                  true,
 	"GET /api/partners/{id}/stats":            true,
 	"GET /api/partners/{id}/balance":          true,
 	"GET /api/partners/{id}/conversions":      true,
 	"GET /api/partners/{id}/offers":           true,
-	"GET /api/docs/settings":                  true,
-	"PUT /api/docs/settings":                  true,
-	"POST /api/affiliate-network-templates":   true,
-	"PUT /api/affiliate-network-templates/{id}":    true,
-	"DELETE /api/affiliate-network-templates/{id}": true,
+	"GET /api/docs/settings": true,
+	"PUT /api/docs/settings": true,
 	"POST /api/domains/{id}/cloudflare":       true,
 	"POST /api/domains/{id}/admin-dns":        true,
 	"POST /api/domains/connected/ack":         true,
@@ -177,6 +173,8 @@ var expect401Routes = map[string]bool{
 
 // catalogCreateRoutes lists routes that require grant create rights, not only POST.
 // A user with every section but no ModeFull/ModeCreated grant gets 403 here.
+// Network template writes are administrator routes, so a full user is refused
+// by rule.admin and those templates are not listed here.
 var catalogCreateRoutes = map[string]bool{
 	"POST /api/offers":             true,
 	"POST /api/landings":           true,
@@ -381,6 +379,9 @@ func sameStrings(a, b []string) bool {
 }
 
 func expectForbidden(ro matrixRole, pattern string, rule routeRule) bool {
+	if rule.cap != capNone && !ro.isRoot {
+		return true
+	}
 	if ro.isAdmin && ro.cookie {
 		return false
 	}
@@ -391,10 +392,10 @@ func expectForbidden(ro matrixRole, pattern string, rule routeRule) bool {
 		return ro.userKey && (rule.admin || catalogCreateRoutes[pattern])
 	}
 	if ro.isEmpty {
-		return rule.admin || rule.sec != secAny
+		return rule.admin || rule.cap != capNone || rule.sec != secAny
 	}
 	if ro.isFull {
-		if catalogCreateRoutes[pattern] {
+		if catalogCreateRoutes[pattern] || rule.cap != capNone {
 			return true
 		}
 		return rule.admin

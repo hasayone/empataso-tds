@@ -296,6 +296,20 @@ func TestCheckerChangedTenantFreezesAndRebinds(t *testing.T) {
 	}
 }
 
+// TestCheckerAnswerAppURLFallsBackToBase: with no app_url template the answer carries the card of the
+// application under the checker address, the same address the sync writes into checker_4.
+func TestCheckerAnswerAppURLFallsBackToBase(t *testing.T) {
+	r := newCheckerRig(t, rigSpec{})
+	r.enable()
+	r.do(http.MethodPost, "/api/checker/apps/promo/create", map[string]any{})
+	r.run()
+	code, raw := r.do(http.MethodGet, "/api/checker/apps/promo", nil)
+	a := r.answer(raw)
+	if code != http.StatusOK || a.AppURL != chkBase+"/apps/app-1" || strings.Contains(string(raw), chkToken) {
+		t.Fatalf("answer %d %s", code, raw)
+	}
+}
+
 func TestCheckerRefreshReadsStatusOncePerMinute(t *testing.T) {
 	r := newCheckerRig(t, rigSpec{})
 	r.enable()

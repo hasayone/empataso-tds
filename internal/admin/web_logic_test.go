@@ -31,7 +31,7 @@ func TestLogicHelpers(t *testing.T) {
 	}
 	html := spaSource()
 	var prelude strings.Builder
-	for _, name := range []string{"curKey", "curSign", "moneyUnits", "moneyText", "cpcHasSpend", "moneyCellCls", "asSortMeta", "applySort", "condsQS", "addBy", "normBy", "reportCostCur", "pagerPages"} {
+	for _, name := range []string{"curKey", "curSign", "moneyUnits", "moneyText", "cpcHasSpend", "moneyCellCls", "asSortMeta", "applySort", "condsQS", "addBy", "normBy", "reportCostCur", "pagerPages", "tzWallOffset", "endOfDayISO", "expiryPayload", "expirySend"} {
 		fn := spaFunctionLine(html, name)
 		if fn == "" {
 			t.Fatalf("%s not found in SPA", name)
@@ -47,6 +47,60 @@ func TestLogicHelpers(t *testing.T) {
 		t.Errorf("helper checks failed:\n%s", out)
 	}
 }
+
+// TestUserBulkAccess checks that an unchanged expiry is omitted, bulk writes follow edit and create,
+// and the postback log stays closed without conversions or when summaries are closed.
+func TestUserBulkAccess(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not found — skipping the helper checks")
+	}
+	html := spaSource()
+	var b strings.Builder
+	b.WriteString("var PAGE_SECTION = {};\n")
+	for _, name := range []string{"accessPages", "noStats", "pageAllowed", "postbackLogAllowed", "canEdit", "canCreate", "bulkActions", "rowPickable", "tzWallOffset", "endOfDayISO", "expiryPayload", "expirySend"} {
+		fn := spaFunctionLine(html, name)
+		if fn == "" {
+			t.Fatalf("%s not found in SPA", name)
+		}
+		b.WriteString(fn)
+		b.WriteByte('\n')
+	}
+	b.WriteString(userBulkChecks)
+	f := filepath.Join(t.TempDir(), "bulk.js")
+	if err := os.WriteFile(f, []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(node, f).CombinedOutput(); err != nil {
+		t.Errorf("access gates failed:\n%s", out)
+	}
+}
+
+const userBulkChecks = `
+let failed = 0;
+const eq = (got, want, what) => {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g !== w) { failed++; console.log('FAIL ' + what + '\n  got  ' + g + '\n  want ' + w); }
+};
+eq(expirySend('2026-12-05', '2026-12-05', false, 'UTC'), undefined, 'untouched same day');
+eq(expirySend('2026-12-06', '2026-12-05', false, 'UTC'), undefined, 'untouched other day');
+eq(expirySend('2026-12-05', '2026-12-05', true, 'UTC'), undefined, 'touched same day');
+eq(expirySend('2026-12-06', '2026-12-05', true, 'UTC'), '2026-12-06T23:59:59.000Z', 'touched new day');
+eq(expirySend('', '2026-12-05', true, 'UTC'), null, 'touched clear');
+eq(expirySend('', '', true, 'UTC'), undefined, 'touched still empty');
+eq(bulkActions(false, false), {on:false,off:false,dup:false,group:false,del:false,check:false,any:false}, 'no rights');
+eq(bulkActions(true, false).dup, false, 'edit does not duplicate');
+eq(bulkActions(true, false).del, true, 'edit deletes');
+eq(bulkActions(false, true).dup, true, 'create duplicates');
+eq(bulkActions(false, true).on, false, 'create does not enable');
+eq(rowPickable({access:{read_only:true}}, 'campaigns', {id:'a'}, true), false, 'guest');
+eq(rowPickable(null, 'campaigns', {id:'a'}, false), true, 'administrator');
+eq(postbackLogAllowed(null), true, 'owner');
+eq(postbackLogAllowed({access:{no_stats:true}, pages:['conversions']}), false, 'no stats');
+eq(postbackLogAllowed({access:{}, pages:['logs']}), false, 'without conversions');
+eq(postbackLogAllowed({access:{}, pages:['conversions']}), true, 'with conversions');
+if (failed) { console.log(failed + ' check(s) failed'); process.exit(1); }
+`
 
 const logicChecks = `
 let failed = 0;
@@ -259,6 +313,43 @@ eq(pageAllowed({access:{sections:['users']}, pages:['users']}, 'users'), true, '
 eq(sectionAllowed({access:{}, pages:['settings']}, 'settings'), true, 'sectionAllowed settings');
 eq(sectionAllowed({access:{}, pages:[]}, 'bot_protection'), false, 'sectionAllowed missing');
 eq(canEdit(null, 'offers', {id:'1'}), true, 'canEdit admin');
+eq(canEdit({access:{read_only:true,grants:{offers:{mode:'full'}}}}, 'offers', {id:'1'}), false, 'canEdit read_only');
+eq(canCreate({access:{read_only:true,grants:{offers:{mode:'full'}}}}, 'offers'), false, 'canCreate read_only');
+eq(canEdit({access:{read_only:true}}, 'offers', {id:'1'}), false, 'canEdit read_only without a grant');
+eq(readOnly(null), false, 'readOnly without a session');
+eq(readOnly({}), false, 'readOnly without access');
+eq(readOnly({access:{read_only:true}}), true, 'readOnly flag');
+eq(noStats(null), false, 'noStats without a session');
+eq(noStats({access:{}}), false, 'noStats without the flag');
+eq(noStats({access:{no_stats:true}}), true, 'noStats flag');
+eq(catalogLocked(null, 'offers'), false, 'catalogLocked administrator');
+eq(catalogLocked({}, 'landings'), false, 'catalogLocked without access');
+eq(catalogLocked({access:{}, pages:['flows']}, 'offers'), true, 'catalogLocked closed section');
+eq(catalogLocked({access:{}, pages:['offers','domains']}, 'domains'), false, 'catalogLocked open section');
+eq(catalogLocked({access:{}, pages:['offers']}, ''), false, 'catalogLocked empty resource');
+eq(endOfDayISO('', 'UTC'), null, 'endOfDayISO empty');
+eq(endOfDayISO('2026-12-05', 'UTC'), '2026-12-05T23:59:59.000Z', 'endOfDayISO end of the UTC day');
+eq(expiryPayload('2026-12-05', '2026-12-05', 'UTC'), undefined, 'expiryPayload unchanged date is omitted');
+eq(expiryPayload('', '2026-12-05', 'UTC'), null, 'expiryPayload cleared date removes the expiry');
+eq(expiryPayload('2026-12-06', '', 'UTC'), '2026-12-06T23:59:59.000Z', 'expiryPayload a new date is sent');
+eq(expiryPayload('', '', 'UTC'), undefined, 'expiryPayload still empty is omitted');
+eq(expirySend('2026-12-05', '2026-12-05', false, 'UTC'), undefined, 'expirySend untouched same day is omitted');
+eq(expirySend('2026-12-06', '2026-12-05', false, 'UTC'), undefined, 'expirySend untouched other day is omitted');
+eq(expirySend('2026-12-05', '2026-12-05', true, 'UTC'), undefined, 'expirySend touched same day is omitted');
+eq(expirySend('2026-12-06', '2026-12-05', true, 'UTC'), '2026-12-06T23:59:59.000Z', 'expirySend touched new day is sent');
+eq(expirySend('', '2026-12-05', true, 'UTC'), null, 'expirySend touched clear removes the expiry');
+eq(expirySend('', '', true, 'UTC'), undefined, 'expirySend touched still empty is omitted');
+eq(bulkActions(false, false).any, false, 'bulkActions with no rights has no bar');
+eq(bulkActions(true, false).dup, false, 'bulkActions edit does not duplicate');
+eq(bulkActions(true, false).del, true, 'bulkActions edit deletes');
+eq(bulkActions(false, true).dup, true, 'bulkActions create duplicates');
+eq(bulkActions(false, true).on, false, 'bulkActions create does not enable');
+eq(rowPickable({access:{read_only:true}}, 'campaigns', {id:'a'}, true), false, 'rowPickable guest');
+eq(rowPickable(null, 'campaigns', {id:'a'}, false), true, 'rowPickable administrator');
+eq(postbackLogAllowed(null), true, 'postback log owner');
+eq(postbackLogAllowed({access:{no_stats:true}, pages:['conversions']}), false, 'postback log no stats');
+eq(postbackLogAllowed({access:{}, pages:['logs']}), false, 'postback log without conversions');
+eq(postbackLogAllowed({access:{}, pages:['conversions']}), true, 'postback log with conversions');
 const readMe={access:{grants:{offers:{mode:'read'}}}};
 eq(canEdit(readMe, 'offers', {id:'1'}), false, 'canEdit read');
 const selMe={access:{grants:{offers:{mode:'selected',ids:['o1'],labels:['grp']}}}};
@@ -1824,6 +1915,7 @@ if (failed) process.exit(1);
 // PUT /api/groups/{id}, a changed id goes as PUT on the saved id (a rename, never a DELETE of the old row),
 // a campaign whose only change is the link the rename moved is not sent again, a failed rename keeps the draft,
 // and a list longer than FLOW_WHOLE_MAX is saved campaign by campaign even with many changes.
+// LIST_ROWS stays empty and ensureGroupFull returns the same object: these fixtures are already full campaigns.
 func TestSaveFlowsPointLogic(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -1833,6 +1925,7 @@ func TestSaveFlowsPointLogic(t *testing.T) {
 	var src strings.Builder
 	src.WriteString("const SNAP=new Map(), DIRTY=new Set(), DELETED=new Set(); let GROUPS=[], calls=[], fail=null;\n")
 	src.WriteString("function syncSaveBar(){} async function flushIPDraft(){}\n")
+	src.WriteString("const LIST_ROWS=new WeakSet(); async function ensureGroupFull(g){ return g; }\n")
 	src.WriteString("async function call(m,p,b){calls.push(m+' '+p+(Array.isArray(b)?' list':'')); if(fail&&fail(m,p)){const e=new Error('campaign id is taken: x'); e.status=409; throw e} return {status:'saved'}}\n")
 	src.WriteString(sharedListsDecl)
 	for _, name := range []string{"groupJSON", "groupParse", "markDirty", "snapshotGroups", "moveFlowLinks", "settleMovedLinks", "adoptRelinked", "saveFlows"} {
@@ -1988,7 +2081,7 @@ func TestDestinationEscapeLogic(t *testing.T) {
 	src.WriteString("const tr=k=>k; const pageAllowed=()=>true; let ME={}, OFFERS=[], NETS=[], SOURCES=[], LANDINGS=[], GROUPS=[];\n")
 	src.WriteString("const NOOUT=new Set(['stop','landing']); const typeLabel=t=>'type:'+(t||'-');\n")
 	src.WriteString("const groupById=(id)=>(GROUPS||[]).find(g=>g.id===id||(g.aliases||[]).includes(id))||null;\n")
-	for _, name := range []string{"nameOf", "campaignLabel", "idLabel", "entityRow", "entityHTML", "recentDest", "destHTML"} {
+	for _, name := range []string{"accessPages", "catalogLocked", "catalogLabel", "nameOf", "campaignLabel", "idLabel", "entityRow", "entityHTML", "recentDest", "destHTML"} {
 		fn := spaFunctionLine(html, name)
 		if fn == "" {
 			t.Fatalf("%s not found in SPA", name)
@@ -2254,7 +2347,7 @@ func TestFlowDestOfferStats(t *testing.T) {
 	src.WriteString("function streamHint(sp){const conv=+sp.conv||0;const bit=conv>0?'<span class=\"c-rev\">'+conv+'</span>':String(conv||0);const profit=+sp.profit||0;const rev=profit>0?'<span class=\"c-rev\">'+profit+'</span>':String(profit);return (sp.bots||0)+' bots · '+bit+' · '+rev}\n")
 	src.WriteString("const zero=()=>({hits:0,unique:0,bots:0,conv:0,profit:0,cost:{}});\n")
 	src.WriteString("function add(o,r){o.hits+=r.hits||0;o.unique+=r.unique||0;o.bots+=r.bots||0;o.conv+=r.conv||0;o.profit+=+r.profit||0;return o}\n")
-	src.WriteString("let PERF=[]; let OFFERS=[]; let LANDINGS=[];\n")
+	src.WriteString("let PERF=[]; let OFFERS=[]; let LANDINGS=[]; let ME=null;\n")
 	src.WriteString("let FLOW_COMPACT=false; let RANGE={id:'today',from:'',to:''};\n")
 	src.WriteString("let STREAM_OFFERS=new Map(); let STREAM_OFFERS_WAIT=new Map(); let STREAM_OFFER_Q=[]; let STREAM_OFFER_RUN=0; let STREAM_OFFER_PAINT=0; let STREAM_OFFER_PERIOD='';\n")
 	src.WriteString("let REPORT_GETS=[]; let REPORT_BODY=[]; function reportTotals(){return {hits:0,bots:0,conv:0,profit:0,cost:{}}}\n")
@@ -2269,7 +2362,7 @@ func TestFlowDestOfferStats(t *testing.T) {
 	line := html[mark:]
 	nl := strings.Index(line, "\n")
 	src.WriteString(line[:nl+1])
-	for _, name := range []string{"thenURL", "thenLive", "thenMode", "nameOf", "flowSharePcts", "flowDestLabel", "flowOfferStopped", "flowDestItems", "flowDestTip", "flowDestOfferBadge", "flowOfferMark", "flowDestMarks", "flowDestKinds", "flowDestTypeLabel", "condEscapeFilterValue", "condsQS", "reportData", "streamOfferPeriod", "streamOfferKey", "streamOffersFresh", "foldStreamOffers", "flowOfferLine", "flowStreamOfferMap", "flowStreamReportQS", "flowDestWantsReport", "flowCanvasOpen", "stopStreamOfferQueue", "scheduleStreamOfferPaint", "loadFlowStreamOffers", "pumpStreamOffers", "queueStreamOffers", "streamsOnScreen", "watchStreamOfferScreen", "queueOpenStreamOffers", "streamOffersReady", "flowDestStatsHTML", "flowDestNamed"} {
+	for _, name := range []string{"noStats", "thenURL", "thenLive", "thenMode", "nameOf", "flowSharePcts", "flowDestLabel", "flowOfferStopped", "flowDestItems", "flowDestTip", "flowDestOfferBadge", "flowOfferMark", "flowDestMarks", "flowDestKinds", "flowDestTypeLabel", "condEscapeFilterValue", "condsQS", "reportData", "streamOfferPeriod", "streamOfferKey", "streamOffersFresh", "foldStreamOffers", "flowOfferLine", "flowStreamOfferMap", "flowStreamReportQS", "flowDestWantsReport", "flowCanvasOpen", "stopStreamOfferQueue", "scheduleStreamOfferPaint", "loadFlowStreamOffers", "pumpStreamOffers", "queueStreamOffers", "streamsOnScreen", "watchStreamOfferScreen", "queueOpenStreamOffers", "streamOffersReady", "flowDestStatsHTML", "flowDestNamed"} {
 		fn := spaFunctionLine(html, name)
 		if fn == "" {
 			t.Fatalf("%s not found in SPA", name)
@@ -2537,7 +2630,7 @@ eq(flowDestTypeLabel(direct) !== flowDestTypeLabel(offers), true, 'the direct li
 
 // TestFlowBackToList checks the "Campaigns" back link of an open campaign. Both back links carry
 // data-flows-back and the document click handler marks only a plain click on them; the list then
-// reuses the campaigns in memory once, while the menu item (no mark) and an unloaded list still read
+// reuses the campaigns in memory once through ensureFlowList, while the menu item (no mark) and an unloaded list still read
 // them. Leaving the campaign drops the queued per-stream reports. Under node the mark and the take
 // are run against GROUPS loaded and not loaded. t is the test handle; node absent skips the run.
 func TestFlowBackToList(t *testing.T) {
@@ -2549,9 +2642,9 @@ func TestFlowBackToList(t *testing.T) {
 	must(t, html, "e.button===0&&!(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)", "only a plain click is marked")
 	flows := spaFunctionLine(html, "flows")
 	must(t, flows, "const keep=flowsTakeKeep();", "the list asks once whether to keep the campaigns")
-	must(t, flows, "ensureGroups(!keep)", "a kept list is not read again")
+	must(t, flows, "ensureFlowList(!keep, FLOW_HIDE)", "a kept list is not read again")
 	mustNot(t, flows, "ensureGroups(true),loadPerf(),loadMoney(),ensureDomains(),get('/api/traffic-sources',[])]);\n  FLOW_SOURCES", "the list read has no unconditional refresh")
-	must(t, html, "ensureGroups(true),loadPerf(true)", "the refresh button still reads the campaigns")
+	must(t, html, "ensureFlowList(true, FLOW_HIDE),loadPerf(true)", "the refresh button still reads the campaigns")
 	render := spaFunctionLine(html, "render")
 	must(t, render, "if(page!=='flows'||!arg) stopStreamOfferQueue();", "leaving a campaign drops the queued reports")
 	must(t, render, "if(page!=='flows') FLOWS_KEEP=false;", "another page forgets the mark")
@@ -3259,7 +3352,8 @@ func TestSettingsTabsAndAbout(t *testing.T) {
 
 // TestDuplicateCampaignId runs a campaign copy under node.
 // The copy's id is 9 characters from CAMPAIGN_ID_ALPHABET, never the source id with a _copy suffix.
-// Two copies get different ids. An id or alias already used, including one that is only in the loaded
+// Two copies get different ids. ensureGroupFull returns the same object: the fixture is already a full campaign.
+// An id or alias already used, including one that is only in the loaded
 // list and one from another section, is not issued; a clash draws another id of the same length.
 // It skips when node is absent and fails with the node output when a check does not hold.
 func TestDuplicateCampaignId(t *testing.T) {
@@ -3349,6 +3443,7 @@ async function fetchGroupRows(opts){ return fetchImpl(opts); }
 function boardNormId(id){ const s=id==null?'':String(id).trim(); return s==='main'?'':s; }
 function boardEffectiveId(){ return ''; }
 function ensureNums(){}
+async function ensureGroupFull(g){ return g; }
 function nextNum(){ return 99; }
 function markDirty(){}
 function clone(o){ return JSON.parse(JSON.stringify(o)); }

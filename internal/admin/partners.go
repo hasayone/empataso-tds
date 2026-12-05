@@ -842,7 +842,8 @@ func (s *Server) partnerPollable(set partnerSettings) bool {
 
 // partnerRowForViewer returns row cleared of partner data the session may not see.
 // Administrators see the full row. Caps are trimmed so the interface does not offer tabs
-// the session cannot call.
+// the session cannot call. A hidden profit then drops balance and report money.
+// A hidden cost is left as it is: it is not a partner figure.
 func (s *Server) partnerRowForViewer(sess security.Session, row partnerRow) partnerRow {
 	if s.isAdmin(sess) {
 		return row
@@ -868,6 +869,9 @@ func (s *Server) partnerRowForViewer(sess security.Session, row partnerRow) part
 	if !accessHasSection(acc, secIntegrationsOffers) {
 		row.TodayOffers = nil
 		row.Caps.Offers = false
+	}
+	if s.hidesProfit(sess) {
+		row = stripPartnerMoney(row)
 	}
 	return row
 }
