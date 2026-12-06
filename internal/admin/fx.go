@@ -272,7 +272,8 @@ func partnerConnected(set partnerSettings) bool {
 }
 
 // partnerAmountMaps sums balance, hold and available maps across connected networks that hold
-// a successful snapshot. The caller must hold partners.mu for reading.
+// a successful snapshot. Extra cabinets of a network are added by currency. Rates are not added.
+// The caller must hold partners.mu for reading.
 func (s *Server) partnerAmountMaps(nets []config.AffiliateNetwork) (balance, hold, available map[string]float64) {
 	balance = make(map[string]float64)
 	hold = make(map[string]float64)
@@ -283,12 +284,22 @@ func (s *Server) partnerAmountMaps(nets []config.AffiliateNetwork) (balance, hol
 			continue
 		}
 		snap, ok := s.partners.snaps[n.ID]
-		if !ok || !snap.hasData() {
+		if !ok {
 			continue
 		}
-		fxAddMap(balance, snap.Balance)
-		fxAddMap(hold, snap.Hold)
-		fxAddMap(available, snap.Available)
+		if snap.hasData() {
+			fxAddMap(balance, snap.Balance)
+			fxAddMap(hold, snap.Hold)
+			fxAddMap(available, snap.Available)
+		}
+		for _, c := range snap.Cabinets {
+			if c.OKAt.IsZero() {
+				continue
+			}
+			fxAddMap(balance, c.Balance)
+			fxAddMap(hold, c.Hold)
+			fxAddMap(available, c.Available)
+		}
 	}
 	return balance, hold, available
 }

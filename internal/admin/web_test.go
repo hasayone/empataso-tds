@@ -544,6 +544,8 @@ func TestSettingsCompanyGuard(t *testing.T) {
 	must(t, html, "if(q('#company-card')){", "company logo sync runs only with the company card")
 	must(t, html, "const tplWrite=meCanNetworkTemplates();", "network template write follows /api/me")
 	must(t, html, "function meCanPartnerAccounts(){return !!(ME&&ME.manage_partner_accounts)}", "partner cabinet write follows /api/me")
+	must(t, html, "function partnerAddCab(el){", "plus adds another partner cabinet")
+	must(t, html, "if(!el||!meCanPartnerAccounts()) return;", "plus does not add a cabinet without the write right")
 	must(t, html, "data-apa", "access editor offers partner cabinets")
 	must(t, html, "data-ant", "access editor offers network templates")
 	form := spaBetween(html, "function userFormHTML(", "function userBoardAccess(")

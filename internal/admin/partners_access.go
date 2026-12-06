@@ -48,8 +48,10 @@ var partnerMoneyKeys = map[string]bool{
 	"hold_revenue": true, "hold_count": false,
 	// Alanbase. confirmed payout is StatRow.Profit.
 	"hold_payout": true, "total_payout": true, "total_count": false,
-	// 1win. profit_total_sum is StatRow.Profit. regs is the same count key as 1xBet.
-	"visits": false, "new_deposit": false, "cpa_profit": true, "rs_profit": true,
+	// 1win. profit_total_sum plus the detailed income fields is StatRow.Profit. regs is the same count key as 1xBet.
+	"visits": false, "new_deposit": false, "deposits_amount": false, "cpa_profit": true, "rs_profit": true,
+	"deposits_sum": true, "loss_total_sum": true, "difference": true,
+	"poker_rake_profit": true, "fantasy_rake_profit": true, "trading_profit": true,
 }
 
 // partnerExtraIsMoney reports whether key is a money column of a partner report.

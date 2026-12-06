@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -17,6 +18,7 @@ import (
 var (
 	partnerTokenRe = regexp.MustCompile(`^[\x21-\x7e]{1,512}$`)
 	partnerSlugRe  = regexp.MustCompile(`^[a-z0-9-]{0,80}$`)
+	partnerCabIDRe = regexp.MustCompile(`^c[1-9][0-9]{0,3}$`)
 )
 
 // registerPartners mounts the partners routes. They sit in the integrations section
@@ -125,9 +127,11 @@ func validPartnerLogin(v string) bool {
 // It returns the record to store and msg, a client message, when the body is not acceptable.
 func mergePartner(cur partnerSettings, body partnerPut) (next partnerSettings, msg string) {
 	next = cur
+	driverChanged, siteChanged, baseChanged := false, false, false
 	setSite := func(site string) {
 		if site != next.Site {
 			next.Site, next.Token, next.Login = site, "", ""
+			siteChanged = true
 		}
 	}
 	if body.DriverID != nil {
@@ -139,6 +143,7 @@ func mergePartner(cur partnerSettings, body partnerPut) (next partnerSettings, m
 		}
 		if id != cur.DriverID {
 			next.DriverID, next.Site, next.Token, next.Login = id, "", "", ""
+			driverChanged = true
 		}
 		if legacySite != "" && body.Site == nil {
 			setSite(legacySite)
@@ -159,6 +164,7 @@ func mergePartner(cur partnerSettings, body partnerPut) (next partnerSettings, m
 		}
 		if nextURL != next.BaseURL {
 			next.BaseURL, next.Token, next.Login = nextURL, "", ""
+			baseChanged = true
 		}
 	}
 	if next.BaseURL != "" && next.DriverID != "" {
@@ -210,7 +216,171 @@ func mergePartner(cur partnerSettings, body partnerPut) (next partnerSettings, m
 		}
 		next.TemplateSlug = slug
 	}
+	cabs, cabMsg := mergePartnerCabinets(next, cur.Cabinets, body.Cabinets, driverChanged, siteChanged, baseChanged)
+	if cabMsg != "" {
+		return cur, cabMsg
+	}
+	if next.DriverID == "" && len(cabs) > 0 {
+		return cur, "driver_id required for token"
+	}
+	next.Cabinets = cabs
 	return next, ""
+}
+
+// mergePartnerCabinets applies the extra cabinets of a PUT on top of cur.
+// next is the network after the first cabinet was merged. driverChanged, siteChanged and
+// baseChanged drop keys that would otherwise be sent to a cabinet they were not entered for.
+// A nil body keeps cur (after those drops). An empty body clears the extras. A cabinet without
+// a stored or typed token is left out. It returns the list to store, or a client message.
+func mergePartnerCabinets(next partnerSettings, cur []partnerCabinet, body *[]partnerCabinetPut, driverChanged, siteChanged, baseChanged bool) ([]partnerCabinet, string) {
+	base := cur
+	if next.DriverID == "" || driverChanged || siteChanged {
+		base = nil
+	} else if baseChanged {
+		kept := make([]partnerCabinet, 0, len(cur))
+		for _, c := range cur {
+			if c.BaseURL == "" || c.Token == "" {
+				continue
+			}
+			kept = append(kept, c)
+		}
+		base = kept
+	}
+	if body == nil {
+		if len(base) == 0 {
+			return nil, ""
+		}
+		return base, ""
+	}
+	if len(*body) > partnerCabinetsMax {
+		return nil, "too many cabinets"
+	}
+	byID := make(map[string]partnerCabinet, len(base))
+	used := make(map[string]bool, len(base))
+	for _, c := range base {
+		byID[c.ID] = c
+		used[c.ID] = true
+	}
+	var spec DriverSpec
+	if next.DriverID != "" {
+		d, ok := driverByID(next.DriverID)
+		if !ok {
+			return nil, "unknown driver_id"
+		}
+		spec = d.Spec()
+	}
+	seen := map[string]bool{}
+	var out []partnerCabinet
+	for _, in := range *body {
+		id := strings.TrimSpace(in.ID)
+		prev, has := byID[id]
+		if !has || !partnerCabIDRe.MatchString(id) {
+			has = false
+			id = partnerNextCabID(used)
+			if id == "" {
+				return nil, "too many cabinets"
+			}
+		}
+		if seen[id] {
+			return nil, "token is not valid"
+		}
+		cab := partnerCabinet{ID: id}
+		if has {
+			cab = prev
+			cab.ID = id
+		}
+		if in.BaseURL != nil {
+			raw := strings.TrimSpace(*in.BaseURL)
+			switch {
+			case raw == "":
+				cab.BaseURL = ""
+			default:
+				norm, err := partnerBaseOrigin(raw)
+				if err != nil {
+					return nil, "base_url is not valid"
+				}
+				if spec.BaseURLMode == "" {
+					return nil, "base_url is not used"
+				}
+				if norm == next.BaseURL {
+					cab.BaseURL = ""
+				} else {
+					cab.BaseURL = norm
+				}
+			}
+		}
+		token := strings.TrimSpace(in.Token)
+		if isKeitaroKeyMask(token) {
+			if !has || cab.Token == "" {
+				continue
+			}
+		} else if !partnerTokenRe.MatchString(token) {
+			return nil, "token is not valid"
+		} else {
+			cab.Token = token
+		}
+		switch login := strings.TrimSpace(in.Login); {
+		case login != "":
+			if !validPartnerLogin(login) {
+				return nil, "login is not valid"
+			}
+			cab.Login = login
+		case in.LoginSet:
+			cab.Login = ""
+		}
+		if spec.NeedsLogin && strings.TrimSpace(cab.Login) == "" {
+			return nil, "login is not valid"
+		}
+		seen[id] = true
+		used[id] = true
+		out = append(out, cab)
+	}
+	if len(out) == 0 {
+		return nil, ""
+	}
+	return out, ""
+}
+
+// partnerNextCabID returns the first free extra-cabinet id, or "" when the list is full.
+// used holds the ids already taken. The id is c2, c3, and so on.
+func partnerNextCabID(used map[string]bool) string {
+	for n := 2; n < partnerCabinetsMax+2; n++ {
+		id := "c" + strconv.Itoa(n)
+		if !used[id] {
+			return id
+		}
+	}
+	return ""
+}
+
+// partnerKeepCabinetSnaps keeps the snaps whose cabinet id and secrets did not change.
+// prev is the stored snaps, cur the cabinets before the save and next the cabinets after it.
+// A changed or removed cabinet is left out so its old amounts are not summed. It does not fail.
+func partnerKeepCabinetSnaps(prev []partnerCabinetSnap, cur, next []partnerCabinet) []partnerCabinetSnap {
+	old := make(map[string]partnerCabinet, len(cur))
+	for _, c := range cur {
+		old[c.ID] = c
+	}
+	want := make(map[string]partnerCabinet, len(next))
+	for _, c := range next {
+		want[c.ID] = c
+	}
+	var out []partnerCabinetSnap
+	for _, cs := range prev {
+		n, ok := want[cs.ID]
+		if !ok {
+			continue
+		}
+		o, had := old[cs.ID]
+		if !had || o.Token != n.Token || o.BaseURL != n.BaseURL || o.Login != n.Login {
+			continue
+		}
+		out = append(out, cs)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // handlePartnerPut saves the engine, the site, the integration flag and the secrets of one network to
@@ -250,7 +420,7 @@ func (s *Server) handlePartnerPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	settings := maps.Clone(p.settings)
-	if next == (partnerSettings{}) {
+	if next.empty() {
 		delete(settings, id)
 	} else {
 		settings[id] = next
@@ -261,10 +431,20 @@ func (s *Server) handlePartnerPut(w http.ResponseWriter, r *http.Request) {
 	}
 	p.settings = settings
 	cabinetChanged := next.DriverID != cur.DriverID || next.Site != cur.Site || next.BaseURL != cur.BaseURL || next.Token != cur.Token || next.Login != cur.Login
-	if cabinetChanged || next.enabled() != cur.enabled() {
+	extrasChanged := !partnerCabinetsSame(next.Cabinets, cur.Cabinets)
+	if cabinetChanged || extrasChanged || next.enabled() != cur.enabled() {
 		if _, had := p.snaps[id]; had && cabinetChanged {
 			snaps := maps.Clone(p.snaps)
 			delete(snaps, id)
+			p.snaps = snaps
+			if err := writePartnerFile(s.cfg.PartnerBalanceFile, snaps); err != nil {
+				s.logWarn("partners: balance file was not saved")
+			}
+		} else if had && extrasChanged {
+			snaps := maps.Clone(p.snaps)
+			sn := snaps[id]
+			sn.Cabinets = partnerKeepCabinetSnaps(sn.Cabinets, cur.Cabinets, next.Cabinets)
+			snaps[id] = sn
 			p.snaps = snaps
 			if err := writePartnerFile(s.cfg.PartnerBalanceFile, snaps); err != nil {
 				s.logWarn("partners: balance file was not saved")
@@ -321,7 +501,7 @@ func (s *Server) handlePartnerStats(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sd, isStats := d.(StatsDriver)
+	_, isStats := d.(StatsDriver)
 	if !isStats {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no_method", "code": "no_method"})
 		return
@@ -338,14 +518,7 @@ func (s *Server) handlePartnerStats(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), partnersFetchTimeout)
 	defer cancel()
-	creds := set.creds()
-	var rows []StatRow
-	var err error
-	if ms, multi := d.(StatsSliceDriver); multi && slice != "" {
-		rows, err = ms.FetchStatsSlice(ctx, creds, slice, from, to)
-	} else {
-		rows, err = sd.FetchStats(ctx, creds, from, to)
-	}
+	rows, err := partnerFetchStats(ctx, d, set, slice, from, to)
 	if err != nil {
 		partnerFail(w, s, id, set, err)
 		return

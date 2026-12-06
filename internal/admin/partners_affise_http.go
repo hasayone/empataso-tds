@@ -122,14 +122,13 @@ func (s *Server) handlePartnerOffers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	od, isOffers := d.(OffersDriver)
-	if !isOffers {
+	if _, isOffers := d.(OffersDriver); !isOffers {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no_method", "code": "no_method"})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), partnersFetchTimeout)
 	defer cancel()
-	rows, err := od.FetchOffers(ctx, set.creds())
+	rows, err := partnerFetchOffers(ctx, d, set)
 	if err != nil {
 		partnerFail(w, s, id, set, err)
 		return

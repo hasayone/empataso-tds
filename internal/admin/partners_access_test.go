@@ -69,11 +69,14 @@ func TestPartnerMoneyKeysClassified(t *testing.T) {
 		"confirmed_revenue": true, "pending_revenue": true, "declined_revenue": true, "hold_revenue": true,
 		"hold_payout": true, "total_payout": true,
 		"cpa_profit": true, "rs_profit": true,
+		"deposits_sum": true, "loss_total_sum": true, "difference": true,
+		"poker_rake_profit": true, "fantasy_rake_profit": true, "trading_profit": true,
 	}
 	plain := []string{
 		"clicks", "unique_clicks", "raw", "uniq", "count", "confirmed_count",
 		"FTD", "crClicks", "affiliate", "GEO", "subid", "regs", "direct_link", "Brand",
 		"cv_approved", "holdLeads", "ftd_count", "deposit_count", "Visitors", "total_count",
+		"visits", "new_deposit", "deposits_amount",
 	}
 	seen := map[string]struct{}{}
 	for _, key := range partnerDriverExtraKeys() {

@@ -1526,6 +1526,157 @@ func TestWatchPartnersStopsWithContext(t *testing.T) {
 	}
 }
 
+// cabBalDriver answers FetchBalance from a map of tokens, so two cabinets can return different amounts.
+type cabBalDriver struct {
+	spec  DriverSpec
+	mu    sync.Mutex
+	calls int
+	seen  []string
+	by    map[string]BalanceSnap
+}
+
+func (d *cabBalDriver) Spec() DriverSpec { return d.spec }
+
+// FetchBalance returns the amounts stored for c.Token.
+// An unknown token is ErrNoMethod and is not turned into a zero balance.
+func (d *cabBalDriver) FetchBalance(_ context.Context, c Creds) (BalanceSnap, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.calls++
+	d.seen = append(d.seen, c.Token)
+	if s, ok := d.by[c.Token]; ok {
+		return s, nil
+	}
+	return BalanceSnap{}, ErrNoMethod
+}
+
+// TestPartnerCabinets checks several cabinets of one network: a legacy file stays one cabinet,
+// two cabinets sum by currency, an engine without a balance stays a dash, and a session
+// without the write right cannot store another cabinet.
+func TestPartnerCabinets(t *testing.T) {
+	e := newPartnersEnv(t)
+	drv := &cabBalDriver{
+		spec: DriverSpec{ID: "test-p-cabs", Title: "Cabs", Auth: AuthHeader, Balance: true, BaseURLMode: baseURLOptional},
+		by: map[string]BalanceSnap{
+			partnerTestToken: {Balance: map[string]float64{"USD": 10}, Hold: map[string]float64{"USD": 2}, Available: map[string]float64{"USD": 8}},
+			"tok-cab-2":      {Balance: map[string]float64{"USD": 5}, Hold: map[string]float64{"USD": 1}, Available: map[string]float64{"USD": 4}},
+		},
+	}
+	RegisterDriver(drv)
+	dropDriverOnCleanup(t, "test-p-cabs", "test-p-nobal")
+
+	legacy := []byte("{\"1\":{\"driver_id\":\"test-p-cabs\",\"token\":\"" + partnerTestToken + "\"}}\n")
+	if err := os.WriteFile(filepath.Join(e.dir, "partners.json"), legacy, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	again, err := New(partnersConfig(t, e.dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set := again.partners.settings["1"]; set.Token != partnerTestToken || set.DriverID != "test-p-cabs" || len(set.Cabinets) != 0 {
+		t.Fatalf("legacy file %+v", set)
+	}
+
+	one := e.put(t, "1", map[string]any{"driver_id": "test-p-cabs", "token": partnerTestToken})
+	if len(one.Cabinets) != 0 || !one.HasToken {
+		t.Fatalf("one cabinet %+v", one)
+	}
+	e.tick()
+	got := e.rows(t)["1"]
+	if got.Status != partnerOK || got.Balance["USD"] != 10 || got.Hold["USD"] != 2 || got.Available["USD"] != 8 || len(got.Cabinets) != 0 {
+		t.Fatalf("one cabinet balance %+v", got)
+	}
+
+	two := e.put(t, "1", map[string]any{
+		"cabinets": []any{map[string]any{"token": "tok-cab-2", "base_url": "https://other.example"}},
+	})
+	if len(two.Cabinets) != 1 || !two.Cabinets[0].HasToken || two.Cabinets[0].BaseURL != "https://other.example" || !two.HasToken {
+		t.Fatalf("two cabinets %+v", two)
+	}
+	e.tick()
+	got = e.rows(t)["1"]
+	if got.Balance["USD"] != 15 || got.Hold["USD"] != 3 || got.Available["USD"] != 12 || len(got.Cabinets) != 1 {
+		t.Fatalf("sum %+v", got)
+	}
+	_, raw := e.do(t, http.MethodGet, "/api/partners", nil)
+	if strings.Contains(raw, "tok-cab-2") || strings.Contains(raw, partnerTestToken) {
+		t.Fatal("cabinet key leaked")
+	}
+	code, totRaw := e.do(t, http.MethodGet, "/api/partners/totals", nil)
+	if code != http.StatusOK {
+		t.Fatalf("totals %d %s", code, totRaw)
+	}
+	var tot struct {
+		BalanceUSD   *float64 `json:"balance_usd"`
+		HoldUSD      *float64 `json:"hold_usd"`
+		AvailableUSD *float64 `json:"available_usd"`
+	}
+	if err := json.Unmarshal([]byte(totRaw), &tot); err != nil {
+		t.Fatal(err)
+	}
+	nearUSD(t, tot.BalanceUSD, 15)
+	nearUSD(t, tot.HoldUSD, 3)
+	nearUSD(t, tot.AvailableUSD, 12)
+
+	partnerAddUser(t, e, "hidcabs", security.Access{
+		Sections: []string{string(secIntegrations), string(secIntegrationsBalance)},
+		Hidden:   []string{"profit"},
+	})
+	hc, hcsrf := partnerSession(t, e, "hidcabs")
+	hid, ok := partnerRowByID(partnerList(t, e, hc, hcsrf), "1")
+	if !ok || hid.Balance != nil || hid.Hold != nil || hid.Available != nil {
+		t.Fatalf("hidden sum %+v", hid)
+	}
+	hcode, hraw := partnerCall(t, hc, e.srv.URL, hcsrf, http.MethodGet, "/api/partners/totals", nil)
+	if hcode != http.StatusOK || !strings.Contains(string(hraw), `"balance_usd":null`) {
+		t.Fatalf("hidden totals %d %s", hcode, hraw)
+	}
+
+	back := e.put(t, "1", map[string]any{"cabinets": []any{}})
+	if len(back.Cabinets) != 0 || back.Balance["USD"] != 10 || back.Hold["USD"] != 2 || back.Available["USD"] != 8 {
+		t.Fatalf("back to one %+v", back)
+	}
+
+	quiet := registerFake(t, "test-p-nobal", false, false)
+	none := e.put(t, "2", map[string]any{
+		"driver_id": "test-p-nobal", "token": partnerTestToken,
+		"cabinets":  []any{map[string]any{"token": "tok-cab-2"}},
+	})
+	e.tick()
+	none = e.rows(t)["2"]
+	if none.Status != partnerNoMethod || none.Balance != nil || none.Hold != nil || none.Available != nil || none.Caps.Balance {
+		t.Fatalf("no balance method %+v", none)
+	}
+	if quiet.callCount() != 0 {
+		t.Fatalf("engine without a balance was called %d", quiet.callCount())
+	}
+
+	partnerAddUser(t, e, "nocab", security.Access{Sections: []string{string(secIntegrations)}})
+	nc, ncsrf := partnerSession(t, e, "nocab")
+	pcode, praw := partnerCall(t, nc, e.srv.URL, ncsrf, http.MethodPut, "/api/partners/1", map[string]any{
+		"cabinets": []any{map[string]any{"token": "tok-cab-2"}},
+	})
+	if pcode != http.StatusForbidden {
+		t.Fatalf("put without the right %d %s", pcode, praw)
+	}
+	if set := e.s.partners.settings["1"]; set.Token != partnerTestToken || len(set.Cabinets) != 0 {
+		t.Fatalf("put without the right stored a cabinet %+v", set)
+	}
+	partnerAddUser(t, e, "rocab", security.Access{
+		Sections: []string{string(secIntegrations)}, ReadOnly: true, ManagePartnerAccounts: true,
+	})
+	rc, rcsrf := partnerSession(t, e, "rocab")
+	pcode, praw = partnerCall(t, rc, e.srv.URL, rcsrf, http.MethodPut, "/api/partners/1", map[string]any{
+		"cabinets": []any{map[string]any{"token": "tok-cab-2"}},
+	})
+	if pcode != http.StatusForbidden {
+		t.Fatalf("read_only put %d %s", pcode, praw)
+	}
+	if set := e.s.partners.settings["1"]; set.Token != partnerTestToken || len(set.Cabinets) != 0 {
+		t.Fatalf("read_only stored a cabinet %+v", set)
+	}
+}
+
 func TestPartnersIntervalFloor(t *testing.T) {
 	s := &Server{}
 	for in, want := range map[time.Duration]time.Duration{

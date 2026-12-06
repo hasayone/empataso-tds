@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"maps"
 	"net/url"
 	"os"
 	"slices"
@@ -276,6 +275,8 @@ const (
 	partnersStaleFactor = 3
 	// partnersBody is the largest body of PUT /api/partners/{id}.
 	partnersBody = 1 << 16
+	// partnerCabinetsMax is the most extra cabinets stored beside the first one.
+	partnerCabinetsMax = 8
 	// partnersStatsMaxDays is the widest period GET /api/partners/{id}/stats accepts.
 	partnersStatsMaxDays = 93
 	// partnerErrMax is the longest error text kept in the snapshot, in bytes.
@@ -294,8 +295,41 @@ type partnerSettings struct {
 	TemplateSlug string `json:"template_slug,omitempty"`
 	Token        string `json:"token,omitempty"`
 	Login        string `json:"login,omitempty"`
-	ShowBalance  *bool  `json:"show_balance,omitempty"`
-	Enabled      *bool  `json:"enabled,omitempty"`
+	ShowBalance  *bool            `json:"show_balance,omitempty"`
+	Enabled      *bool            `json:"enabled,omitempty"`
+	Cabinets     []partnerCabinet `json:"cabinets,omitempty"`
+}
+
+// partnerCabinet is one more cabinet of the same engine.
+// The first cabinet stays in the fields of partnerSettings, so a file saved before
+// extra cabinets existed still reads as one cabinet. ID is stable. BaseURL empty means
+// the network origin. Token and Login never leave the server.
+type partnerCabinet struct {
+	ID      string `json:"id"`
+	BaseURL string `json:"base_url,omitempty"`
+	Token   string `json:"token,omitempty"`
+	Login   string `json:"login,omitempty"`
+}
+
+// empty reports whether the record stores nothing.
+// A nil cabinets list counts as empty, so a legacy file matches a cleared one.
+func (p partnerSettings) empty() bool {
+	return p.DriverID == "" && p.Site == "" && p.BaseURL == "" && p.TemplateSlug == "" &&
+		p.Token == "" && p.Login == "" && p.ShowBalance == nil && p.Enabled == nil && len(p.Cabinets) == 0
+}
+
+// partnerCabinetsSame reports whether a and b are the same extra cabinets in the same order.
+// A nil list and an empty list are the same. It does not allocate.
+func partnerCabinetsSame(a, b []partnerCabinet) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID || a[i].Token != b[i].Token || a[i].Login != b[i].Login || a[i].BaseURL != b[i].BaseURL {
+			return false
+		}
+	}
+	return true
 }
 
 // showBalance reports whether the balance of the network is polled and shown.
@@ -335,12 +369,55 @@ type partnerSnap struct {
 	WeekFrom         string             `json:"week_from,omitempty"`
 	WeekTo           string             `json:"week_to,omitempty"`
 	WeekSynced       string             `json:"week_synced,omitempty"`
-	WeekStats        []StatRow          `json:"week_stats,omitempty"`
-	WeekConversions  []ConversionRow    `json:"week_conversions,omitempty"`
+	WeekStats        []StatRow            `json:"week_stats,omitempty"`
+	WeekConversions  []ConversionRow      `json:"week_conversions,omitempty"`
+	Cabinets         []partnerCabinetSnap `json:"cabinets,omitempty"`
 }
 
 // hasData reports whether the snapshot holds a balance from an earlier success.
 func (p partnerSnap) hasData() bool { return !p.OKAt.IsZero() }
+
+// partnerSnapHasCabinetMoney reports whether any extra cabinet has a successful balance.
+// An empty success is not money. It does not allocate.
+func partnerSnapHasCabinetMoney(snap partnerSnap) bool {
+	for _, c := range snap.Cabinets {
+		if !c.OKAt.IsZero() && (len(c.Balance) > 0 || len(c.Hold) > 0 || len(c.Available) > 0) {
+			return true
+		}
+	}
+	return false
+}
+
+// partnerSumMoney adds the primary balance and every successful extra cabinet by currency code.
+// snap is the stored snapshot. Rates and percentages are not in these maps and are not added.
+// A kind with no amounts is nil, not a map of zeros. It does not fail.
+func partnerSumMoney(snap partnerSnap) (balance, hold, available map[string]float64) {
+	balance, hold, available = map[string]float64{}, map[string]float64{}, map[string]float64{}
+	add := func(b, h, a map[string]float64) {
+		fxAddMap(balance, b)
+		fxAddMap(hold, h)
+		fxAddMap(available, a)
+	}
+	if snap.hasData() {
+		add(snap.Balance, snap.Hold, snap.Available)
+	}
+	for _, c := range snap.Cabinets {
+		if c.OKAt.IsZero() {
+			continue
+		}
+		add(c.Balance, c.Hold, c.Available)
+	}
+	if len(balance) == 0 {
+		balance = nil
+	}
+	if len(hold) == 0 {
+		hold = nil
+	}
+	if len(available) == 0 {
+		available = nil
+	}
+	return balance, hold, available
+}
 
 // partnerState is the partners integration state of a Server.
 // mu guards settings and snaps. kick wakes the poller after a save. now is the clock; tests set it.
@@ -366,7 +443,8 @@ type partnerCaps struct {
 // partnerRow is one network of GET /api/partners and the answer of PUT /api/partners/{id}.
 // TemplateSlug is the saved one, otherwise the catalog template named like the network, or empty.
 // Age is the seconds since the last successful poll, null before the first one. The balance
-// maps are null while there is no data. No secret is a field.
+// maps are null while there is no data, and when several cabinets have data the maps are the
+// sum by currency. Rates are not part of the maps. No secret is a field.
 type partnerRow struct {
 	NetworkID    string             `json:"network_id"`
 	Name         string             `json:"name"`
@@ -390,8 +468,31 @@ type partnerRow struct {
 	TodayOffers      []OfferRow      `json:"today_offers,omitempty"`
 	WeekFrom         string          `json:"week_from,omitempty"`
 	WeekTo           string          `json:"week_to,omitempty"`
-	WeekStats        []StatRow       `json:"week_stats,omitempty"`
-	WeekConversions  []ConversionRow `json:"week_conversions,omitempty"`
+	WeekStats        []StatRow            `json:"week_stats,omitempty"`
+	WeekConversions  []ConversionRow      `json:"week_conversions,omitempty"`
+	Cabinets         []partnerCabinetView `json:"cabinets,omitempty"`
+}
+
+// partnerCabinetView is one extra cabinet of a partners row.
+// It holds no secret and no amounts. The summed amounts stay on the row maps.
+type partnerCabinetView struct {
+	ID       string `json:"id"`
+	BaseURL  string `json:"base_url,omitempty"`
+	HasToken bool   `json:"has_token"`
+	HasLogin bool   `json:"has_login"`
+}
+
+// partnerCabinetSnap is the last balance of one extra cabinet.
+// ID matches partnerCabinet.ID. OKAt is the last success. A failed attempt keeps the three maps
+// and does not turn them into zeros. The maps are amounts by currency, never a rate.
+type partnerCabinetSnap struct {
+	ID        string             `json:"id"`
+	Balance   map[string]float64 `json:"balance,omitempty"`
+	Hold      map[string]float64 `json:"hold,omitempty"`
+	Available map[string]float64 `json:"available,omitempty"`
+	OKAt      time.Time          `json:"ok_at,omitempty"`
+	Status    string             `json:"status,omitempty"`
+	Error     string             `json:"error,omitempty"`
 }
 
 // partnerPut is the body of PUT /api/partners/{id}.
@@ -399,16 +500,31 @@ type partnerRow struct {
 // string clears it. BaseURL nil keeps the origin and an empty string clears it. An empty or masked
 // Token keeps the stored token. An empty Login clears the login
 // only together with LoginSet true. ShowBalance, Enabled and TemplateSlug nil keep the stored value.
+// Cabinets nil keeps the stored extra cabinets. An empty slice clears them. The first cabinet
+// stays in the fields above.
 type partnerPut struct {
-	DriverID     *string `json:"driver_id"`
-	Site         *string `json:"site"`
-	BaseURL      *string `json:"base_url"`
-	Token        string  `json:"token"`
-	Login        string  `json:"login"`
-	LoginSet     bool    `json:"login_set"`
-	ShowBalance  *bool   `json:"show_balance"`
-	Enabled      *bool   `json:"enabled"`
-	TemplateSlug *string `json:"template_slug"`
+	DriverID     *string              `json:"driver_id"`
+	Site         *string              `json:"site"`
+	BaseURL      *string              `json:"base_url"`
+	Token        string               `json:"token"`
+	Login        string               `json:"login"`
+	LoginSet     bool                 `json:"login_set"`
+	ShowBalance  *bool                `json:"show_balance"`
+	Enabled      *bool                `json:"enabled"`
+	TemplateSlug *string              `json:"template_slug"`
+	Cabinets     *[]partnerCabinetPut `json:"cabinets"`
+}
+
+// partnerCabinetPut is one extra cabinet in the body of PUT /api/partners/{id}.
+// ID empty asks for a new id. BaseURL nil keeps the stored origin and an empty string clears it,
+// so the cabinet uses the network origin. An empty or masked Token keeps the stored token.
+// An empty Login clears the login only together with LoginSet true.
+type partnerCabinetPut struct {
+	ID       string  `json:"id"`
+	BaseURL  *string `json:"base_url"`
+	Token    string  `json:"token"`
+	Login    string  `json:"login"`
+	LoginSet bool    `json:"login_set"`
 }
 
 // partnerNow returns the current time of the partners integration.
@@ -635,13 +751,27 @@ func (s *Server) partnerRowFor(n config.AffiliateNetwork, now time.Time) partner
 			StatsSlices: slices.Clone(spec.StatsSlices), NeedsLogin: spec.NeedsLogin, Auth: spec.Auth,
 		}
 	}
+	if len(set.Cabinets) > 0 {
+		row.Cabinets = make([]partnerCabinetView, len(set.Cabinets))
+		for i, c := range set.Cabinets {
+			row.Cabinets[i] = partnerCabinetView{ID: c.ID, BaseURL: c.BaseURL, HasToken: c.Token != "", HasLogin: c.Login != ""}
+		}
+	}
 	today := now.UTC().Format("2006-01-02")
 	switch row.Status {
 	case partnerOK, partnerStale, partnerAuthError, partnerFormatChange, partnerPlatformError:
-		if hasSnap && snap.hasData() {
-			row.Balance, row.Hold, row.Available = maps.Clone(snap.Balance), maps.Clone(snap.Hold), maps.Clone(snap.Available)
-			age := int64(now.Sub(snap.OKAt) / time.Second)
-			row.Age = &age
+		if hasSnap && (snap.hasData() || partnerSnapHasCabinetMoney(snap)) {
+			row.Balance, row.Hold, row.Available = partnerSumMoney(snap)
+			okAt := snap.OKAt
+			for _, c := range snap.Cabinets {
+				if c.OKAt.After(okAt) {
+					okAt = c.OKAt
+				}
+			}
+			if !okAt.IsZero() {
+				age := int64(now.Sub(okAt) / time.Second)
+				row.Age = &age
+			}
 		}
 		if hasSnap {
 			row.Error = snap.Error
