@@ -73,7 +73,7 @@ func TestHideOffIndex(t *testing.T) {
 	if strings.Contains(net, "hideOffBtn('off-hide'") || strings.Contains(net, `id="off-hide"`) {
 		t.Fatal("the networks toolbar still has the hide-disabled eye")
 	}
-	if strings.Index(net, `id="net-linked"`) < 0 {
+	if strings.Index(net, "netLinkedBtn(") < 0 || strings.Index(html, `id="net-linked"`) < 0 {
 		t.Fatal("the integration filter is gone")
 	}
 	if strings.Index(flows, "hideOffBtn('flow-hide'") < 0 || strings.Index(flows, "hideOffBtn('flow-hide'") > strings.Index(flows, "groupHeadBtn('flow-groups')") {

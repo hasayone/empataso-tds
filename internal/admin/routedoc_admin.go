@@ -488,13 +488,13 @@ func sessionRouteDocs() map[string]routeDoc {
 		"GET /api/me/views": cookieDoc("get_my_views",
 			docOf("Get the saved page views of the account.",
 				"Returns an object with rev and one saved view per page key. rev is 0 when the account has not stored a view. "+
-					"networks.net_linked is true when the affiliate-network list shows only networks with a saved partner engine."),
+					"networks.net_linked is true when the list shows only networks with a saved partner engine, the string off when it shows only networks without one, and false when the list is not filtered."),
 			docOf("Сохранённые виды страниц аккаунта.",
 				"Возвращает объект с rev и одним сохранённым видом на ключ страницы. rev равен 0, пока аккаунт ничего не сохранял. "+
-					"networks.net_linked — истина, когда список партнёрских сетей показывает только сети с сохранённым движком."),
+					"networks.net_linked — истина, когда список показывает только сети с сохранённым движком, строка off — только сети без движка, ложь — список без фильтра."),
 			docOf("Збережені вигляди сторінок акаунта.",
 				"Повертає об'єкт з rev і одним збереженим виглядом на ключ сторінки. rev дорівнює 0, поки акаунт нічого не зберігав. "+
-					"networks.net_linked — істина, коли список партнерських мереж показує лише мережі зі збереженим рушієм.")),
+					"networks.net_linked — істина, коли список показує лише мережі зі збереженим рушієм, рядок off — лише мережі без рушія, хибність — список без фільтра.")),
 		"PUT /api/me/lang": cookieDoc("put_my_lang",
 			docOf("Save the panel language of this account.",
 				"lang is ru, en or uk. The environment administrator stores it on the admin profile. "+
@@ -570,19 +570,19 @@ func sessionRouteDocs() map[string]routeDoc {
 			docOf("Save the page views of the account.",
 				"The body is an object of views by page key, plus rev and an optional owner. "+
 					"A sent page replaces only that page; pages left out stay, and an empty body does not remove the account. "+
-					"networks.net_linked is the affiliate-network integration filter and is stored with that page. "+
+					"networks.net_linked is the affiliate-network integration filter (false for every network, true for a saved engine, off for none) and is stored with that page. "+
 					"Other keys are dropped. rev must be the revision from GET; a stale rev is 409 and the file is not written. "+
 					"owner, when sent, must be this session's key. The rating page is accepted only from the environment owner; any other session gets 403 and the file is not written. 413 for a body over 64 KiB, 503 when the views file is not set."),
 			docOf("Сохранение видов страниц аккаунта.",
 				"Тело — объект видов по ключам страниц, плюс rev и необязательный owner. "+
 					"Присланная страница заменяет только себя; пропущенные остаются, пустое тело аккаунт не удаляет. "+
-					"networks.net_linked — фильтр партнёрских сетей «с интеграцией», он хранится на этой странице. "+
+					"networks.net_linked — фильтр партнёрских сетей: false все, true с движком, off без движка; он хранится на этой странице. "+
 					"Прочие ключи отбрасываются. rev — ревизия из GET; старая ревизия даёт 409, файл не пишется. "+
 					"owner, если он передан, должен быть ключом этой сессии. Страницу rating принимает только владелец окружения; другая сессия получает 403, файл не пишется. 413 для тела больше 64 КиБ, 503, если файл видов не задан."),
 			docOf("Збереження виглядів сторінок акаунта.",
 				"Тіло — об'єкт виглядів за ключами сторінок, плюс rev і необов'язковий owner. "+
 					"Надіслана сторінка замінює лише себе; пропущені лишаються, порожнє тіло акаунт не видаляє. "+
-					"networks.net_linked — фільтр партнерських мереж «з інтеграцією», він зберігається на цій сторінці. "+
+					"networks.net_linked — фільтр партнерських мереж: false усі, true з рушієм, off без рушія; він зберігається на цій сторінці. "+
 					"Інші ключі відкидаються. rev — ревізія з GET; стара ревізія дає 409, файл не пишеться. "+
 					"owner, якщо його передано, має бути ключем цієї сесії. Сторінку rating приймає лише власник оточення; інша сесія отримує 403, файл не пишеться. 413 для тіла понад 64 КіБ, 503, якщо файл виглядів не заданий.")).
 			withBody(map[string]any{"type": "object"},
