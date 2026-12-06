@@ -849,6 +849,9 @@ func TestPartnersPanelCloseReady(t *testing.T) {
 	must(t, html, `tr('pt.light')`, "the light mark is translated")
 	must(t, html, "function partnerSiteHost(spec, siteId){", "a chosen site shows the host from the driver list")
 	must(t, html, "data-pt-hostbox", "the fixed host is a line, not an input")
+	must(t, html, "p.mono[data-pt-host]{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:break-word}", "a long cabinet host wraps inside the field")
+	must(t, html, "` title=\"${esc('https://'+fixedHost)}\"`", "the drawn host keeps the full address in the title")
+	must(t, html, "if(text) line.title=text; else line.removeAttribute('title');", "a repainted host keeps the full address in the title")
 	must(t, html, "base.hidden=!(partnerBaseEngine(sel.value)&&!host);", "a chosen site hides the address input")
 	must(t, html, `placeholder="https://api.example"`, "the example placeholder is not a cabinet host")
 	must(t, html, "function partnerEdgeScroll(strip){", "partner tab strips can scroll past a clipped edge")
@@ -877,6 +880,49 @@ func TestPartnersPanelCloseReady(t *testing.T) {
 	must(t, html, "status:async()=>partnerSectionState(await get('/api/partners',null))", "the tab badge uses that function")
 	for _, lang := range []string{"en", "ru", "uk"} {
 		for _, k := range []string{"pt.close", "pt.light", "pt.unpicked", "pt.key.page", "pt.scroll.left", "pt.scroll.right"} {
+			if !trKeyDefined(html, lang, k) {
+				t.Errorf("%q missing for lang %q", k, lang)
+			}
+		}
+	}
+}
+
+// TestPartnersMoreMenuSortFilter checks the menu of networks without an engine:
+// names are ordered with the Russian collator, and the search field filters them in the page.
+// t is the test handle. It returns nothing and fails when that script regresses.
+func TestPartnersMoreMenuSortFilter(t *testing.T) {
+	html := spaSource()
+	sortFn := dictBetween(t, html, "function partnerMoreSort(rows){", "\n}\n")
+	must(t, sortFn, "nameCollator('ru')", "the menu uses the Russian collator")
+	must(t, sortFn, ".slice().sort(", "sorting does not reorder the source rows")
+	must(t, sortFn, "partnerMoreLabel(a), partnerMoreLabel(b)", "the shown name is what is sorted")
+	matchFn := dictBetween(t, html, "function partnerMoreMatch(r, q){", "\n}\n")
+	must(t, matchFn, ".trim().toLowerCase()", "the filter ignores case and surrounding spaces")
+	must(t, matchFn, ".toLowerCase().includes(n)", "a name matches when it contains the typed text")
+	mustNot(t, matchFn, "fetch(", "the filter does not ask the network")
+	mustNot(t, matchFn, "call(", "the filter does not ask the API")
+	node := dictBetween(t, html, "function partnerMoreNode(rows, onPick){", "\n}\n")
+	must(t, node, "partnerMoreSort(rows)", "the menu is drawn in sorted order")
+	must(t, node, `class="pt-more-find"`, "the search field is the first control")
+	must(t, node, `tr('pt.more.find')`, "the search field is labelled through tr")
+	must(t, node, `tr('pt.more.none')`, "an empty filter uses the translated empty line")
+	must(t, node, "find.addEventListener('input', paint)", "the list filters as the field is typed")
+	must(t, node, "e.key==='Escape'", "Escape is handled on the search field")
+	must(t, node, "closeMenu()", "Escape closes the menu")
+	mustNot(t, node, "fetch(", "the menu does not ask the network")
+	mustNot(t, node, "call(", "the menu does not ask the API")
+	mustNot(t, node, "get(", "the menu does not read a route")
+	page := dictBetween(t, html, "async function partnersPanel(host,live){", "\n}\n")
+	must(t, page, "partnerMoreNode(list, id=>pick(id))", "the … button opens that menu")
+	must(t, page, "partnerMoreFit(m, anchor)", "the menu is sized to the button")
+	must(t, page, "find.focus()", "the search field is focused when the menu opens")
+	must(t, html, "function partnerMoreFit(m, anchor){", "the width helper exists")
+	must(t, html, ".menu.pt-more{min-width:0;width:min(240px,calc(100vw - 16px))", "the menu stays inside the window")
+	must(t, html, "'pt.more.none':'Nothing found'", "english empty line")
+	must(t, html, "'pt.more.none':'Ничего не найдено'", "russian empty line")
+	must(t, html, "'pt.more.none':'Нічого не знайдено'", "ukrainian empty line")
+	for _, lang := range []string{"en", "ru", "uk"} {
+		for _, k := range []string{"pt.more.find", "pt.more.none"} {
 			if !trKeyDefined(html, lang, k) {
 				t.Errorf("%q missing for lang %q", k, lang)
 			}

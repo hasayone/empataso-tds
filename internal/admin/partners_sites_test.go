@@ -21,7 +21,7 @@ func TestKnownCabinetHosts(t *testing.T) {
 		t.Fatalf("FCP must not use the Latam host: %v", err)
 	}
 	scheme, host, err = (alanbaseDriver{}).origin(Creds{Site: "fcp-latam"})
-	if err != nil || scheme != "https" || host != "firstclasspartners.partner.alanbase.com" {
+	if err != nil || scheme != "https" || host != "firstclasspartners.api.alanbase.com" {
 		t.Fatalf("FCP Latam %s %s %v", scheme, host, err)
 	}
 	if _, _, err = (alanbaseDriver{}).origin(Creds{Site: "fcp"}); err == nil || strings.Contains(err.Error(), "firstclass") || strings.Contains(err.Error(), "cellxpert") {

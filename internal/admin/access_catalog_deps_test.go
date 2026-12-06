@@ -279,7 +279,7 @@ func TestOfferPayoutModelHiddenWithProfit(t *testing.T) {
 	rig := newRolesRig(t, "")
 	seed := config.Offer{
 		ID: "pm1", Name: "p", URL: "https://x.example/", Status: true,
-		PayoutModel: "cpl", Payout: 5, PayoutCurrency: "USD", PayoutParam: true,
+		PayoutModel: "cpl", Payout: 5, PayoutCurrency: "USD", PayoutParam: true, CplAutoSale: true,
 	}
 	if code, raw := rig.adminAPI(t, http.MethodPost, "/api/offers", seed); code != http.StatusCreated {
 		t.Fatalf("seed %d %s", code, raw)
@@ -287,7 +287,7 @@ func TestOfferPayoutModelHiddenWithProfit(t *testing.T) {
 	rig.setRole(t, editorAccess("profit"))
 	for _, path := range []string{"/api/offers", "/api/offers/pm1"} {
 		_, body := rig.get(t, rig.user, path)
-		if strings.Contains(body, "payout_model") || strings.Contains(body, "payout_param") || strings.Contains(body, "payout_currency") || strings.Contains(body, `"payout"`) {
+		if strings.Contains(body, "payout_model") || strings.Contains(body, "payout_param") || strings.Contains(body, "cpl_auto_sale") || strings.Contains(body, "payout_currency") || strings.Contains(body, `"payout"`) {
 			t.Errorf("%s leaks the payout fields: %s", path, body)
 		}
 	}
@@ -295,7 +295,7 @@ func TestOfferPayoutModelHiddenWithProfit(t *testing.T) {
 	changed.Name, changed.PayoutModel, changed.PayoutParam = "renamed", "cpc", false
 	changed.Payout, changed.PayoutCurrency = 99, "EUR"
 	code, raw := rig.api(t, rig.user, rig.ucsrf, http.MethodPut, "/api/offers/pm1", changed)
-	if code != http.StatusOK || strings.Contains(string(raw), "payout_model") || strings.Contains(string(raw), "payout_param") {
+	if code != http.StatusOK || strings.Contains(string(raw), "payout_model") || strings.Contains(string(raw), "payout_param") || strings.Contains(string(raw), "cpl_auto_sale") {
 		t.Fatalf("replace %d %s", code, raw)
 	}
 	var stored config.Offer
@@ -303,13 +303,13 @@ func TestOfferPayoutModelHiddenWithProfit(t *testing.T) {
 	if err := json.Unmarshal([]byte(adminBody), &stored); err != nil {
 		t.Fatal(err)
 	}
-	if stored.Name != "renamed" || stored.PayoutModel != "cpl" || !stored.PayoutParam || stored.Payout != 5 || stored.PayoutCurrency != "USD" {
+	if stored.Name != "renamed" || stored.PayoutModel != "cpl" || !stored.PayoutParam || !stored.CplAutoSale || stored.Payout != 5 || stored.PayoutCurrency != "USD" {
 		t.Fatalf("stored payout fields: %+v", stored)
 	}
 
 	created := config.Offer{
 		ID: "pm2", Name: "n", URL: "https://y.example/", Status: true,
-		PayoutModel: "cpc", Payout: 10, PayoutCurrency: "USD", PayoutParam: true,
+		PayoutModel: "cpc", Payout: 10, PayoutCurrency: "USD", PayoutParam: true, CplAutoSale: true,
 	}
 	if code, raw := rig.api(t, rig.user, rig.ucsrf, http.MethodPost, "/api/offers", created); code != http.StatusCreated {
 		t.Fatalf("create %d %s", code, raw)
@@ -319,7 +319,7 @@ func TestOfferPayoutModelHiddenWithProfit(t *testing.T) {
 	if err := json.Unmarshal([]byte(adminBody), &fresh); err != nil {
 		t.Fatal(err)
 	}
-	if fresh.PayoutModel != "" || fresh.PayoutParam || fresh.Payout != 0 || fresh.PayoutCurrency != "" {
+	if fresh.PayoutModel != "" || fresh.PayoutParam || fresh.CplAutoSale || fresh.Payout != 0 || fresh.PayoutCurrency != "" {
 		t.Fatalf("new offer kept a payout the role cannot see: %+v", fresh)
 	}
 }

@@ -41,10 +41,11 @@ const (
 )
 
 // alanbaseSites lists the Alanbase cabinets whose API host is already known.
-// The title is the network name the panel matches. A network that is not here still uses
-// the address typed in the integration. No key is stored here.
+// The title is the network name the panel matches. host is the partner API
+// ({name}.api.alanbase.com), not the cabinet panel ({name}.partner.alanbase.com).
+// A network that is not here still uses the address typed in the integration. No key is stored here.
 var alanbaseSites = []struct{ id, title, host string }{
-	{"fcp-latam", "FCP Latam", "firstclasspartners.partner.alanbase.com"},
+	{"fcp-latam", "FCP Latam", "firstclasspartners.api.alanbase.com"},
 }
 
 // alanbaseDriver reads one Alanbase partner cabinet.
@@ -251,9 +252,23 @@ func alanbaseHost(site string) string {
 	return ""
 }
 
+// alanbaseAPIHost returns the partner API host for host.
+// A panel name ending in .partner.alanbase.com is returned with the same labels and
+// .api.alanbase.com. Any other host, including one that is already the API host, is unchanged.
+// It does not return an error.
+func alanbaseAPIHost(host string) string {
+	const panel = ".partner.alanbase.com"
+	h := strings.TrimSpace(host)
+	if len(h) > len(panel) && strings.EqualFold(h[len(h)-len(panel):], panel) {
+		return h[:len(h)-len(panel)] + ".api.alanbase.com"
+	}
+	return h
+}
+
 // origin resolves the scheme and host of the call.
 // d.base, when set, replaces the origin for tests. Otherwise a non-empty creds.BaseURL is the
 // cabinet origin, and an empty one uses the host of creds.Site from alanbaseSites.
+// A panel host *.partner.alanbase.com is called as *.api.alanbase.com.
 // It returns an error that does not include the origin when neither is available.
 func (d alanbaseDriver) origin(creds Creds) (string, string, error) {
 	if d.base != "" {
@@ -272,13 +287,13 @@ func (d alanbaseDriver) origin(creds Creds) (string, string, error) {
 		if err != nil || u.Host == "" {
 			return "", "", errors.New("no base_url")
 		}
-		return u.Scheme, u.Host, nil
+		return u.Scheme, alanbaseAPIHost(u.Host), nil
 	}
 	host := alanbaseHost(creds.Site)
 	if host == "" {
 		return "", "", errors.New("no base_url")
 	}
-	return "https", host, nil
+	return "https", alanbaseAPIHost(host), nil
 }
 
 // alanbaseSpan returns the inclusive UTC days of from and to.

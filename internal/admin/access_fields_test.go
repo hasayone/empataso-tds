@@ -283,7 +283,7 @@ func keysGone(field string) []string {
 	case "profit":
 		return []string{"profit", "revenue", "payout", "depsum", "dep2sum"}
 	case "status":
-		return []string{"status", "original_status", "prev_status", "leads", "sales", "rejected"}
+		return []string{"status", "original_status", "prev_status", "leads", "sales", "rejected", "auto_sale"}
 	case "os":
 		return []string{"os", "os_version"}
 	case "browser":

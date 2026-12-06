@@ -21,7 +21,7 @@ func TestPartnerOffersFailText(t *testing.T) {
 	html := spaSource()
 	var src strings.Builder
 	src.WriteString("const tr=k=>'T:'+k;\nconst errText=e=>'E:'+e.message;\n")
-	for _, name := range []string{"partnerErrStatus", "partnerFailText"} {
+	for _, name := range []string{"partnerErrStatus", "partnerFailText", "partnerProbePath"} {
 		fn := spaFunctionLine(html, name)
 		if fn == "" {
 			t.Fatalf("%s not found in SPA", name)
@@ -40,6 +40,12 @@ eq(partnerFailText({status: 409, message: 'no token', body: {}}), 'T:pt.stats.ne
 eq(partnerFailText({status: 500, message: 'boom', body: {}}), 'E:boom', 'an error without partner_status keeps its text');
 eq(partnerFailText(new Error('offline')), 'E:offline', 'a network error keeps its text');
 eq(partnerFailText(bad('something_new', 'x')), 'E:x', 'an unknown status keeps the usual text');
+eq(partnerFailText({status: 404, message: 'no_method', body: {code: 'no_method', error: 'no_method'}}), 'T:pt.why.no_method', 'a missing method is not a generic failure');
+eq(partnerProbePath('fcp', {balance:true, offers:true}), '/api/partners/fcp/balance', 'a balance engine is checked on the balance');
+eq(partnerProbePath('fcp', {balance:false, offers:true, stats:true}), '/api/partners/fcp/offers', 'Alanbase is checked on offers, not on a missing balance');
+eq(partnerProbePath('n 1', {stats:true}, '2026-01-02'), '/api/partners/n%201/stats?from=2026-01-02&to=2026-01-02', 'statistics use one day and do not sum');
+eq(partnerProbePath('n', {conversions:true}, '2026-01-02'), '/api/partners/n/conversions?from=2026-01-02&to=2026-01-02', 'conversions are the last probe');
+eq(partnerProbePath('n', {}), '', 'an engine with no cabinet method is not called');
 if (failed) process.exit(1);
 `)
 	file := filepath.Join(t.TempDir(), "offfail.js")

@@ -312,7 +312,7 @@ func TestExpandHiddenAddsDerivedFields(t *testing.T) {
 			}
 		}
 	}
-	if got := fieldJSONKeys("status"); !slices.Contains(got, "original_status") || !slices.Contains(got, "prev_status") {
+	if got := fieldJSONKeys("status"); !slices.Contains(got, "original_status") || !slices.Contains(got, "prev_status") || !slices.Contains(got, "auto_sale") {
 		t.Errorf("fieldJSONKeys(status) = %v", got)
 	}
 	for _, f := range store.StaticFields() {

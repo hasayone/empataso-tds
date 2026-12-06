@@ -5,9 +5,8 @@ import (
 	"testing"
 )
 
-// TestOfferPayoutRow checks that the offer dialog keeps the amount, the currency, the payout parameter tick and
-// its question mark in one row, that the currency is not stretched, and that the help says what the flag does:
-// the offer only stores it and neither the engine nor the reports read it.
+// TestOfferPayoutRow checks that the payout switch, the amount and the currency share one row,
+// that Yes hides the amount without removing it, and that the help still describes the reserve.
 func TestOfferPayoutRow(t *testing.T) {
 	html := spaSource()
 	start := strings.Index(html, "const openOffer=(id)=>{")
@@ -15,9 +14,8 @@ func TestOfferPayoutRow(t *testing.T) {
 		t.Fatal("openOffer not found")
 	}
 	form := html[start:]
-	form = form[:strings.Index(form, "payout_param:!!(q('#oparam',box)")]
-	row := form[strings.Index(form, `<div class="pay-row">`):]
-	row = row[:strings.Index(row, "</div></div>")]
+	form = form[:strings.Index(form, "body.payout_param=")]
+	row := spaFunctionLine(html, "offerPayoutControls")
 	idx := func(s string) int {
 		i := strings.Index(row, s)
 		if i < 0 {
@@ -25,25 +23,41 @@ func TestOfferPayoutRow(t *testing.T) {
 		}
 		return i
 	}
-	if !(idx(`id="opayout"`) < idx(`id="ocur"`) && idx(`id="ocur"`) < idx(`id="oparam"`) && idx(`id="oparam"`) < idx("helpMark(")) {
-		t.Error("the row order is amount, currency, tick, question mark")
+	if !(idx("offerChoice('opayparam','oparam','oparamno'") < idx("helpMark(") && idx("helpMark(") < idx("${extra}")) {
+		t.Error("the row order is the Yes/No segment, the question mark, then the amount")
 	}
+	if !(idx(`id="opayx"`) < idx(`id="opayout"`) && idx(`id="opayout"`) < idx(`id="ocur"`)) {
+		t.Error("the amount and the currency sit in the span on the right")
+	}
+	must(t, row, "${paramOn?' hidden':''}", "Yes hides the amount and the currency")
+	must(t, row, "offerChoice('opayparam','oparam','oparamno','off.capmode.yes','off.capmode.no',paramOn)", "Yes stays the radio the save reads")
+	must(t, spaFunctionLine(html, "offerChoice"), `role="radiogroup"`, "the segment is a radio group")
+	must(t, spaFunctionLine(html, "offerChoice"), `aria-checked=`, "the checked radio is exposed")
+	auto := spaFunctionLine(html, "offerAutoControls")
+	must(t, auto, "offerChoice('oautosale','oauto','oautono','off.capmode.yes','off.capmode.no',on)", "auto-sale uses the same Yes/No segment")
+	must(t, auto, "helpMark(tr('off.autosale'), esc(tr('off.autosale.help')))", "auto-sale keeps its question mark")
+	mustNot(t, html, "offerSwitchHTML('oparam'", "the payout row is no longer a tumbler")
+	mustNot(t, html, "offerSwitchHTML('oauto'", "auto-sale is no longer a tumbler")
+	must(t, form, "offerPayoutControls(", "the settings row uses the shared payout controls")
+	must(t, html, "extra.hidden=box.checked", "turning the switch on hides the amount")
+	must(t, form, "body.payout=", "a save still sends the stored amount while the fields are hidden")
 	mustNot(t, form, `<div class="g2"><div class="fld"><label>${tr('off.payout')}</label>`, "the amount and the currency are no longer two grid cells")
-	must(t, form, "OFFER_CURRENCIES.map(c=>opt(c,c,payCur)).join('')", "the list of currencies is whole")
+	must(t, row, "OFFER_CURRENCIES.map(c=>opt(c,c,cur)).join('')", "the list of currencies is whole")
 	must(t, html, ".fld .pay-row select{width:auto;flex:none}", "the currency is as wide as its longest code")
 	must(t, html, ".fld .pay-row input.pay-amt[type=number]{width:120px;flex:none}", "the amount is narrow and beats the full-width field rule")
+	must(t, html, ".lim-row{display:flex;align-items:center;flex-wrap:wrap;", "a narrow screen wraps the row")
 	must(t, html, "function helpPopBox(", "the popup chooses the side that fits inside the block")
 	must(t, spaFunctionLine(html, "helpPopBox"), "const toRight=w<=roomRight||roomRight>=roomLeft;", "no room on the right opens the popup to the left")
 	must(t, spaFunctionLine(html, "helpPopBox"), "const down=h<=roomBelow||roomBelow>=roomAbove;", "no room below opens the popup upward")
 	mustNot(t, html, ".qh-up .qh-pop{", "the popup is not pinned to the bottom-right corner")
 	must(t, spaFunctionLine(html, "helpMark"), `role="note"`, "the mark is a note")
-	must(t, form, "helpMark(tr('off.payout.param'), esc(tr('off.payout.help')))", "the tick has a question mark")
-	for _, key := range []string{"off.payout.help"} {
+	must(t, row, "helpMark(tr('off.payout.param'), esc(tr('off.payout.help')))", "the switch has a question mark")
+	for _, key := range []string{"off.payout.help", "off.autosale", "off.autosale.help", "conv.auto", "conv.auto.tip"} {
 		if n := strings.Count(html, "'"+key+"':"); n != 3 {
 			t.Errorf("%s is translated %d times, want 3", key, n)
 		}
 	}
-	ru := html[strings.Index(html, "'off.payout.help':'Включено"):]
+	ru := html[strings.Index(html, "'off.payout.help':'Да:"):]
 	ru = ru[:strings.Index(ru, "',")]
 	for _, word := range []string{"параметра payout постбека", "если его нет или он пуст", "сумма из этой строки", "только в USD", "ничего не подставляется"} {
 		must(t, ru, word, "the help tells what the flag does in the engine")

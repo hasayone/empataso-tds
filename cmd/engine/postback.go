@@ -248,10 +248,8 @@ func (d *engineDeps) handlePostback(w http.ResponseWriter, r *http.Request, path
 			if res.ProfitFromOffer {
 				in.profit = res.Profit
 			}
-			status := effectiveStatus(res, in.status)
-			d.noteOfferCap(ctx, res, status)
 			_, subs := config.ApplySource(q, nil)
-			d.queueOutboundCtx(ctx, res, in.cid, in.profit, status, subs)
+			d.followConversion(ctx, res, in.cid, in.profit, in.status, subs)
 		}
 	}
 	code, outcome, errMsg := postbackResult(in.cid, cs != nil, recErr)
@@ -268,15 +266,40 @@ func (d *engineDeps) handlePostback(w http.ResponseWriter, r *http.Request, path
 }
 
 // withOfferRules sets on in the lookups of the offer of the click: the reserve
-// payout, the upsell switch and the lead-as-sale switch (cpl). Both the direct
-// path and the disk queue build their store input through it, so a postback is
-// recorded the same way either way. A nil d gives lookups that answer false.
-// It returns in with the three functions set and does not fail.
+// payout, the upsell switch, the lead-as-sale switch and the auto-sale switch.
+// Both the direct path and the disk queue build their store input through it,
+// so a postback is recorded the same way either way. A nil d gives lookups that
+// answer false. It returns in with the functions set and does not fail.
 func (d *engineDeps) withOfferRules(in store.PostbackIn) store.PostbackIn {
 	in.OfferPayout = d.offerReserve
 	in.Upsell = d.offerUpsell
 	in.LeadAsSale = d.offerLeadAsSale
+	in.OfferAutoSale = d.offerAutoSale
 	return in
+}
+
+// followConversion counts a stored conversion and queues its outbound templates.
+// res is the store answer. cid, profit and rawStatus are the postback; subs are
+// its source ids. A lead that also stored a sale from the offer setting queues
+// the sale templates once, with the sale amount. That sale is not a second unit
+// of the offer limit: the lead of the same click is the unit. A later real sale
+// of that click is not a new pair, so the counter does not add it either.
+// It does not fail.
+func (d *engineDeps) followConversion(ctx context.Context, res store.ConversionResult, cid string, profit float64, rawStatus string, subs [config.MaxSubID]string) {
+	if d == nil {
+		return
+	}
+	status := effectiveStatus(res, rawStatus)
+	d.noteOfferCap(ctx, res, status)
+	d.queueOutboundCtx(ctx, res, cid, profit, status, subs)
+	if !res.AutoSale {
+		return
+	}
+	sale := res
+	sale.Fresh = res.AutoFresh
+	sale.LogAuto = true
+	sale.Profit = res.AutoProfit
+	d.queueOutboundCtx(ctx, sale, cid, res.AutoProfit, "sale", subs)
 }
 
 // effectiveStatus is the status that follows a stored conversion: the status the
@@ -299,6 +322,16 @@ func (d *engineDeps) offerLeadAsSale(offerID string) bool {
 	}
 	o, ok := d.offers.Get(offerID)
 	return ok && o.LeadAsSale()
+}
+
+// offerAutoSale reports whether the offer keeps a lead and also writes a sale.
+// offerID is the offer of the click. An unknown id and a nil d return false.
+func (d *engineDeps) offerAutoSale(offerID string) bool {
+	if d == nil || d.offers == nil {
+		return false
+	}
+	o, ok := d.offers.Get(offerID)
+	return ok && o.AutoSale()
 }
 
 // offerReserve is the reserve payout of an offer for a postback without one.
@@ -407,7 +440,7 @@ func (d *engineDeps) queueOutboundCtx(ctx context.Context, res store.ConversionR
 	if d == nil || !res.Fresh || !d.takeOutbound(ctx, cid, status) {
 		return
 	}
-	if !d.fireOutbound(res.GroupID, cid, res.RootCID, profit, status, subs) {
+	if !d.fireOutboundMark(res.GroupID, cid, res.RootCID, profit, status, subs, res.LogAuto) {
 		d.releaseOutbound(ctx, cid, status)
 	}
 }
@@ -423,12 +456,32 @@ func (d *engineDeps) postback(w http.ResponseWriter, r *http.Request) {
 // key and the raw query are not stored. The line is queued without waiting: the
 // journal writer inserts it in a batch or parks it on disk. Without a journal
 // writer the line is ignored.
+// autoMark is 1 when the line belongs to a sale written from the offer setting.
+func autoMark(on bool) uint8 {
+	if on {
+		return 1
+	}
+	return 0
+}
+
 func (d *engineDeps) notePostback(subid, status, outcome, direction string, payout float64) {
+	d.notePostbackFlag(subid, status, outcome, direction, payout, false)
+}
+
+// notePostbackFlag is notePostback with the auto-sale mark of the offer setting.
+// auto is true when the line belongs to a sale the tracker wrote. It does not fail.
+func (d *engineDeps) notePostbackFlag(subid, status, outcome, direction string, payout float64, auto bool) {
 	if d == nil || d.plog == nil {
 		return
 	}
 	d.plog.note(store.PostbackLogRow{
 		Ts: time.Now(), Subid: subid, Status: status, Payout: payout,
-		Outcome: outcome, Direction: direction,
+		Outcome: outcome, Direction: direction, AutoSale: autoMark(auto),
 	})
+}
+
+// noteOut writes one outbound postback-log line, keeping the auto-sale mark of job.
+// outcome is the result text. It does not fail.
+func (d *engineDeps) noteOut(job outboundJob, outcome string) {
+	d.notePostbackFlag(job.CID, job.Status, outcome, "out", job.Payout, job.Auto)
 }

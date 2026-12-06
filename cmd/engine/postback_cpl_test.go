@@ -15,6 +15,7 @@ func cplOffers(t *testing.T) *config.Book[config.Offer] {
 	t.Helper()
 	return offersBook(t, []config.Offer{
 		{ID: "cpl", PayoutModel: "cpl", Payout: 3, PayoutParam: true, Upsell: true},
+		{ID: "auto", PayoutModel: "cpl", CplAutoSale: true, Payout: 3, PayoutParam: true},
 		{ID: "cpa", PayoutModel: "cpa"},
 		{ID: "cpc", PayoutModel: "cpc"},
 		{ID: "none"},
@@ -37,20 +38,25 @@ func TestOfferLeadAsSaleLookup(t *testing.T) {
 	if none.offerLeadAsSale("cpl") {
 		t.Error("a nil engine records no lead as a sale")
 	}
+	if d.offerLeadAsSale("auto") || !d.offerAutoSale("auto") || d.offerAutoSale("cpl") || none.offerAutoSale("auto") {
+		t.Fatalf("auto lookup lead %v auto-offer %v cpl %v nil %v", d.offerLeadAsSale("auto"), d.offerAutoSale("auto"), d.offerAutoSale("cpl"), none.offerAutoSale("auto"))
+	}
 }
 
 // ruleAnswers is what the lookups of one store input say about the offers of cplOffers.
 type ruleAnswers struct {
 	leadAsSale map[string]bool
+	autoSale   map[string]bool
 	upsell     map[string]bool
 	reserve    map[string]bool
 }
 
 // answersOf asks the three offer lookups of in about every offer of cplOffers.
 func answersOf(in store.PostbackIn) ruleAnswers {
-	out := ruleAnswers{leadAsSale: map[string]bool{}, upsell: map[string]bool{}, reserve: map[string]bool{}}
-	for _, id := range []string{"cpl", "cpa", "cpc", "none", "missing"} {
+	out := ruleAnswers{leadAsSale: map[string]bool{}, autoSale: map[string]bool{}, upsell: map[string]bool{}, reserve: map[string]bool{}}
+	for _, id := range []string{"cpl", "auto", "cpa", "cpc", "none", "missing"} {
 		out.leadAsSale[id] = in.LeadAsSale != nil && in.LeadAsSale(id)
+		out.autoSale[id] = in.OfferAutoSale != nil && in.OfferAutoSale(id)
 		out.upsell[id] = in.Upsell != nil && in.Upsell(id)
 		if in.OfferPayout != nil {
 			_, out.reserve[id] = in.OfferPayout(id)
@@ -69,8 +75,8 @@ func TestDirectAndQueuedInputsAgree(t *testing.T) {
 		t.Fatalf("answer %d", rec.Code)
 	}
 	direct := answersOf(cs.calls[0])
-	if !direct.leadAsSale["cpl"] || direct.leadAsSale["cpa"] || direct.leadAsSale["cpc"] || direct.leadAsSale["none"] || direct.leadAsSale["missing"] {
-		t.Fatalf("direct path lead-as-sale answers %v", direct.leadAsSale)
+	if !direct.leadAsSale["cpl"] || direct.leadAsSale["auto"] || !direct.autoSale["auto"] || direct.autoSale["cpl"] || direct.leadAsSale["cpa"] || direct.leadAsSale["cpc"] || direct.leadAsSale["none"] || direct.leadAsSale["missing"] {
+		t.Fatalf("direct path lead-as-sale %v auto %v", direct.leadAsSale, direct.autoSale)
 	}
 	if !direct.upsell["cpl"] || direct.upsell["cpa"] {
 		t.Fatalf("direct path upsell answers %v", direct.upsell)
@@ -81,8 +87,8 @@ func TestDirectAndQueuedInputsAgree(t *testing.T) {
 		t.Fatalf("drained %d segments, want 1", n)
 	}
 	replayed := answersOf(cs.calls[len(cs.calls)-1])
-	for _, id := range []string{"cpl", "cpa", "cpc", "none", "missing"} {
-		if direct.leadAsSale[id] != replayed.leadAsSale[id] || direct.upsell[id] != replayed.upsell[id] || direct.reserve[id] != replayed.reserve[id] {
+	for _, id := range []string{"cpl", "auto", "cpa", "cpc", "none", "missing"} {
+		if direct.leadAsSale[id] != replayed.leadAsSale[id] || direct.autoSale[id] != replayed.autoSale[id] || direct.upsell[id] != replayed.upsell[id] || direct.reserve[id] != replayed.reserve[id] {
 			t.Errorf("offer %s: direct %v/%v/%v, queued %v/%v/%v", id,
 				direct.leadAsSale[id], direct.upsell[id], direct.reserve[id],
 				replayed.leadAsSale[id], replayed.upsell[id], replayed.reserve[id])
@@ -181,5 +187,27 @@ func TestCPLQueuedLeadFiresSaleTemplate(t *testing.T) {
 	}
 	if job := <-d.outbound; job.Status != "sale" || job.URL != "https://pb.example/sale?cid=abc&st=sale" {
 		t.Fatalf("job %+v", job)
+	}
+}
+
+// TestCPLAutoSaleOutbound checks that a lead which also stored a sale queues the lead template and the sale
+// template, and the sale job carries the auto-sale mark. The journal line of the inbound postback does too.
+func TestCPLAutoSaleOutbound(t *testing.T) {
+	cs := &fakeConv{res: store.ConversionResult{GroupID: "g1", Fresh: true, Status: "lead", Profit: 10, AutoSale: true, AutoFresh: true, AutoProfit: 10}}
+	d := journalEnv(t, cs)
+	d.groups = cplTemplates()
+	if rec := sendPostback(d, "/postback?subid=abc&status=lead&payout=10"); rec.Code != 200 {
+		t.Fatalf("answer %d", rec.Code)
+	}
+	if len(d.outbound) != 2 {
+		t.Fatalf("queued %d outbound jobs, want the lead and the sale", len(d.outbound))
+	}
+	lead, sale := <-d.outbound, <-d.outbound
+	if lead.Status != "lead" || lead.Auto || sale.Status != "sale" || !sale.Auto || sale.Payout != 10 {
+		t.Fatalf("jobs lead %+v sale %+v, want an ordinary lead and a marked sale of 10", lead, sale)
+	}
+	rows := closeJournal(t, d, cs)
+	if len(rows) != 1 || rows[0].Status != "lead" || rows[0].AutoSale != 1 {
+		t.Fatalf("journal %+v, want the inbound lead marked", rows)
 	}
 }

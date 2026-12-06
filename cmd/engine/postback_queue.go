@@ -565,11 +565,9 @@ func (p *postbackQueue) handle(seg logbuf.Segment) {
 		if res.ProfitFromOffer {
 			e.Profit = res.Profit
 		}
-		status := effectiveStatus(res, e.Status)
-		d.noteOfferCap(context.Background(), res, status)
-		d.queueOutbound(res, e.CID, e.Profit, status, e.Subs)
+		d.followConversion(context.Background(), res, e.CID, e.Profit, e.Status, e.Subs)
 		d.stats.postbacks.note("replayed")
-		d.notePostback(e.CID, e.Status, "replayed", "in", e.Profit)
+		d.notePostbackFlag(e.CID, e.Status, "replayed", "in", e.Profit, res.AutoSale)
 		p.finish(seg)
 	case errors.Is(err, sql.ErrNoRows):
 		p.storeUp()

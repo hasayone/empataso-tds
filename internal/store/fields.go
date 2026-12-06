@@ -34,10 +34,13 @@ const (
 	waveRoot wave = "root"
 	// waveRev adds the click revenue of a CPC offer. It is not a conversion payout.
 	waveRev wave = "rev"
+	// waveAuto adds auto_sale to conversions: 1 when the tracker wrote the sale
+	// from the offer setting. 0 is every other row.
+	waveAuto wave = "auto"
 )
 
 // allWaves lists every wave in the order probes and the fields API use.
-var allWaves = []wave{waveBase, waveNet, waveClick, waveCost, waveExt, waveModel, waveStep, waveOrigin, waveDep, waveSub, waveRoot, waveRev}
+var allWaves = []wave{waveBase, waveNet, waveClick, waveCost, waveExt, waveModel, waveStep, waveOrigin, waveDep, waveSub, waveRoot, waveRev, waveAuto}
 
 // Field is one journal column shared by filters, breakdown and the SPA.
 // Name is the API name. Events and Conv are the physical columns; an empty
@@ -163,6 +166,7 @@ func buildFields() []Field {
 		Field{Name: "tid", Conv: "tid", Type: "String", ConvWave: waveExt},
 		Field{Name: "step", Events: "step", Type: "UInt8", EventsWave: waveStep, Default: "0", Internal: true},
 		Field{Name: "click_revenue", Events: "revenue", Type: "Float64", EventsWave: waveRev, Default: "0", Internal: true},
+		Field{Name: "auto_sale", Conv: "auto_sale", Type: "UInt8", ConvWave: waveAuto, Default: "0", Internal: true},
 	)
 	for i := clickWaveSubs + 1; i <= config.MaxSubID; i++ {
 		name := fmt.Sprintf("sub_id_%d", i)

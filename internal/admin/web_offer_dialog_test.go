@@ -40,10 +40,10 @@ func TestOfferDialogTabs(t *testing.T) {
 	if n := strings.Count(main, "offerStatusHTML("); n != 1 {
 		t.Errorf("the Main tab draws the status switch once, got %d", n)
 	}
-	for _, want := range []string{`id="opayout"`, `id="ocur"`, `id="oparam"`, "offerPayChoice('opay'", "'oupson'", "'ocapyes'", `id="ocaptz"`, "offerLimitFields('cap'", "offerLimitFields('total'", "tagField('ocountries'", `id="ofallback"`, "off.fallback.none"} {
+	for _, want := range []string{"offerPayoutControls(", "offerAutoControls(", `id="oauto-fld"`, "offerPayChoice('opay'", "'oupson'", "'ocapyes'", `id="ocaptz"`, "offerLimitFields('cap'", "offerLimitFields('total'", "tagField('ocountries'", `id="ofallback"`, "off.fallback.none"} {
 		must(t, settings, want, "the Settings tab has "+want)
 	}
-	order := []string{"tagField('ocountries'", "offerPayChoice('opay'", `id="opayout"`, "'oupson'", "'ocapyes'", "offerLimitFields('cap'", "offerLimitFields('total'", `id="ocaptz"`, `id="ofallback"`}
+	order := []string{"tagField('ocountries'", "offerPayChoice('opay'", "offerAutoControls(", "offerPayoutControls(", "'oupson'", "'ocapyes'", "offerLimitFields('cap'", "offerLimitFields('total'", `id="ocaptz"`, `id="ofallback"`}
 	for i := 1; i < len(order); i++ {
 		if strings.Index(settings, order[i-1]) > strings.Index(settings, order[i]) {
 			t.Errorf("the Settings tab goes countries, payout, limit, spare: %s must come before %s", order[i-1], order[i])

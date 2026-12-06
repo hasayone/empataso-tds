@@ -50,12 +50,12 @@ func TestPostbackExportHeaderMatchesRecord(t *testing.T) {
 	if rec[10] != "'=1+1" {
 		t.Fatalf("formula cell = %q", rec[10])
 	}
-	if head[len(head)-2] != "depsum" || head[len(head)-1] != "dep2sum" {
-		t.Fatalf("last columns = %q %q", head[len(head)-2], head[len(head)-1])
+	if head[len(head)-3] != "depsum" || head[len(head)-2] != "dep2sum" || head[len(head)-1] != "auto_sale" {
+		t.Fatalf("last columns = %q %q %q", head[len(head)-3], head[len(head)-2], head[len(head)-1])
 	}
-	got := postbackExportRecord(store.PostbackRow{DepSum: 2.5, Dep2Sum: 4})
-	if got[len(got)-2] != "2.50" || got[len(got)-1] != "4.00" {
-		t.Fatalf("deposit cells = %q %q", got[len(got)-2], got[len(got)-1])
+	got := postbackExportRecord(store.PostbackRow{DepSum: 2.5, Dep2Sum: 4, AutoSale: 1})
+	if got[len(got)-3] != "2.50" || got[len(got)-2] != "4.00" || got[len(got)-1] != "1" {
+		t.Fatalf("tail cells = %q %q %q", got[len(got)-3], got[len(got)-2], got[len(got)-1])
 	}
 }
 

@@ -449,18 +449,18 @@ func journalRouteDocs() map[string]routeDoc {
 			ID: "list_postbacks", Summary: "One page of the conversion journal.",
 			Description: "The answer is {total, depsum, count, rows}; total is the profit sum. " +
 				"Conditions in f apply to the conversions table. The page size defaults to 200. " +
-				"payout_kind (CPA, CPC or CPL) is the payout type the offer has now; it is empty when the offer is gone or the row has none, and it does not change a stored conversion. " + entryCampaignEN,
+				"payout_kind (CPA, CPC or CPL) is the payout type the offer has now; it is empty when the offer is gone or the row has none, and it does not change a stored conversion. auto_sale is 1 when the tracker wrote that sale from the offer setting; its original_status is lead and its payout is the only one counted for that lead. " + entryCampaignEN,
 			RU: docText{
 				Summary: "Одна страница журнала конверсий.",
 				Description: "Ответ — {total, depsum, count, rows}; total — сумма прибыли. " +
 					"Условия в f применяются к таблице конверсий. Размер страницы по умолчанию 200. " +
-					"payout_kind (CPA, CPC или CPL) — тип выплат, который оффер имеет сейчас; пусто, если оффера нет или у строки его нет; сохранённую конверсию не меняет. " + entryCampaignRU,
+					"payout_kind (CPA, CPC или CPL) — тип выплат, который оффер имеет сейчас; пусто, если оффера нет или у строки его нет; сохранённую конверсию не меняет. auto_sale равен 1, когда ядро записало эту продажу из настроек оффера; её original_status — lead, и в доход по этому лиду входит только её сумма. " + entryCampaignRU,
 			},
 			UK: docText{
 				Summary: "Одна сторінка журналу конверсій.",
 				Description: "Відповідь — {total, depsum, count, rows}; total — сума прибутку. " +
 					"Умови в f застосовуються до таблиці конверсій. Розмір сторінки за замовчуванням 200. " +
-					"payout_kind (CPA, CPC або CPL) — тип виплат, який офер має зараз; порожньо, якщо офера немає або в рядка його немає; збережену конверсію не змінює. " + entryCampaignUK,
+					"payout_kind (CPA, CPC або CPL) — тип виплат, який офер має зараз; порожньо, якщо офера немає або в рядка його немає; збережену конверсію не змінює. auto_sale дорівнює 1, коли ядро записало цей продаж із налаштувань офера; його original_status — lead, і в дохід за цим лідом входить лише його сума. " + entryCampaignUK,
 			},
 			Query: joinParams(rangeParams, filterParams, postbackValueParams, pageParams, sortParams),
 			Response: map[string]any{
@@ -481,7 +481,7 @@ func journalRouteDocs() map[string]routeDoc {
 				"ts, group, stream, domain, page, device, country, city, profit, cid, status, offer_id, payout_kind, landing_id, source_id, network_id, " +
 				"sub_id_1 to sub_id_30, campaign_id, origin_campaign, origin_campaign_id, click_ts, original_status, prev_status, tid, ip, " +
 				"region, lang, os, os_version, browser, browser_ver, brand, useragent, referer, se, keyword, asn, org, site, ad_campaign_id, " +
-				"creative_id, external_id, xrw, device_model, depsum, dep2sum. A cell that starts with =, +, - or @ gets a leading apostrophe. " +
+				"creative_id, external_id, xrw, device_model, depsum, dep2sum, auto_sale. A cell that starts with =, +, - or @ gets a leading apostrophe. " +
 				"The sample shows the first columns only. " + exportEN,
 			RU: docText{
 				Summary: "Журнал конверсий за период в виде CSV-файла.",
@@ -490,7 +490,7 @@ func journalRouteDocs() map[string]routeDoc {
 					"ts, group, stream, domain, page, device, country, city, profit, cid, status, offer_id, payout_kind, landing_id, source_id, network_id, " +
 					"sub_id_1 … sub_id_30, campaign_id, origin_campaign, origin_campaign_id, click_ts, original_status, prev_status, tid, ip, " +
 					"region, lang, os, os_version, browser, browser_ver, brand, useragent, referer, se, keyword, asn, org, site, ad_campaign_id, " +
-					"creative_id, external_id, xrw, device_model, depsum, dep2sum. Ячейка, начинающаяся с =, +, - или @, получает впереди апостроф. " +
+					"creative_id, external_id, xrw, device_model, depsum, dep2sum, auto_sale. Ячейка, начинающаяся с =, +, - или @, получает впереди апостроф. " +
 					"В примере показаны только первые колонки. " + exportRU,
 			},
 			UK: docText{
@@ -500,7 +500,7 @@ func journalRouteDocs() map[string]routeDoc {
 					"ts, group, stream, domain, page, device, country, city, profit, cid, status, offer_id, payout_kind, landing_id, source_id, network_id, " +
 					"sub_id_1 … sub_id_30, campaign_id, origin_campaign, origin_campaign_id, click_ts, original_status, prev_status, tid, ip, " +
 					"region, lang, os, os_version, browser, browser_ver, brand, useragent, referer, se, keyword, asn, org, site, ad_campaign_id, " +
-					"creative_id, external_id, xrw, device_model, depsum, dep2sum. Комірка, що починається з =, +, - або @, отримує попереду апостроф. " +
+					"creative_id, external_id, xrw, device_model, depsum, dep2sum, auto_sale. Комірка, що починається з =, +, - або @, отримує попереду апостроф. " +
 					"У прикладі показано лише перші колонки. " + exportUK,
 			},
 			Query: joinParams(rangeParams, filterParams, postbackValueParams, sortParams),
@@ -514,7 +514,7 @@ func journalRouteDocs() map[string]routeDoc {
 			Description: "Lists the postback lines of the period, the newest first: when it came, the subid of the click, the status, " +
 				"the payout, the outcome and the direction (in or out). An inbound line also has the sender ip, the network_id of the click, " +
 				"the method, the path and the params (a query string in which tokens, keys and signatures are *** and the key segment of /{key}/postback is masked), " +
-				"the useragent, the campaign_id of the click and duplicate (a repeat of a stored click and status). " +
+				"the useragent, the campaign_id of the click and duplicate (a repeat of a stored click and status). auto_sale is 1 on the inbound lead and on the outbound sale when the tracker also wrote a sale from the offer setting. " +
 				"Outcomes: ok, click_not_found, no_subid, no_store, store_error, queued, retry, queue_full, retry_overflow, replayed, " +
 				"bad_key (wrong key or no secret), invalid (bad payout), method_not_allowed, or the result of an outbound call. " +
 				"Filters: outcome (duplicate selects accepted repeats, ok first arrivals), network, ip, cid, direction; offset and limit page the list " +
@@ -526,7 +526,7 @@ func journalRouteDocs() map[string]routeDoc {
 				Description: "Список строк постбэков за период, сначала новые: время, subid клика, статус, " +
 					"выплата, итог и направление (in или out). У входящей строки есть ещё ip отправителя, network_id клика, " +
 					"метод, путь и params (строка запроса, где токены, ключи и подписи заменены на ***, а ключ в пути /{key}/postback скрыт), " +
-					"useragent, campaign_id клика и duplicate (повтор уже сохранённой пары клик + статус). " +
+					"useragent, campaign_id клика и duplicate (повтор уже сохранённой пары клик + статус). auto_sale равен 1 у входящего лида и у исходящей продажи, когда ядро дополнительно записало продажу из настроек оффера. " +
 					"Итоги: ok, click_not_found, no_subid, no_store, store_error, queued, retry, queue_full, retry_overflow, replayed, " +
 					"bad_key (неверный ключ или секрет не задан), invalid (неверная выплата), method_not_allowed или результат исходящего вызова. " +
 					"Фильтры: outcome (duplicate — принятые повторы, ok — первые), network, ip, cid, direction; offset и limit листают список " +
@@ -539,7 +539,7 @@ func journalRouteDocs() map[string]routeDoc {
 				Description: "Список рядків постбеків за період, спочатку нові: час, subid кліка, статус, " +
 					"виплата, підсумок і напрямок (in або out). Вхідний рядок має ще ip відправника, network_id кліка, " +
 					"метод, шлях і params (рядок запиту, де токени, ключі й підписи замінено на ***, а ключ у шляху /{key}/postback приховано), " +
-					"useragent, campaign_id кліка і duplicate (повтор уже збереженої пари клік + статус). " +
+					"useragent, campaign_id кліка і duplicate (повтор уже збереженої пари клік + статус). auto_sale дорівнює 1 у вхідного ліда і у вихідного продажу, коли ядро додатково записало продаж із налаштувань офера. " +
 					"Підсумки: ok, click_not_found, no_subid, no_store, store_error, queued, retry, queue_full, retry_overflow, replayed, " +
 					"bad_key (хибний ключ або секрет не задано), invalid (хибна виплата), method_not_allowed або результат вихідного виклику. " +
 					"Фільтри: outcome (duplicate — прийняті повтори, ok — перші), network, ip, cid, direction; offset і limit гортають список " +

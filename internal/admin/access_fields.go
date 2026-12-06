@@ -31,7 +31,7 @@ var fieldExtraKeys = map[string][]string{
 	"profit":      {"revenue", "payout", "depsum", "dep2sum"},
 	"cost_cents":  {"cost", "spend"},
 	"cost_cur":    {"currency"},
-	"status":      {"original_status", "prev_status", "leads", "sales", "rejected"},
+	"status":      {"original_status", "prev_status", "leads", "sales", "rejected", "auto_sale"},
 }
 
 // derivedFields maps a journal field to the fields whose value is a refinement or a
@@ -39,7 +39,7 @@ var fieldExtraKeys = map[string][]string{
 // of a brand or device. Hiding the key hides every listed field too, because the
 // derived value would give the hidden one away.
 var derivedFields = map[string][]string{
-	"status":             {"original_status", "prev_status"},
+	"status":             {"original_status", "prev_status", "auto_sale"},
 	"os":                 {"os_version"},
 	"browser":            {"browser_ver"},
 	"brand":              {"device_model"},

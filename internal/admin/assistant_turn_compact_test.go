@@ -203,11 +203,18 @@ func TestAssistantTurnEmptySummaryIsAskedAgain(t *testing.T) {
 
 // TestAssistantTurnEmptySummaryGoesOnWhenItFits checks that two empty summaries in a row do not end
 // a turn whose conversation still fits the input room: the turn goes on without compacting, does
-// not pay for a new summary at every step and ends with its text.
+// not pay for a new summary at every step and ends with its text. The room is above the three long
+// tool steps of this stub and the system prompt with the tool list, so the turn still fits after
+// the empty summary.
 func TestAssistantTurnEmptySummaryGoesOnWhenItFits(t *testing.T) {
 	stub := newAICompactStub(t, 3, "unused")
 	stub.emptyFirst = 1000
-	events, chat, e := aiRunCompactTurn(t, stub, 20)
+	settings := strings.Replace(aiTurnSettings, `"max_steps":3,`, `"max_steps":20,"turn_input_tokens":56000,`, 1)
+	e := newTurnEnv(t, stub.aiStub, settings)
+	chat := e.newChat(t)
+	resp := e.send(t, chat, `{"text":"loop"}`)
+	defer resp.Body.Close()
+	events, _ := readSSE(t, resp.Body)
 	if last := lastEvent(t, events); last.name != "done" {
 		t.Fatalf("events %v", eventNames(events))
 	}

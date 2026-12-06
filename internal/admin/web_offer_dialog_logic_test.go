@@ -31,7 +31,7 @@ const q=(sel,r)=>r&&r.map?r.map[sel]:({value:sel==='[data-oval-name]'?r.n:r.v});
 const tagNew=t=>t.typed;
 const countryCode=raw=>({poland:'pl'})[String(raw).toLowerCase()]||'';
 `
-	runSPANode(t, prelude, []string{"offerTabsHTML", "offerPaneOpen", "offerMacroGroups", "offerValueRowHTML", "offerValuesHTML", "readOfferValues", "offerMacroKey", "offerUrlSplit", "offerUrlHasKey", "appendOfferMacro", "offerMacroUsed", "offerDotClass", "offerStatusHTML", "offerChoice", "readOfferCountries", "braceMacroHTML", "bindMacroOverlay", "offerRowHTML", "offerLimitFields"}, `
+	runSPANode(t, prelude, []string{"offerTabsHTML", "offerPaneOpen", "offerMacroGroups", "offerValueRowHTML", "offerValuesHTML", "readOfferValues", "offerMacroKey", "offerUrlSplit", "offerUrlHasKey", "appendOfferMacro", "offerMacroUsed", "offerDotClass", "offerStatusHTML", "offerChoice", "offerSwitchHTML", "readOfferCountries", "braceMacroHTML", "bindMacroOverlay", "offerRowHTML", "offerLimitFields"}, `
 const bar=offerTabsHTML('values');
 eq([...bar.matchAll(/data-otab="(\w+)"/g)].map(m=>m[1]), ['main','action','settings','values','notes'], 'tab order');
 eq(/data-otab="values" aria-selected="true" tabindex="0" class="on"/.test(bar), true, 'the open tab is marked');

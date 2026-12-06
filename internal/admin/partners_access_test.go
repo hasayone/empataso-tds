@@ -53,6 +53,7 @@ func partnerDriverExtraKeys() []string {
 	keys = append(keys, cellxpertMediaExtra...)
 	keys = append(keys, affiseExtraKeys()...)
 	keys = append(keys, alanbaseExtraKeys...)
+	keys = append(keys, winExtraKeys...)
 	return keys
 }
 
@@ -67,6 +68,7 @@ func TestPartnerMoneyKeysClassified(t *testing.T) {
 		"charge": true, "earning": true,
 		"confirmed_revenue": true, "pending_revenue": true, "declined_revenue": true, "hold_revenue": true,
 		"hold_payout": true, "total_payout": true,
+		"cpa_profit": true, "rs_profit": true,
 	}
 	plain := []string{
 		"clicks", "unique_clicks", "raw", "uniq", "count", "confirmed_count",

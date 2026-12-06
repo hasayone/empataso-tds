@@ -247,3 +247,40 @@ func TestCapLimitRedirectPath(t *testing.T) {
 		t.Fatalf("daily counter after the total limit = %d %v, want 2", n, err)
 	}
 }
+
+// TestOfferCapAutoSaleIsOneUnit checks that a lead and the sale the tracker writes from the offer
+// are one unit of the daily and total limits, a repeat of the lead adds nothing, and a later real
+// sale of the same click adds nothing. A fresh sale of another click still counts.
+func TestOfferCapAutoSaleIsOneUnit(t *testing.T) {
+	ctx := context.Background()
+	offers := offersBook(t, []config.Offer{
+		{ID: "o1", Status: true, URL: "https://offer.example/one", ConvCap: true, ConvCapLimit: 5, ConvTotal: true, ConvTotalLimit: 5},
+	})
+	counters := capCounters(t)
+	if ok, err := counters.SeedOfferTotal(ctx, "o1", 0); err != nil || !ok {
+		t.Fatalf("seed = %v %v", ok, err)
+	}
+	d := &engineDeps{offers: offers, counters: counters}
+	none := [config.MaxSubID]string{}
+	d.followConversion(ctx, store.ConversionResult{
+		Fresh: true, OfferID: "o1", Status: "lead", AutoSale: true, AutoFresh: true, AutoProfit: 10,
+	}, "c1", 10, "lead", none)
+	day, err := counters.OfferConversions(ctx, "o1", "")
+	total, known, err2 := counters.OfferTotal(ctx, "o1")
+	if err != nil || err2 != nil || !known || day != 1 || total != 1 {
+		t.Fatalf("lead and auto-sale: day %d total %d known %v err %v %v, want 1 and 1", day, total, known, err, err2)
+	}
+	d.followConversion(ctx, store.ConversionResult{Fresh: false, OfferID: "o1", Status: "lead"}, "c1", 0, "lead", none)
+	d.followConversion(ctx, store.ConversionResult{Fresh: false, OfferID: "o1", Status: "sale"}, "c1", 25, "sale", none)
+	day, err = counters.OfferConversions(ctx, "o1", "")
+	total, known, err2 = counters.OfferTotal(ctx, "o1")
+	if err != nil || err2 != nil || !known || day != 1 || total != 1 {
+		t.Fatalf("after a repeat and a real sale: day %d total %d known %v err %v %v, want 1 and 1", day, total, known, err, err2)
+	}
+	d.followConversion(ctx, store.ConversionResult{Fresh: true, OfferID: "o1", Status: "sale"}, "c2", 4, "sale", none)
+	day, err = counters.OfferConversions(ctx, "o1", "")
+	total, _, err2 = counters.OfferTotal(ctx, "o1")
+	if err != nil || err2 != nil || day != 2 || total != 2 {
+		t.Fatalf("a fresh sale of another click: day %d total %d err %v %v, want 2 and 2", day, total, err, err2)
+	}
+}

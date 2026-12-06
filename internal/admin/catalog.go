@@ -194,6 +194,7 @@ func trimGroupLabel(s string) string {
 // A value with an empty name is dropped, because it has no macro to stand for.
 // A limit that is off keeps its number, so turning it back on restores the saved
 // count, and drops the old per-limit hand-over offer: the alternative is FallbackID.
+// A model other than cpl clears the auto-sale flag.
 func prepOffer(o *config.Offer) {
 	o.Group = trimGroupLabel(o.Group)
 	o.Action = strings.ToLower(strings.TrimSpace(o.Action))
@@ -214,6 +215,9 @@ func prepOffer(o *config.Offer) {
 	}
 	if !o.ConvTotal {
 		o.ConvTotalOfferID = ""
+	}
+	if o.PayoutKind() != config.PayoutCPL {
+		o.CplAutoSale = false
 	}
 }
 

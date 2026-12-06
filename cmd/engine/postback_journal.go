@@ -145,6 +145,6 @@ func (d *engineDeps) journalIn(r *http.Request, pathKey string, q url.Values, in
 		IP: senderOf(r), Network: res.NetworkID, Method: r.Method, Path: journalPath(r, pathKey),
 		Params:    maskPostbackParams(q, d.pbAuth.secret, d.postbackKey, pathKey),
 		UserAgent: config.LimitBytes(r.UserAgent(), journalMaxUA), CampaignID: res.GroupID,
-		Duplicate: outcome == "ok" && !res.Fresh,
+		Duplicate: outcome == "ok" && !res.Fresh, AutoSale: autoMark(res.AutoSale),
 	})
 }

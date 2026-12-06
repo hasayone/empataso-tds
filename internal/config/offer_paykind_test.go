@@ -26,6 +26,16 @@ func TestOfferPayoutKind(t *testing.T) {
 		if got := o.LeadAsSale(); got != c.lead {
 			t.Errorf("LeadAsSale(%q) = %v, want %v", c.model, got, c.lead)
 		}
+		if o.AutoSale() {
+			t.Errorf("AutoSale(%q) = true, want false without the switch", c.model)
+		}
+	}
+	on := Offer{PayoutModel: "cpl", CplAutoSale: true}
+	if on.LeadAsSale() || !on.AutoSale() {
+		t.Fatalf("cpl with the switch: LeadAsSale %v AutoSale %v, want false true", on.LeadAsSale(), on.AutoSale())
+	}
+	if (Offer{PayoutModel: "cpa", CplAutoSale: true}).AutoSale() {
+		t.Fatal("the switch on a non-cpl offer must not add a sale")
 	}
 }
 

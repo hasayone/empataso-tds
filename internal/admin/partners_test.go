@@ -1221,10 +1221,14 @@ func TestPartnerDriversRoute(t *testing.T) {
 		t.Fatalf("cellxpert %+v", cx)
 	}
 	ab := got["alanbase"]
-	if ab.Title != "Alanbase" || ab.BaseURLMode != baseURLOptional || ab.NeedsLogin || ab.Balance || !ab.Stats || !ab.Conversions || !ab.Offers || len(ab.Sites) != 1 || ab.Sites[0].Host != "firstclasspartners.partner.alanbase.com" {
+	if ab.Title != "Alanbase" || ab.BaseURLMode != baseURLOptional || ab.NeedsLogin || ab.Balance || !ab.Stats || !ab.Conversions || !ab.Offers || len(ab.Sites) != 1 || ab.Sites[0].Host != "firstclasspartners.api.alanbase.com" {
 		t.Fatalf("alanbase %+v", ab)
 	}
-	for _, id := range []string{"vortex", "gambit", "xbet", "growe", "maggico"} {
+	wn := got["1win"]
+	if wn.Title != "1win" || wn.BaseURLMode != "" || wn.NeedsLogin || wn.Balance || !wn.Stats || wn.Conversions || !wn.Offers || len(wn.Sites) != 1 || wn.Sites[0].Host != "1w.run" || wn.Sites[0].Title != "1win.run" {
+		t.Fatalf("1win %+v", wn)
+	}
+	for _, id := range []string{"vortex", "gambit", "xbet", "growe", "maggico", "1win"} {
 		if d := got[id]; d.BaseURLMode != "" {
 			t.Fatalf("%s gained a cabinet url %q", id, d.BaseURLMode)
 		}

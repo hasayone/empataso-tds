@@ -33,6 +33,8 @@ type PostbackLogRow struct {
 	UserAgent  string    `json:"useragent,omitempty"`
 	CampaignID string    `json:"campaign_id,omitempty"`
 	Duplicate  bool      `json:"duplicate,omitempty"`
+	// AutoSale is 1 when this line belongs to a sale the tracker wrote from the offer setting.
+	AutoSale uint8 `json:"auto_sale,omitempty"`
 }
 
 // PostbackLogQuery selects lines of the postback log, newest first.
@@ -65,7 +67,7 @@ const (
 
 // postbackLogDetailCols are the detail columns of postback_log, in insert order.
 // ensureSchema adds them to a table created before they existed.
-var postbackLogDetailCols = []string{"ip", "network_id", "method", "path", "params", "useragent", "campaign_id", "duplicate"}
+var postbackLogDetailCols = []string{"ip", "network_id", "method", "path", "params", "useragent", "campaign_id", "duplicate", "auto_sale"}
 
 // postbackLogDetailSQL adds the detail columns to postback_log. It changes
 // metadata only and is idempotent.
@@ -77,13 +79,22 @@ const postbackLogDetailSQL = `ALTER TABLE postback_log
 	ADD COLUMN IF NOT EXISTS params String DEFAULT '',
 	ADD COLUMN IF NOT EXISTS useragent String DEFAULT '',
 	ADD COLUMN IF NOT EXISTS campaign_id LowCardinality(String) DEFAULT '',
-	ADD COLUMN IF NOT EXISTS duplicate UInt8 DEFAULT 0`
+	ADD COLUMN IF NOT EXISTS duplicate UInt8 DEFAULT 0,
+	ADD COLUMN IF NOT EXISTS auto_sale UInt8 DEFAULT 0`
 
 // postbackLogDedupSQL turns on insert deduplication for the postback log. It
 // changes table metadata only and is idempotent; ensureSchema runs it after the
 // table is created. The window is the number of recent insert blocks the server
 // remembers: a batch is one block and the engine writes a few a second at most.
 const postbackLogDedupSQL = `ALTER TABLE postback_log MODIFY SETTING non_replicated_deduplication_window = 10000`
+
+// strconvAuto is the token text of the auto-sale mark. 0 and 1 stay distinct.
+func strconvAuto(v uint8) string {
+	if v == 0 {
+		return "0"
+	}
+	return "1"
+}
 
 // postbackLogToken returns the idempotency token of a batch of log rows: a hash
 // of every field of every row in order. The same rows always give the same
@@ -108,7 +119,7 @@ func postbackLogToken(rows []PostbackLogRow) string {
 			dup = "1"
 		}
 		for _, s := range []string{r.Subid, r.Status, r.Outcome, r.Direction,
-			r.IP, r.Network, r.Method, r.Path, r.Params, r.UserAgent, r.CampaignID, dup} {
+			r.IP, r.Network, r.Method, r.Path, r.Params, r.UserAgent, r.CampaignID, dup, strconvAuto(r.AutoSale)} {
 			binary.BigEndian.PutUint64(num[:], uint64(len(s)))
 			h.Write(num[:])
 			h.Write([]byte(s))
@@ -162,7 +173,7 @@ func (c *CH) InsertPostbackLog(ctx context.Context, rows []PostbackLogRow) error
 			if r.Duplicate {
 				dup = 1
 			}
-			vals = append(vals, r.IP, r.Network, r.Method, r.Path, r.Params, r.UserAgent, r.CampaignID, dup)
+			vals = append(vals, r.IP, r.Network, r.Method, r.Path, r.Params, r.UserAgent, r.CampaignID, dup, r.AutoSale)
 		}
 		if err := batch.Append(vals...); err != nil {
 			_ = batch.Abort()
@@ -249,7 +260,7 @@ func (c *CH) PostbackLog(ctx context.Context, q PostbackLogQuery) ([]PostbackLog
 		dest := []any{&row.Ts, &row.Subid, &row.Status, &row.Payout, &row.Outcome, &row.Direction}
 		var dup uint8
 		if detail {
-			dest = append(dest, &row.IP, &row.Network, &row.Method, &row.Path, &row.Params, &row.UserAgent, &row.CampaignID, &dup)
+			dest = append(dest, &row.IP, &row.Network, &row.Method, &row.Path, &row.Params, &row.UserAgent, &row.CampaignID, &dup, &row.AutoSale)
 		}
 		if err := rows.Scan(dest...); err != nil {
 			return nil, err

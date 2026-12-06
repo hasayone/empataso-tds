@@ -225,3 +225,17 @@ func TestPrepOfferDropsEmptyValueNames(t *testing.T) {
 		t.Fatalf("limit number dropped with the limit off: %d", o.ConvCapLimit)
 	}
 }
+
+// TestPrepOfferClearsAutoSaleOffCPL checks that the auto-sale flag stays only on a cpl offer.
+func TestPrepOfferClearsAutoSaleOffCPL(t *testing.T) {
+	cpl := config.Offer{PayoutModel: "cpl", CplAutoSale: true}
+	prepOffer(&cpl)
+	if !cpl.CplAutoSale {
+		t.Fatal("cpl lost the auto-sale flag")
+	}
+	cpa := config.Offer{PayoutModel: "cpa", CplAutoSale: true}
+	prepOffer(&cpa)
+	if cpa.CplAutoSale {
+		t.Fatal("cpa kept the auto-sale flag")
+	}
+}

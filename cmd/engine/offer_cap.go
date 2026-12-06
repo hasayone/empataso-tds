@@ -118,12 +118,14 @@ func (d *engineDeps) seedOfferTotal(id string) {
 // noteOfferCap counts a stored conversion toward the limits of its offer.
 // res is what the store reported and status is the postback status. Only the
 // first arrival of a lead or sale for the click counts: a repeated postback,
-// a rejection and a click without an offer add nothing. Every offer is counted
-// by day, so a limit switched on during the day sees the conversions made before it.
+// a rejection, a click without an offer and a sale the tracker wrote from the
+// offer setting (LogAuto) add nothing. A later real sale of that click is not
+// a new pair, so it adds nothing either. Every offer is counted by day, so a
+// limit switched on during the day sees the conversions made before it.
 // The total counter of an offer counts only once it has been seeded from the store.
 // A Redis failure is logged and ignored.
 func (d *engineDeps) noteOfferCap(ctx context.Context, res store.ConversionResult, status string) {
-	if d == nil || d.counters == nil || d.offers == nil || !res.Fresh || res.OfferID == "" {
+	if d == nil || d.counters == nil || d.offers == nil || !res.Fresh || res.OfferID == "" || res.LogAuto {
 		return
 	}
 	switch strings.ToLower(strings.TrimSpace(status)) {

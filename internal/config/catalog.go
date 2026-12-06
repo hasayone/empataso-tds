@@ -60,6 +60,9 @@ type Offer struct {
 	// from the payout parameter of the postback, and Payout in PayoutCurrency is
 	// the reserve for a postback that has none.
 	PayoutParam bool `json:"payout_param,omitempty"`
+	// CplAutoSale, on a cpl offer, keeps a lead and also writes a sale from the
+	// tracker. Off, and any model other than cpl, leave a lead to be stored as a sale.
+	CplAutoSale bool `json:"cpl_auto_sale,omitempty"`
 	// Values are the named values of the offer. The engine puts the encoded value
 	// in place of {offer_value:name} in the offer URL.
 	Values []OfferValue `json:"values,omitempty"`
@@ -71,6 +74,7 @@ type Offer struct {
 	// ConvCap turns the daily conversion limit on. ConvCapLimit is its number N:
 	// once N leads and sales have been written for the offer in the current day
 	// of CapTZ, the offer hands the click to FallbackID until the next day there.
+	// A sale the tracker wrote from the offer is not one of them.
 	ConvCap      bool `json:"conv_cap,omitempty"`
 	ConvCapLimit int  `json:"conv_cap_limit,omitempty"`
 	// ConvCapOfferID is a hand-over offer saved before the single alternative.
@@ -78,6 +82,7 @@ type Offer struct {
 	ConvCapOfferID string `json:"conv_cap_offer_id,omitempty"`
 	// ConvTotal turns the total conversion limit on. ConvTotalLimit is its number N: once the
 	// offer has N leads and sales over all time, a click goes to FallbackID.
+	// A sale the tracker wrote from the offer is not one of them.
 	ConvTotal      bool `json:"conv_total,omitempty"`
 	ConvTotalLimit int  `json:"conv_total_limit,omitempty"`
 	// ConvTotalOfferID is a hand-over offer saved before the single alternative.
@@ -291,9 +296,15 @@ func (o Offer) PayoutKind() string {
 }
 
 // LeadAsSale reports whether a lead postback of this offer is recorded as a sale.
-// It is true only for cpl. It does not fail.
+// It is true only for cpl when CplAutoSale is off. It does not fail.
 func (o Offer) LeadAsSale() bool {
-	return o.PayoutKind() == PayoutCPL
+	return o.PayoutKind() == PayoutCPL && !o.CplAutoSale
+}
+
+// AutoSale reports whether a lead of this offer also stores a sale written by the tracker.
+// It is true only for cpl with CplAutoSale on. It does not fail.
+func (o Offer) AutoSale() bool {
+	return o.PayoutKind() == PayoutCPL && o.CplAutoSale
 }
 
 // ClickRevenue is the payout a click of this offer earns at once.

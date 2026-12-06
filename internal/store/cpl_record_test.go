@@ -13,6 +13,8 @@ import (
 // memConvRow is one conversion row kept by memConvConn.
 type memConvRow struct {
 	cid, status, original string
+	profit                float64
+	auto                  uint8
 	ts                    time.Time
 }
 
@@ -91,6 +93,14 @@ func (c *memConvConn) QueryRow(_ context.Context, query string, args ...any) dri
 			return memConvRowAnswer{scan: func(...any) error { return sql.ErrNoRows }}
 		}
 		return memConvRowAnswer{scan: func(dest ...any) error { *(dest[0].(*string)) = best.status; return nil }}
+	case strings.Contains(query, "startsWith(status, 'sale:')"):
+		n := 0
+		for _, r := range c.rows {
+			if r.cid == args[0] && (r.status == "sale" || strings.HasPrefix(r.status, "sale:")) {
+				n++
+			}
+		}
+		return countAnswer(n)
 	case strings.Contains(query, "SELECT count() FROM conversions WHERE cid = ? AND status = ?"):
 		n := 0
 		for _, r := range c.rows {
@@ -122,6 +132,10 @@ func (b *memConvBatch) Append(v ...any) error {
 			r.status = v[i].(string)
 		case "original_status":
 			r.original = v[i].(string)
+		case "profit":
+			r.profit = v[i].(float64)
+		case "auto_sale":
+			r.auto = v[i].(uint8)
 		}
 	}
 	b.conn.rows = append(b.conn.rows, r)
@@ -144,7 +158,7 @@ func (c *memConvConn) PrepareBatch(_ context.Context, query string, _ ...driver.
 func newMemConvCH(offer string) (*CH, *memConvConn) {
 	conn := &memConvConn{offer: offer}
 	return &CH{
-		conn: conn, limits: testLimits(), clickCols: true, extConv: true,
+		conn: conn, limits: testLimits(), clickCols: true, extConv: true, autoConv: true,
 		originColumnReader: func() (map[string]map[string]bool, error) { return map[string]map[string]bool{}, nil },
 	}, conn
 }
@@ -160,10 +174,46 @@ func (c *memConvConn) statuses(cid string) []string {
 	return out
 }
 
+// foldedProfit is the payout a report would sum after ReplacingMergeTree keeps the newest row of each status.
+func (c *memConvConn) foldedProfit(cid string) float64 {
+	latest := map[string]memConvRow{}
+	for _, r := range c.rows {
+		if r.cid != cid {
+			continue
+		}
+		prev, ok := latest[r.status]
+		if !ok || !r.ts.Before(prev.ts) {
+			latest[r.status] = r
+		}
+	}
+	var sum float64
+	for _, r := range latest {
+		sum += r.profit
+	}
+	return sum
+}
+
+func autoSaleFor(offer string) func(string) bool {
+	return func(id string) bool { return id == offer }
+}
+
 var cplAt = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 
 func leadAsSaleFor(offer string) func(string) bool {
 	return func(id string) bool { return id == offer }
+}
+
+// TestRecordConversionKeepsSentStatusText checks that a status the network sent
+// with its own capitals stays in original_status after the stored status is normalized.
+func TestRecordConversionKeepsSentStatusText(t *testing.T) {
+	c, conn := newMemConvCH("o1")
+	res, err := c.RecordConversion(context.Background(), PostbackIn{CID: "c1", Status: "Approved", Profit: 3, At: cplAt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != "approved" || len(conn.rows) != 1 || conn.rows[0].status != "approved" || conn.rows[0].original != "Approved" {
+		t.Fatalf("row %+v result %+v, want status approved and original Approved", conn.rows, res)
+	}
 }
 
 func TestLeadAsSaleRewrite(t *testing.T) {
@@ -314,5 +364,136 @@ func TestRecordConversionCPLUpsellKeepsSaleTID(t *testing.T) {
 	}
 	if got := conn.statuses("c1"); len(got) != 2 || got[0] != "sale" || got[1] != "sale:t2" {
 		t.Fatalf("statuses = %v, want sale then sale:t2 (the tid is stored lower-cased)", got)
+	}
+}
+
+func TestRecordConversionAutoSaleWritesLeadAndSale(t *testing.T) {
+	c, conn := newMemConvCH("o1")
+	res, err := c.RecordConversion(context.Background(), PostbackIn{
+		CID: "c1", Status: "lead", Profit: 10, Original: "Registration", At: cplAt, OfferAutoSale: autoSaleFor("o1"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.AutoSale || !res.AutoFresh || res.Status != "lead" || res.Profit != 10 || res.AutoProfit != 10 {
+		t.Fatalf("result = %+v, want a fresh lead and a sale of 10", res)
+	}
+	if got := conn.statuses("c1"); len(got) != 2 || got[0] != "lead" || got[1] != "sale" {
+		t.Fatalf("statuses = %v, want lead then sale", got)
+	}
+	lead, sale := conn.rows[0], conn.rows[1]
+	if lead.profit != 0 || lead.auto != 0 || sale.profit != 10 || sale.auto != 1 || sale.original != "lead" {
+		t.Fatalf("rows = %+v, want a zero lead and a marked sale of 10 with original lead", conn.rows)
+	}
+	if conn.foldedProfit("c1") != 10 {
+		t.Fatalf("report profit = %v, want 10 once", conn.foldedProfit("c1"))
+	}
+}
+
+func TestRecordConversionAutoSaleZeroIsOneRow(t *testing.T) {
+	c, conn := newMemConvCH("o1")
+	res, err := c.RecordConversion(context.Background(), PostbackIn{
+		CID: "c1", Status: "lead", Profit: 0, At: cplAt, OfferAutoSale: autoSaleFor("o1"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.AutoSale || res.Status != "lead" || len(conn.statuses("c1")) != 1 {
+		t.Fatalf("result %+v statuses %v, want one lead and no sale", res, conn.statuses("c1"))
+	}
+}
+
+func TestRecordConversionAutoSaleOffIsOneSale(t *testing.T) {
+	c, conn := newMemConvCH("o1")
+	res, err := c.RecordConversion(context.Background(), PostbackIn{
+		CID: "c1", Status: "lead", Profit: 10, At: cplAt, LeadAsSale: leadAsSaleFor("o1"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.AutoSale || res.Status != "sale" || len(conn.rows) != 1 || conn.rows[0].profit != 10 || conn.foldedProfit("c1") != 10 {
+		t.Fatalf("off = %+v rows %+v, want one sale of 10", res, conn.rows)
+	}
+}
+
+func TestRecordConversionAutoSaleRepeatDoesNotDouble(t *testing.T) {
+	c, conn := newMemConvCH("o1")
+	ctx := context.Background()
+	in := PostbackIn{CID: "c1", Status: "lead", Profit: 10, At: cplAt, OfferAutoSale: autoSaleFor("o1")}
+	if _, err := c.RecordConversion(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	in.At = cplAt.Add(time.Minute)
+	in.Profit = 40
+	again, err := c.RecordConversion(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.AutoSale || again.Fresh {
+		t.Fatalf("repeat = %+v, want no second sale", again)
+	}
+	sales := 0
+	for _, r := range conn.rows {
+		if r.status == "sale" {
+			sales++
+			if r.auto != 1 || r.profit != 10 {
+				t.Fatalf("sale row = %+v, want the first marked sale of 10", r)
+			}
+		}
+	}
+	if sales != 1 || conn.foldedProfit("c1") != 10 {
+		t.Fatalf("sales %d profit %v rows %+v, want one sale and 10", sales, conn.foldedProfit("c1"), conn.rows)
+	}
+}
+
+func TestRecordConversionAutoSaleThenRealSaleCountsOnce(t *testing.T) {
+	c, conn := newMemConvCH("o1")
+	ctx := context.Background()
+	rules := func(in PostbackIn) PostbackIn {
+		in.OfferAutoSale = autoSaleFor("o1")
+		return in
+	}
+	if _, err := c.RecordConversion(ctx, rules(PostbackIn{CID: "c1", Status: "lead", Profit: 10, At: cplAt})); err != nil {
+		t.Fatal(err)
+	}
+	sale, err := c.RecordConversion(ctx, rules(PostbackIn{CID: "c1", Status: "sale", Profit: 25, At: cplAt.Add(time.Minute)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sale.AutoSale || sale.Fresh || sale.Status != "sale" || sale.Profit != 25 {
+		t.Fatalf("real sale = %+v, want a repeat sale of 25", sale)
+	}
+	if conn.foldedProfit("c1") != 25 {
+		t.Fatalf("report profit = %v rows %+v, want 25 once", conn.foldedProfit("c1"), conn.rows)
+	}
+}
+
+func TestRecordConversionAutoSaleLegacyStaysLead(t *testing.T) {
+	c, conn := newMemConvCH("o1")
+	res, err := c.RecordConversion(context.Background(), PostbackIn{
+		CID: "c1", Status: "lead", Profit: 10, At: cplAt, Legacy: true, OfferAutoSale: autoSaleFor("o1"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.AutoSale || res.Status != "lead" || len(conn.rows) != 1 || conn.rows[0].profit != 10 {
+		t.Fatalf("legacy = %+v rows %+v, want one lead of 10", res, conn.rows)
+	}
+}
+
+func TestAutoSaleColumn(t *testing.T) {
+	body := alterSQL("conversions", waveAuto)
+	if body != "ADD COLUMN IF NOT EXISTS auto_sale UInt8 DEFAULT 0" {
+		t.Fatalf("alter %q", body)
+	}
+	if alterSQL("events", waveAuto) != "" {
+		t.Fatal("events must not gain auto_sale")
+	}
+	with := conversionUnion(false, false, false, conversionLateWaves{auto: true}, false, false)
+	if !strings.Contains(with, "toUInt8(0) AS auto_sale") || !strings.Contains(with, "auto_sale FROM conversions") {
+		t.Fatalf("journal union dropped auto_sale: %s", with)
+	}
+	if without := conversionUnion(true, true, true, conversionLateWaves{}, false, false); strings.Contains(without, "auto_sale") {
+		t.Fatal("a report union must not name auto_sale")
 	}
 }

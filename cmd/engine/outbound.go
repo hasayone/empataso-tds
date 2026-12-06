@@ -30,6 +30,8 @@ type outboundJob struct {
 	RootCID string  `json:"root_cid,omitempty"`
 	Status  string  `json:"status"`
 	Payout  float64 `json:"payout"`
+	// Auto marks a sale the tracker wrote from the offer setting.
+	Auto bool `json:"auto,omitempty"`
 
 	seg logbuf.Segment
 }
@@ -57,6 +59,14 @@ func (d *engineDeps) sourceOf(grp *config.Group) (*config.TrafficSource, bool) {
 }
 
 // fireOutbound queues the campaign templates that match status.
+// mark is false: the line in the postback log is an ordinary template.
+// It is fireOutboundMark.
+func (d *engineDeps) fireOutbound(groupID, cid, rootCID string, profit float64, status string, subs [config.MaxSubID]string) bool {
+	return d.fireOutboundMark(groupID, cid, rootCID, profit, status, subs, false)
+}
+
+// fireOutboundMark queues the campaign templates that match status.
+// mark sets the auto-sale flag on each job, so the postback log can show it.
 // subs are the sub ids of the postback query, for the macros of the templates.
 // Local postbacks and ids from the s2s catalog are both included.
 // A missing catalog id counts as a match that was not queued.
@@ -64,7 +74,7 @@ func (d *engineDeps) sourceOf(grp *config.Group) (*config.TrafficSource, bool) {
 // from disk; without one, or when the disk refuses it, the job goes into the
 // channel, and a full channel drops it so the inbound pixel is never blocked.
 // It reports false only when a matching template existed and none was queued.
-func (d *engineDeps) fireOutbound(groupID, cid, rootCID string, profit float64, status string, subs [config.MaxSubID]string) bool {
+func (d *engineDeps) fireOutboundMark(groupID, cid, rootCID string, profit float64, status string, subs [config.MaxSubID]string, mark bool) bool {
 	if d == nil || d.outbound == nil || d.groups == nil || groupID == "" {
 		return true
 	}
@@ -89,7 +99,7 @@ func (d *engineDeps) fireOutbound(groupID, cid, rootCID string, profit float64, 
 			URL: render.Expand(pb.URL, render.MacroDeps{
 				CID: cid, RootCID: rootCID, Status: status, Payout: payout, SubIDs: subs,
 			}),
-			CID: cid, RootCID: rootCID, Status: status, Payout: profit,
+			CID: cid, RootCID: rootCID, Status: status, Payout: profit, Auto: mark,
 		}
 		if d.enqueueOutbound(job) {
 			queued++
@@ -122,7 +132,7 @@ func (d *engineDeps) enqueueOutbound(job outboundJob) bool {
 		return true
 	default:
 		d.stats.outbound.dropped.Add(1)
-		d.notePostback(job.CID, job.Status, "dropped", "out", job.Payout)
+		d.noteOut(job, "dropped")
 		if d.log != nil {
 			d.log.Warn("outbound postback dropped", "cid", job.CID)
 		}
@@ -302,13 +312,13 @@ func (d *engineDeps) sendOutbound(client *http.Client, job outboundJob) bool {
 	}
 	if !outboundURLAllowed(job.URL) {
 		d.stats.outbound.failed.Add(1)
-		d.notePostback(job.CID, job.Status, "error", "out", job.Payout)
+		d.noteOut(job, "error")
 		return true
 	}
 	req, err := http.NewRequest(job.Method, job.URL, nil)
 	if err != nil {
 		d.stats.outbound.failed.Add(1)
-		d.notePostback(job.CID, job.Status, "error", "out", job.Payout)
+		d.noteOut(job, "error")
 		if d.log != nil {
 			d.log.Warn("outbound postback skipped", "err", err)
 		}
@@ -318,7 +328,7 @@ func (d *engineDeps) sendOutbound(client *http.Client, job outboundJob) bool {
 	if err != nil {
 		d.stats.outbound.failed.Add(1)
 		if errors.Is(err, security.ErrPrivateAddr) {
-			d.notePostback(job.CID, job.Status, "blocked", "out", job.Payout)
+			d.noteOut(job, "blocked")
 			if d.log != nil {
 				host := job.URL
 				if u, e := url.Parse(job.URL); e == nil {
@@ -328,7 +338,7 @@ func (d *engineDeps) sendOutbound(client *http.Client, job outboundJob) bool {
 			}
 			return true
 		}
-		d.notePostback(job.CID, job.Status, "error", "out", job.Payout)
+		d.noteOut(job, "error")
 		if d.log != nil {
 			d.log.Warn("outbound postback failed", "err", err)
 		}
@@ -337,7 +347,7 @@ func (d *engineDeps) sendOutbound(client *http.Client, job outboundJob) bool {
 	_ = resp.Body.Close()
 	if resp.StatusCode >= 500 {
 		d.stats.outbound.failed.Add(1)
-		d.notePostback(job.CID, job.Status, strconv.Itoa(resp.StatusCode), "out", job.Payout)
+		d.noteOut(job, strconv.Itoa(resp.StatusCode))
 		if d.log != nil {
 			d.log.Warn("outbound postback rejected", "status", resp.StatusCode)
 		}
@@ -345,14 +355,14 @@ func (d *engineDeps) sendOutbound(client *http.Client, job outboundJob) bool {
 	}
 	if resp.StatusCode >= 400 {
 		d.stats.outbound.failed.Add(1)
-		d.notePostback(job.CID, job.Status, strconv.Itoa(resp.StatusCode), "out", job.Payout)
+		d.noteOut(job, strconv.Itoa(resp.StatusCode))
 		if d.log != nil {
 			d.log.Warn("outbound postback rejected", "status", resp.StatusCode)
 		}
 		return true
 	}
 	d.stats.outbound.sent.Add(1)
-	d.notePostback(job.CID, job.Status, strconv.Itoa(resp.StatusCode), "out", job.Payout)
+	d.noteOut(job, strconv.Itoa(resp.StatusCode))
 	return true
 }
 

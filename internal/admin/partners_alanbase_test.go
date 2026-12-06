@@ -45,12 +45,20 @@ func TestAlanbaseSpecAndOrigin(t *testing.T) {
 	}
 	spec := d.Spec()
 	if spec.Title != "Alanbase" || spec.Auth != AuthHeader || spec.NeedsLogin || spec.Balance || !spec.Stats || !spec.Conversions || !spec.Offers ||
-		len(spec.Sites) != 1 || spec.Sites[0].ID != "fcp-latam" || spec.Sites[0].Host != "firstclasspartners.partner.alanbase.com" || spec.BaseURLMode != baseURLOptional {
+		len(spec.Sites) != 1 || spec.Sites[0].ID != "fcp-latam" || spec.Sites[0].Host != "firstclasspartners.api.alanbase.com" || spec.BaseURLMode != baseURLOptional {
 		t.Fatalf("spec %+v", spec)
 	}
 	scheme, host, err := (alanbaseDriver{}).origin(Creds{BaseURL: "https://Partner.Example/"})
 	if err != nil || scheme != "https" || host != "partner.example" {
 		t.Fatalf("origin %s %s %v", scheme, host, err)
+	}
+	scheme, host, err = (alanbaseDriver{}).origin(Creds{Site: "fcp-latam"})
+	if err != nil || scheme != "https" || host != "firstclasspartners.api.alanbase.com" {
+		t.Fatalf("site origin %s %s %v", scheme, host, err)
+	}
+	scheme, host, err = (alanbaseDriver{}).origin(Creds{BaseURL: "https://FirstClassPartners.Partner.Alanbase.com"})
+	if err != nil || scheme != "https" || host != "firstclasspartners.api.alanbase.com" {
+		t.Fatalf("panel origin %s %s %v", scheme, host, err)
 	}
 	if _, err = (alanbaseDriver{}).FetchBalance(context.Background(), alanbaseCreds); !errors.Is(err, ErrNoMethod) {
 		t.Fatalf("balance %v", err)

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -45,6 +46,12 @@ type PostbackIn struct {
 	// (the cpl payout type). A nil function means it does not. The old /?pb=
 	// pixel (Legacy) never asks it.
 	LeadAsSale func(offerID string) bool
+	// OfferAutoSale reports whether the offer keeps a lead and also writes a
+	// sale from the tracker. A nil function means it does not. Legacy never asks it.
+	OfferAutoSale func(offerID string) bool
+	// CoreSale marks the sale row the tracker writes from the offer setting.
+	// It is stored as auto_sale when that column is ready. It does not change the status.
+	CoreSale bool
 }
 
 // ConversionResult is what RecordConversion reports about a stored conversion.
@@ -70,8 +77,16 @@ type ConversionResult struct {
 	OfferID string
 	// Profit is the payout the row was written with. ProfitFromOffer is true
 	// when that payout is the reserve of the offer and not the postback's.
+	// When AutoSale is set, Profit is the amount on that sale; the lead row stores 0.
 	Profit          float64
 	ProfitFromOffer bool
+	// AutoSale is true when this lead also stored a sale written by the tracker.
+	// AutoFresh is true when that sale pair is new. AutoProfit is the amount on it.
+	// LogAuto asks the outbound journal to mark the line; the store leaves it false.
+	AutoSale   bool
+	AutoFresh  bool
+	AutoProfit float64
+	LogAuto    bool
 }
 
 // SettlePayout decides the payout a conversion is written with.
@@ -120,7 +135,8 @@ func (c *CH) RecordConversion(ctx context.Context, in PostbackIn) (ConversionRes
 	if err != nil {
 		return ConversionResult{}, err
 	}
-	if normalStatus(in.Status) == "lead" && !in.Legacy && snap.offer != "" && in.LeadAsSale != nil && in.LeadAsSale(snap.offer) {
+	autoOn := normalStatus(in.Status) == "lead" && !in.Legacy && snap.offer != "" && in.OfferAutoSale != nil && in.OfferAutoSale(snap.offer)
+	if !autoOn && normalStatus(in.Status) == "lead" && !in.Legacy && snap.offer != "" && in.LeadAsSale != nil && in.LeadAsSale(snap.offer) {
 		hasLead, err := c.leadStored(ctx, in.CID)
 		if err != nil {
 			return ConversionResult{}, err
@@ -128,8 +144,25 @@ func (c *CH) RecordConversion(ctx context.Context, in PostbackIn) (ConversionRes
 		in = leadAsSale(in, hasLead)
 	}
 	status := normalStatus(in.Status)
-	var fromOffer bool
-	in.Profit, fromOffer = SettlePayout(in, snap.offer)
+	settled, fromOffer := SettlePayout(in, snap.offer)
+	in.Profit = settled
+	var wroteAuto, autoFresh bool
+	var autoProfit float64
+	if autoOn {
+		hasSale, err := c.saleAnyStored(ctx, in.CID)
+		if err != nil {
+			return ConversionResult{}, err
+		}
+		if hasSale || payoutCounts(settled) {
+			in.Profit = 0
+		}
+		if !hasSale && payoutCounts(settled) {
+			wroteAuto = true
+			autoProfit = settled
+		} else {
+			fromOffer = false
+		}
+	}
 	prev := ""
 	if c.extConv {
 		prev, err = c.prevStatus(ctx, in.CID, status, in.At)
@@ -166,11 +199,62 @@ func (c *CH) RecordConversion(ctx context.Context, in PostbackIn) (ConversionRes
 		}
 	}
 	writeIn := in
+	if writeIn.Original == "" {
+		writeIn.Original = in.Status
+	}
 	writeIn.Status = stored
 	if err := c.writeConversion(ctx, snap, writeIn, prev); err != nil {
 		return ConversionResult{}, err
 	}
-	return ConversionResult{GroupID: snap.gid, Fresh: fresh, Status: status, RootCID: snap.rootCID, NetworkID: snap.network, OfferID: snap.offer, Profit: in.Profit, ProfitFromOffer: fromOffer}, nil
+	if wroteAuto {
+		autoFresh, err = c.writeAutoSale(ctx, snap, in, autoProfit)
+		if err != nil {
+			return ConversionResult{}, err
+		}
+	}
+	profit, reported := in.Profit, fromOffer
+	if wroteAuto {
+		profit = autoProfit
+	}
+	return ConversionResult{
+		GroupID: snap.gid, Fresh: fresh, Status: status, RootCID: snap.rootCID,
+		NetworkID: snap.network, OfferID: snap.offer, Profit: profit, ProfitFromOffer: reported,
+		AutoSale: wroteAuto, AutoFresh: autoFresh, AutoProfit: autoProfit,
+	}, nil
+}
+
+// payoutCounts reports whether amount is a payout the auto-sale should carry.
+// Zero, NaN and an infinity do not. It does not fail.
+func payoutCounts(amount float64) bool {
+	return amount != 0 && !math.IsNaN(amount) && !math.IsInf(amount, 0)
+}
+
+// writeAutoSale stores the sale the tracker adds for a lead.
+// snap is the click. lead is the lead postback already written, with profit 0.
+// amount is the payout of the sale. The sale keeps the lead's click, tid and time,
+// stores original status lead, profit amount, no deposit, and CoreSale set.
+// It returns whether the sale pair is new. A lookup or insert error is returned.
+func (c *CH) writeAutoSale(ctx context.Context, snap clickSnap, lead PostbackIn, amount float64) (bool, error) {
+	sale := lead
+	sale.Status = "sale"
+	sale.Original = "lead"
+	sale.Profit = amount
+	sale.DepSum = 0
+	sale.PayoutAbsent = false
+	sale.CoreSale = true
+	prev := ""
+	if c.extConv {
+		var err error
+		prev, err = c.prevStatus(ctx, sale.CID, "sale", sale.At)
+		if err != nil {
+			return false, err
+		}
+	}
+	earlier, err := c.pairSeenBefore(ctx, sale.CID, "sale", sale.At)
+	if err != nil {
+		return false, err
+	}
+	return !earlier, c.writeConversion(ctx, snap, sale, prev)
 }
 
 // leadAsSale turns a lead postback of a cpl offer into a sale.
@@ -196,6 +280,17 @@ func leadAsSale(in PostbackIn, hasLead bool) PostbackIn {
 func (c *CH) leadStored(ctx context.Context, cid string) (bool, error) {
 	var n uint64
 	if err := c.conn.QueryRow(ctx, `SELECT count() FROM conversions WHERE cid = ? AND status = 'lead'`, cid).Scan(&n); err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+// saleAnyStored reports whether any sale of the click is stored, including sale:<tid>.
+// ctx bounds the query and cid is the click id. A scan error is returned.
+// The lookup omits FINAL: one physical row is enough.
+func (c *CH) saleAnyStored(ctx context.Context, cid string) (bool, error) {
+	var n uint64
+	if err := c.conn.QueryRow(ctx, `SELECT count() FROM conversions WHERE cid = ? AND (status = 'sale' OR startsWith(status, 'sale:'))`, cid).Scan(&n); err != nil {
 		return false, err
 	}
 	return n > 0, nil
@@ -549,6 +644,14 @@ func (c *CH) writeConversion(ctx context.Context, snap clickSnap, in PostbackIn,
 		cols += ", device_model"
 		row = append(row, snap.deviceModel)
 	}
+	if c.autoConv {
+		var mark uint8
+		if in.CoreSale {
+			mark = 1
+		}
+		cols += ", auto_sale"
+		row = append(row, mark)
+	}
 	if c.depsumConv {
 		cols += ", depsum"
 		row = append(row, in.DepSum)
@@ -683,4 +786,7 @@ type PostbackRow struct {
 	// PayoutKind is the payout type (CPA, CPC or CPL) of the offer in the catalog at the time of
 	// the request. The store leaves it empty; the admin fills it. Empty without an offer.
 	PayoutKind string `json:"payout_kind,omitempty"`
+	// AutoSale is 1 when the tracker wrote this sale from the offer setting.
+	// 0 is omitted. The original status of that sale is lead.
+	AutoSale uint8 `json:"auto_sale,omitempty"`
 }

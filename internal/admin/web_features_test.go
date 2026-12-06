@@ -642,8 +642,10 @@ func TestSpaHiddenForRole(t *testing.T) {
 	if offers == "" {
 		t.Fatal("offer form payout switch not found")
 	}
-	must(t, html, "${payHidden?'':`<input id=\"opayout\"", "payout fields are left out when hidden")
+	must(t, html, "${payHidden?'':offerPayoutControls(", "payout fields are left out when hidden")
+	must(t, html, "${payHidden?'':`<div class=\"fld\" id=\"oauto-fld\"", "the auto-sale switch is left out when hidden")
 	must(t, html, "if(!payHidden){", "payout is sent only when it was shown")
+	must(t, spaBetween(html, "if(!payHidden){", "if(id) await call"), "body.cpl_auto_sale=", "auto-sale is sent only when the money fields were shown")
 	mustNot(t, html, "payout:payRaw>0?payRaw:0, payout_currency:q('#ocur',box).value, payout_param", "payout is not part of the fixed body")
 	must(t, spaFunctionLine(html, "renderPerf"), "shown('revenue'", "the performance table drops a hidden revenue column")
 	must(t, spaFunctionLine(html, "recentRowHTML"), "dashRows('recent')", "recent clicks take their columns from the dashboard set")

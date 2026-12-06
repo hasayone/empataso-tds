@@ -48,10 +48,12 @@ type postbackOriginSnap struct {
 	rootConv     bool
 }
 
-// conversionLateWaves selects optional conversion attribution columns.
+// conversionLateWaves selects optional conversion columns added after the base table.
 type conversionLateWaves struct {
 	origin bool
 	root   bool
+	// auto selects auto_sale, the mark of a sale the tracker wrote from the offer.
+	auto bool
 }
 
 // postbackPage is one paginated conversion-journal SELECT with shared match SQL.
@@ -199,7 +201,7 @@ func (c *CH) postbackMatch(ctx context.Context, q PostbackQuery, originConv, roo
 	where += extra
 	args = append(args, extraArgs...)
 	where += voidedConfirmedSQL("cid", "status")
-	from := conversionUnion(c.clickCols, c.extConv, c.modelConv, conversionLateWaves{origin: originConv, root: rootConv}, c.subConv, c.depsumConv)
+	from := conversionUnion(c.clickCols, c.extConv, c.modelConv, conversionLateWaves{origin: originConv, root: rootConv, auto: c.autoConv}, c.subConv, c.depsumConv)
 	var tot PostbackTotals
 	var n uint64
 	if err := c.conn.QueryRow(ctx, "SELECT "+postbackSumSelect(c.depsumConv)+" FROM ("+from+") WHERE "+where, args...).Scan(&tot.Profit, &tot.DepSum, &n); err != nil {
@@ -418,6 +420,8 @@ func postbackExtPtr(p *PostbackRow, col string) any {
 		return &p.DepSum
 	case "dep2sum":
 		return &p.Dep2Sum
+	case "auto_sale":
+		return &p.AutoSale
 	default:
 		return new(string)
 	}
@@ -477,7 +481,7 @@ func convLogExtraCols(click, ext, model bool, late conversionLateWaves, sub, dep
 // originConv and rootConv select their late schema waves. It does not fail.
 func (c *CH) postbackColumns(originConv, rootConv bool) (sel string, extraCols []string) {
 	sel = "ts, group_name, stream_name, domain, page, device, country, city, profit, cid, status"
-	extraCols = convLogExtraCols(c.clickCols, c.extConv, c.modelConv, conversionLateWaves{origin: originConv, root: rootConv}, c.subConv, c.depsumConv)
+	extraCols = convLogExtraCols(c.clickCols, c.extConv, c.modelConv, conversionLateWaves{origin: originConv, root: rootConv, auto: c.autoConv}, c.subConv, c.depsumConv)
 	if len(extraCols) > 0 {
 		sel += ", " + strings.Join(extraCols, ", ")
 	}
@@ -505,13 +509,14 @@ func conversionFrom(click, ext bool) string {
 // click adds the click-wave columns, ext the ext-wave columns and model the
 // device_model column. origin adds origin_group_name and origin_group_id.
 // root adds root_cid, origin_stream_name and origin_keyword.
+// auto adds auto_sale. Report callers leave it off, so their SQL stays the same.
 // The postbacks branch uses typed stand-ins so the union lines up.
 // All flags false keep the original two-column status shape.
 func conversionUnion(click, ext, model bool, late conversionLateWaves, sub, dep bool) string {
 	base := `ts, domain, page, device, operator, country, city, profit, group_name, stream_name, cid`
 	post := `SELECT ` + base + `, '' AS status`
 	conv := `SELECT ` + base + `, status`
-	if click || ext || model || late.origin || late.root || sub || dep {
+	if click || ext || model || late.origin || late.root || late.auto || sub || dep {
 		stubs, cols := convExtra(click, ext, model, late, sub, dep)
 		if stubs != "" {
 			post += ", " + stubs
@@ -561,6 +566,10 @@ func convExtra(click, ext, model bool, late conversionLateWaves, sub, dep bool) 
 			}
 		case waveDep:
 			if !dep {
+				continue
+			}
+		case waveAuto:
+			if !late.auto {
 				continue
 			}
 		default:

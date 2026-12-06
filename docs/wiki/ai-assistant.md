@@ -130,7 +130,7 @@
 
 - Тело записи клиент не присылает: при применении сервер берёт сохранённое предложение. Патч содержит только изменённые поля из белого списка ресурса; `id`, `created_by`, `board_id` и `num` менять нельзя.
 - Поля по ресурсам:
-  - оффер: `name`, `url`, `status`, `local`, `network_id`, `group`, `countries`, `payout_model`, `payout`, `payout_currency`, `payout_param`;
+  - оффер: `name`, `url`, `status`, `local`, `network_id`, `group`, `countries`, `payout_model`, `payout`, `payout_currency`, `payout_param`, `cpl_auto_sale`;
   - лендинг: `name`, `url`, `status`, `local`, `entry`, `group`;
   - партнёрская сеть: `name`, `status`, `postback_url`, `offer_param`, `offer_query`, `group`;
   - источник трафика: `name`, `parameters`, `group`;

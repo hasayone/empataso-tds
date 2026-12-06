@@ -45,6 +45,9 @@ type CH struct {
 	// the column only after ensureSchema has seen it, otherwise the insert or
 	// select fails. It is not the payout column.
 	depsumConv bool
+	// autoConv: conversions carry auto_sale. Writes and the journal name the
+	// column only after ensureSchema has seen it.
+	autoConv bool
 	// stepEvents: events carry step (0 first step, 1 the /offer step). Writes
 	// name the column, and campaign unique counts filter on it, only after
 	// ensureSchema has seen it.

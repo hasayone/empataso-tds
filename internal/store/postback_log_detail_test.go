@@ -28,11 +28,11 @@ func TestInsertPostbackLogDetailColumns(t *testing.T) {
 	if err := c.InsertPostbackLog(context.Background(), []PostbackLogRow{row}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(conn.queries[0], "ip, network_id, method, path, params, useragent, campaign_id, duplicate") {
+	if !strings.Contains(conn.queries[0], "ip, network_id, method, path, params, useragent, campaign_id, duplicate, auto_sale") {
 		t.Fatalf("statement %s", conn.queries[0])
 	}
 	got := conn.batch.rows[0]
-	want := []any{"203.0.113.5", "net1", "GET", "/postback", "key=%2A%2A%2A&subid=c1", "curl/8", "g1", uint8(1)}
+	want := []any{"203.0.113.5", "net1", "GET", "/postback", "key=%2A%2A%2A&subid=c1", "curl/8", "g1", uint8(1), uint8(0)}
 	if !reflect.DeepEqual(got[6:], want) {
 		t.Fatalf("detail values %v, want %v", got[6:], want)
 	}
@@ -52,6 +52,7 @@ func TestPostbackLogTokenCoversDetail(t *testing.T) {
 		"useragent": func(r *PostbackLogRow) { r.UserAgent = "x" },
 		"campaign":  func(r *PostbackLogRow) { r.CampaignID = "g" },
 		"duplicate": func(r *PostbackLogRow) { r.Duplicate = true },
+		"auto":      func(r *PostbackLogRow) { r.AutoSale = 1 },
 	} {
 		row := base
 		mutate(&row)
