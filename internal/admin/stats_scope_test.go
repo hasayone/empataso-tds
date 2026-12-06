@@ -92,7 +92,8 @@ func (scopeKeys) Open(group, _ string, _ bool) (io.ReadCloser, int64, error) {
 
 func scopeCampaigns() []config.Group {
 	return []config.Group{
-		{ID: "c1", Name: "one", Folder: "promo", Status: true, Redirect: "stop"},
+		{ID: "c1", Name: "one", Folder: "promo", Status: true, Redirect: "stop", SourceID: "src",
+			Streams: []config.Stream{{Name: "desk"}}},
 		{ID: "c2", Name: "two", Status: true, Redirect: "stop"},
 		{ID: "c3", Name: "three", Status: true, Redirect: "stop"},
 	}
@@ -407,6 +408,75 @@ func TestSpendScopeAndCostHidden(t *testing.T) {
 	resp.Body.Close()
 	if len(list) != 2 {
 		t.Fatalf("root spend len %d", len(list))
+	}
+}
+
+func TestSpendHiddenPostKeepsFile(t *testing.T) {
+	dir := t.TempDir()
+	spendPath := filepath.Join(dir, "spend.json")
+	raw := []byte("[\n  {\n    \"id\": \"1\",\n    \"group_id\": \"c1\",\n    \"cents\": 100,\n    \"currency\": \"USD\"\n  }\n]\n")
+	if err := os.WriteFile(spendPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, srv := scopeServer(t, &recStats{}, spendPath)
+	body := map[string]any{
+		"group_id": "c1", "zone": "UTC", "from": "2026-12-01T00:00", "to": "2026-12-02T00:00",
+		"amount": "1.00", "currency": "USD", "target": "stream", "target_id": "desk", "tags": []string{"facebook"},
+	}
+	reader := newClient(t)
+	_, csrf := login(t, reader, srv.URL, "reader", "secret3")
+	resp := csrfDo(t, reader, http.MethodPost, srv.URL+"/api/spend", csrf, body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("hidden cost %d", resp.StatusCode)
+	}
+	got, err := os.ReadFile(spendPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(raw) {
+		t.Fatalf("hidden cost rewrote the file:\n%s", got)
+	}
+	root := newClient(t)
+	_, csrf = login(t, root, srv.URL, "admin", "p@ss")
+	bad := map[string]any{
+		"group_id": "c1", "zone": "UTC", "from": "2026-12-01T00:00", "to": "2026-12-02T00:00",
+		"amount": "1.00", "currency": "USD", "target": "offer", "target_id": "o1",
+	}
+	resp = csrfDo(t, root, http.MethodPost, srv.URL+"/api/spend", csrf, bad)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invented target %d", resp.StatusCode)
+	}
+	got, err = os.ReadFile(spendPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(raw) {
+		t.Fatalf("rejected target rewrote the file:\n%s", got)
+	}
+	resp = csrfDo(t, root, http.MethodPost, srv.URL+"/api/spend", csrf, body)
+	var saved config.SpendEntry
+	if err := json.NewDecoder(resp.Body).Decode(&saved); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated || saved.Target != "stream" || saved.TargetID != "desk" || len(saved.Tags) != 1 || saved.Tags[0] != "facebook" {
+		t.Fatalf("saved %+v status %d", saved, resp.StatusCode)
+	}
+	if len(saved.Buckets) != 1 || saved.Buckets[0].Stream != "desk" || !saved.Buckets[0].Unallocated {
+		t.Fatalf("stream with no clicks %+v", saved.Buckets)
+	}
+	got, err = os.ReadFile(spendPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list []config.SpendEntry
+	if err := json.Unmarshal(got, &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].ID != "1" || list[0].Cents != 100 || list[0].Target != "" || list[0].Tags != nil {
+		t.Fatalf("old row %+v", list)
 	}
 }
 

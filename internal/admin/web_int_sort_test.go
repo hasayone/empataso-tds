@@ -30,6 +30,7 @@ const window={};
 const document={addEventListener:(type,fn)=>{if(type==='click') clickHandler=fn}};
 `)
 	for _, name := range []string{"intStatusTone", "intStatusPill", "intSortHead", "intSortOrder", "intSortBind",
+		"curKey", "curSign", "moneyUnits", "moneyText", "partnerStatAmount",
 		"partnerStatsSheet", "partnerStatsTable", "partnerConvSheet", "partnerConvTable", "partnerOffTable", "checkerPreviewHTML"} {
 		fn := spaFunctionLine(html, name)
 		if fn == "" {
@@ -75,7 +76,16 @@ has(offers, '<span class="pill warn">approval</span>', 'approval offer is amber'
 if (offers.includes('pill ok">approval') || offers.includes('pill warn">active')) { failed++; console.log('FAIL active and approval share a class'); }
 
 // statistics, conversions and checker preview
-has(partnerStatsTable([{date: '2026-12-01', currency: 'USD', profit: '5'}]), 'data-isort', 'stats headers are sortable');
+const usd = partnerStatsTable([{date: '2026-12-01', currency: 'USD', profit: '5'}]);
+has(usd, 'data-isort', 'stats headers are sortable');
+has(usd, '5.00 $', 'USD profit is grouped money with a dollar sign');
+has(usd, 'T:pt.col.currency', 'a row that names a currency keeps the currency column');
+const bare = partnerStatsTable([{date: '2026-11-30', currency: '', profit: '11768.06', extra: {loss_total_sum: '12944.449999999999', visits: '2687', difference: '20625.239999999998'}}]);
+has(bare, '11,768.06', 'profit without a currency still has two fraction digits');
+has(bare, '12,944.45', 'a float tail rounds to two fraction digits');
+has(bare, '20,625.24', 'the other float tail rounds to two fraction digits');
+has(bare, '>2687<', 'a count is not turned into money');
+if (bare.includes('T:pt.col.currency') || bare.includes(' $') || bare.includes('USD')) { failed++; console.log('FAIL an empty currency is not invented and the blank column is omitted'); }
 const conv = partnerConvTable([{id: 1, status: 'approved', created_at: '2026-12-01'}, {id: 2, status: 'rejected', created_at: '2026-12-02'}]);
 has(conv, 'data-isort', 'conversion headers are sortable');
 has(conv, '<span class="pill ok">approved</span>', 'approved conversion is green');
@@ -125,7 +135,7 @@ func TestIntegrationTablesWiring(t *testing.T) {
 	off := spaFunctionLine(html, "partnerOffTable")
 	must(t, off, "intSortHead('pt-off-'+i,h,i===0)", "offers headers sort, ID as a number column")
 	must(t, off, "intStatusPill(r.status)", "offers status is a pill")
-	must(t, spaFunctionLine(html, "partnerStatsTable"), "intSortHead('pt-stat-'+i,h,i>1)", "statistics headers sort")
+	must(t, spaFunctionLine(html, "partnerStatsTable"), "intSortHead('pt-stat-'+i,h,i>(hasCur?1:0))", "statistics headers sort, and the amount columns stay on the right")
 	conv := spaFunctionLine(html, "partnerConvTable")
 	must(t, conv, "intSortHead('pt-conv-'+i,h)", "conversion headers sort")
 	must(t, conv, "intStatusPill(c)", "conversion status is a pill")

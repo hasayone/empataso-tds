@@ -687,6 +687,24 @@ func spaFunctionLine(html, name string) string {
 	return rest[:end]
 }
 
+// TestSpendAssignTab checks the cost dialog assignment, labels and the expense report.
+// The report adds cents by currency. It is not the performance summary and it does not add percents.
+func TestSpendAssignTab(t *testing.T) {
+	html := spaSource()
+	dlg := spaFunctionLine(html, "spendDialog")
+	for _, want := range []string{
+		`name="sp-target"`, `data-sp-tab="stats"`, `tagField('sp-tags'`,
+		`target, target_id, tags`,
+	} {
+		must(t, dlg, want, "cost dialog assignment")
+	}
+	must(t, spaFunctionLine(html, "spendRowHTML"), "spendAssignText", "a stream or source shows on the saved row")
+	stats := spaFunctionLine(html, "spendStatsTotal")
+	mustNot(t, stats, "PERF", "the expense total is not the performance summary")
+	mustNot(t, stats, "roi", "the expense total does not add percents")
+	must(t, stats, "e.cents", "the expense total adds the stored cents")
+}
+
 // TestCalloutRowGap checks that a button row right under a callout with no bottom margin gets a gap,
 // and that the postbacks popup puts its lead and sale buttons in such a row.
 func TestCalloutRowGap(t *testing.T) {
@@ -950,7 +968,7 @@ func TestClickCostInSpend(t *testing.T) {
 		t.Fatal("periodSpendBy, campaignCostOnly, foldCost or annotateChart not found")
 	}
 	must(t, period, "clickCostBy(", "period spend includes click prices")
-	must(t, camp, "clickCostBy(", "campaign cost includes click prices")
+	must(t, camp, "clickCostByRows(", "campaign cost includes click prices from the campaign index")
 	must(t, fold, "clickCostBy(", "folded cost includes click prices")
 	must(t, chart, "p.cost", "chart buckets add point cost")
 	must(t, html, "'money.nocost':'No cost recorded: set the price parameter on the campaign or add a cost entry'", "english no-cost hint")
@@ -1185,9 +1203,12 @@ func TestPeriodPopoverOkOnFieldRow(t *testing.T) {
 	must(t, row, `id="range-b"`, "end field is in the row")
 	must(t, row, `tr('spend.from')`, "start label stays above its field")
 	must(t, row, `tr('spend.to')`, "end label stays above its field")
+	must(t, row, `class="fld range-tz"`, "statistics timezone sits in the same row")
+	must(t, row, `tr('settings.tz')`, "timezone label is the statistics zone")
+	must(t, row, `id="range-tz"`, "timezone control is in the row")
 	mustNot(t, row, `<div class="row">`, "OK is not a row under the fields")
 	if strings.Count(row, `<div class="fld">`) != 2 {
-		t.Error("the range row must hold exactly the Start and End fields")
+		t.Error("the range row must hold the Start and End fields beside the timezone")
 	}
 	must(t, html, `.rangepop .rangerow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;min-width:0;max-width:100%}`, "OK aligns to the bottom of the fields and the row may wrap")
 	must(t, html, `.rangepop .rangerow>button{flex:none;height:32px;margin-left:auto}`, "OK matches the field height and stays on the right")
@@ -1199,6 +1220,36 @@ func TestPeriodPopoverOkOnFieldRow(t *testing.T) {
 	must(t, ktRow, `id="kt-from"`, "Keitaro start field is in the same row")
 	must(t, ktRow, `id="kt-to"`, "Keitaro end field is in the same row")
 	mustNot(t, ktRow, `<div class="row">`, "Keitaro OK is not a row under the fields")
+}
+
+// TestPeriodPopoverTimeInterval checks the date/time segment and how a time range is filled.
+// Time mode takes start and end from the header period, with a clock. Chips on that tab fill the open interval.
+// t is the test handle. It returns nothing and fails when the segment, the seed or the narrow wrap is missing.
+func TestPeriodPopoverTimeInterval(t *testing.T) {
+	html := spaSource()
+	mode := spaBetween(html, `class="lm-seg" id="range-mode"`, `id="range-custom"`)
+	must(t, mode, `class="lm-seg"`, "the date/time switch is the upsell segment")
+	must(t, mode, `role="radiogroup"`, "the segment is a radiogroup")
+	must(t, mode, `role="radio" data-range-mode="dates"`, "date interval is one button")
+	must(t, mode, `role="radio" data-range-mode="times"`, "time interval is the other button")
+	must(t, mode, `tr('period.dates')`, "date interval keeps its label")
+	must(t, mode, `tr('period.times')`, "time interval keeps its label")
+	if strings.Count(mode, `role="radio"`) != 2 {
+		t.Error("the segment has two buttons")
+	}
+	tabs := spaFunctionLine(html, "paintPeriodTabs")
+	must(t, tabs, `id!=='dates'&&id!=='times'`, "chips are the presets, not the two intervals")
+	must(t, tabs, `data-period="${id}"`, "chips still use the period ids")
+	must(t, tabs, `seedRangeFields(RANGE.id, id)`, "a chip on the open interval fills that interval")
+	must(t, tabs, `applyRange(id)`, "a chip still applies a preset when the interval is closed")
+	seed := spaFunctionLine(html, "seedRangeFields")
+	must(t, seed, `rangeSeed(preset||RANGE_HOLD`, "the fill starts from the header period or the chip")
+	must(t, seed, `times?a.h:'00'`, "a time range writes the clock")
+	must(t, seed, `periodSpan('today'`, "an empty span falls back to today")
+	bind := spaFunctionLine(html, "dpBindRange")
+	must(t, bind, `seedRangeFields(id, RANGE_FILL)`, "the calendar cannot leave the fields empty")
+	must(t, html, `@container periodpop (max-width:420px)`, "a narrow popover wraps the row")
+	must(t, html, `.rangepop .rangerow>.fld.range-tz{flex:1.2 1 12em;min-width:min(100%,12em)}`, "the timezone shares the row until the popover is narrow")
 }
 
 // TestNavExportAndCampaignTable — icon nav, HTML export, period label, campaign table.

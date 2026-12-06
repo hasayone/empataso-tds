@@ -537,9 +537,10 @@ func winRat(text string) (*big.Rat, bool) {
 	return new(big.Rat).SetString(strings.TrimSpace(text))
 }
 
-// winMoney writes r as a decimal text with at most eight digits and no trailing zeros.
+// winMoney writes r as a decimal text with two fraction digits and no trailing zeros.
+// Two digits drop the binary tail a JSON number such as 20625.239999999998 would keep.
 func winMoney(r *big.Rat) string {
-	text := r.FloatString(8)
+	text := r.FloatString(2)
 	text = strings.TrimRight(strings.TrimRight(text, "0"), ".")
 	if text == "" || text == "-0" {
 		return "0"

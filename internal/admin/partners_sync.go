@@ -10,6 +10,7 @@ import (
 // partnerSyncOne reads what the driver of network id can return and stores one snapshot.
 // Balance and offers run on every sync; statistics and conversions use the rolling seven-day
 // window and refresh at most once per UTC day. ErrPartnerAuth stops immediately with auth_error.
+// LGaming also probes each cabinet key here, at most once per 30 days. There is no second poller.
 func (s *Server) partnerSyncOne(ctx context.Context, id string) {
 	p := &s.partners
 	p.mu.RLock()
@@ -41,6 +42,15 @@ func (s *Server) partnerSyncOne(ctx context.Context, id string) {
 		balanceTried  bool
 		balanceFailed error
 	)
+	if set.DriverID == lgamingID {
+		probedOK, stop := s.lgamingRefreshKeys(ctx, id, set, d, now, prev)
+		if stop {
+			return
+		}
+		if probedOK {
+			gotOK = true
+		}
+	}
 
 	if spec.Balance && set.showBalance() {
 		balanceTried = true
@@ -91,6 +101,9 @@ func (s *Server) partnerSyncOne(ctx context.Context, id string) {
 			return
 		}
 		if errors.Is(err, ErrPartnerAuth) {
+			if set.DriverID == lgamingID {
+				s.partnerMarkKey(id, "", set.Token, time.Time{}, true)
+			}
 			s.partnerSyncFinish(id, set, now, partnerAuthSnap(prev, now, err, set.Token))
 			return
 		}
@@ -101,6 +114,9 @@ func (s *Server) partnerSyncOne(ctx context.Context, id string) {
 			snap.WeekStats = stats
 			snap.WeekSynced = todayKey
 			gotOK = true
+			if set.DriverID == lgamingID {
+				s.partnerMarkKey(id, "", set.Token, now, false)
+			}
 		}
 	}
 	if runWeek && spec.Conversions {

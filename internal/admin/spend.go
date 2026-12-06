@@ -17,14 +17,17 @@ import (
 var spendMu sync.Mutex
 
 type spendBody struct {
-	GroupID     string `json:"group_id"`
-	Zone        string `json:"zone"`
-	From        string `json:"from"`
-	To          string `json:"to"`
-	Amount      string `json:"amount"`
-	Currency    string `json:"currency"`
-	Unique      bool   `json:"unique"`
-	IncludeBots bool   `json:"include_bots"`
+	GroupID     string   `json:"group_id"`
+	Zone        string   `json:"zone"`
+	From        string   `json:"from"`
+	To          string   `json:"to"`
+	Amount      string   `json:"amount"`
+	Currency    string   `json:"currency"`
+	Unique      bool     `json:"unique"`
+	IncludeBots bool     `json:"include_bots"`
+	Target      string   `json:"target"`
+	TargetID    string   `json:"target_id"`
+	Tags        []string `json:"tags"`
 }
 
 func (s *Server) handleSpendList(w http.ResponseWriter, r *http.Request) {
@@ -85,6 +88,21 @@ func (s *Server) handleSpendCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	group, ok, err := s.spendGroup(r.Context(), entry.GroupID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "groups error")
+		return
+	}
+	if !ok {
+		writeErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	target, targetID, msg := config.SpendTarget(group, body.Target, body.TargetID)
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	entry.Target, entry.TargetID = target, targetID
 	var weights []config.SpendWeight
 	if s.cfg.Stats != nil {
 		rows, err := s.cfg.Stats.ClickBuckets(r.Context(), entry.GroupID, entry.From, entry.To, body.IncludeBots)
@@ -98,7 +116,8 @@ func (s *Server) handleSpendCreate(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
-	entry.Buckets = config.Allocate(entry.Cents, weights, entry.Unique)
+	weights = config.NarrowSpend(weights, entry.Target, entry.TargetID)
+	entry.Buckets = config.StampSpendStream(config.Allocate(entry.Cents, weights, entry.Unique), entry.Target, entry.TargetID)
 	spendMu.Lock()
 	defer spendMu.Unlock()
 	list, err := readSpend(s.cfg.SpendPath)
@@ -247,10 +266,33 @@ func buildSpend(body spendBody, now time.Time) (config.SpendEntry, string) {
 	if !config.AllowedCurrency(cur) {
 		return config.SpendEntry{}, "unknown currency"
 	}
+	tags, err := config.CleanSpendTags(body.Tags)
+	if err != nil {
+		return config.SpendEntry{}, err.Error()
+	}
 	return config.SpendEntry{
 		GroupID: body.GroupID, Zone: loc.String(), From: from.UTC(), To: to.UTC(),
-		Cents: cents, Currency: cur, Unique: body.Unique,
+		Cents: cents, Currency: cur, Unique: body.Unique, Tags: tags,
 	}, ""
+}
+
+// spendGroup returns the campaign with this id from the stored list.
+// id is the campaign id. ok is false when the campaign is not there.
+// A list error is returned as-is. A nil store reports the campaign as missing.
+func (s *Server) spendGroup(ctx context.Context, id string) (config.Group, bool, error) {
+	if s.cfg.Groups == nil {
+		return config.Group{}, false, nil
+	}
+	groups, err := s.cfg.Groups.List(ctx)
+	if err != nil {
+		return config.Group{}, false, err
+	}
+	for _, g := range groups {
+		if g.ID == id {
+			return g, true, nil
+		}
+	}
+	return config.Group{}, false, nil
 }
 
 func parseLocal(raw string, loc *time.Location) (time.Time, error) {

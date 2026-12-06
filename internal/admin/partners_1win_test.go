@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -429,6 +430,27 @@ func TestWinCallsAreGated(t *testing.T) {
 	}
 	if winLimit.limit != winRateMax || winLimit.window != winRateWindow || winRateMax >= 10 || winRateWindow != 15*time.Second {
 		t.Fatalf("production gate %d per %v", winLimit.limit, winLimit.window)
+	}
+}
+
+// TestWinMoneyRoundsFloatTail checks that a JSON number with a binary tail is stored with two fraction digits.
+func TestWinMoneyRoundsFloatTail(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"20625.239999999998", "20625.24"},
+		{"12944.449999999999", "12944.45"},
+		{"11768.06", "11768.06"},
+		{"-48.33999999999833", "-48.34"},
+		{"16", "16"},
+		{"7.10", "7.1"},
+	}
+	for _, c := range cases {
+		r, ok := new(big.Rat).SetString(c.in)
+		if !ok {
+			t.Fatalf("not a number %s", c.in)
+		}
+		if got := winMoney(r); got != c.want {
+			t.Fatalf("%s -> %s, want %s", c.in, got, c.want)
+		}
 	}
 }
 

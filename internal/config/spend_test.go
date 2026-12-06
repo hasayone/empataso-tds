@@ -1,6 +1,8 @@
 package config
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -53,5 +55,86 @@ func TestSpendWindow(t *testing.T) {
 	}
 	if !SpendCovers(a, b, a, c) {
 		t.Fatal("contained entry excluded")
+	}
+}
+
+func TestSpendTargetAndTags(t *testing.T) {
+	g := Group{
+		ID: "c1", SourceID: "src",
+		Streams: []Stream{{Name: "desktop"}, {Name: "mobile"}},
+	}
+	if target, id, msg := SpendTarget(g, "", "desktop"); msg != "" || target != "" || id != "" {
+		t.Fatalf("empty target %+v %q %q", target, id, msg)
+	}
+	if target, id, msg := SpendTarget(g, "campaign", "src"); msg != "" || target != "" || id != "" {
+		t.Fatalf("campaign target %+v %q %q", target, id, msg)
+	}
+	target, id, msg := SpendTarget(g, "stream", "mobile")
+	if msg != "" || target != SpendOnStream || id != "mobile" {
+		t.Fatalf("stream %+v %q %q", target, id, msg)
+	}
+	if _, _, msg := SpendTarget(g, "stream", "other"); msg != "unknown stream" {
+		t.Fatalf("missing stream %q", msg)
+	}
+	target, id, msg = SpendTarget(g, "source", "src")
+	if msg != "" || target != SpendOnSource || id != "src" {
+		t.Fatalf("source %+v %q %q", target, id, msg)
+	}
+	if _, _, msg := SpendTarget(g, "source", "other"); msg != "unknown source" {
+		t.Fatalf("foreign source %q", msg)
+	}
+	if _, _, msg := SpendTarget(Group{ID: "c2"}, "source", "src"); msg != "unknown source" {
+		t.Fatalf("campaign without a source %q", msg)
+	}
+	if _, _, msg := SpendTarget(g, "offer", "1"); msg != "bad target" {
+		t.Fatalf("new level %q", msg)
+	}
+	tags, err := CleanSpendTags([]string{"  Facebook ", "facebook", "", "Google"})
+	if err != nil || len(tags) != 2 || tags[0] != "Facebook" || tags[1] != "Google" {
+		t.Fatalf("tags %v %v", tags, err)
+	}
+	if _, err := CleanSpendTags([]string{strings.Repeat("я", maxSpendTagRunes+1)}); err == nil {
+		t.Fatal("long tag accepted")
+	}
+	many := make([]string, maxSpendTags+1)
+	for i := range many {
+		many[i] = strings.Repeat("t", i+1)
+	}
+	if _, err := CleanSpendTags(many); err == nil {
+		t.Fatal("too many tags accepted")
+	}
+	weights := []SpendWeight{
+		{Stream: "desktop", OfferID: "o1", Hits: 1},
+		{Stream: "mobile", OfferID: "o2", Hits: 3},
+	}
+	kept := NarrowSpend(weights, SpendOnStream, "mobile")
+	if len(kept) != 1 || kept[0].OfferID != "o2" {
+		t.Fatalf("narrow %v", kept)
+	}
+	if all := NarrowSpend(weights, SpendOnSource, "src"); len(all) != 2 {
+		t.Fatalf("source keeps the campaign split %v", all)
+	}
+	parts := Allocate(100, kept, false)
+	if len(parts) != 1 || parts[0].Cents != 100 || parts[0].Stream != "mobile" {
+		t.Fatalf("stream split %v", parts)
+	}
+	stamped := StampSpendStream(Allocate(50, nil, false), SpendOnStream, "desktop")
+	if len(stamped) != 1 || !stamped[0].Unallocated || stamped[0].Stream != "desktop" || stamped[0].Cents != 50 {
+		t.Fatalf("unallocated stream %v", stamped)
+	}
+	raw := []byte(`{"id":"1","group_id":"c1","cents":100,"currency":"USD","unique":false,"buckets":[{"stream":"a","cents":100}]}`)
+	var old SpendEntry
+	if err := json.Unmarshal(raw, &old); err != nil {
+		t.Fatal(err)
+	}
+	if old.Target != "" || old.TargetID != "" || old.Tags != nil || old.Cents != 100 {
+		t.Fatalf("old record %+v", old)
+	}
+	out, err := json.Marshal(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "target") || strings.Contains(string(out), "tags") {
+		t.Fatalf("old record gained fields %s", out)
 	}
 }

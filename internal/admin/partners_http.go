@@ -224,6 +224,10 @@ func mergePartner(cur partnerSettings, body partnerPut) (next partnerSettings, m
 		return cur, "driver_id required for token"
 	}
 	next.Cabinets = cabs
+	if driverChanged || siteChanged || baseChanged || next.Token != cur.Token {
+		next.KeyCheckedAt = time.Time{}
+		next.KeyExpired = false
+	}
 	return next, ""
 }
 
@@ -330,6 +334,10 @@ func mergePartnerCabinets(next partnerSettings, cur []partnerCabinet, body *[]pa
 		}
 		if spec.NeedsLogin && strings.TrimSpace(cab.Login) == "" {
 			return nil, "login is not valid"
+		}
+		if !has || cab.Token != prev.Token {
+			cab.KeyCheckedAt = time.Time{}
+			cab.KeyExpired = false
 		}
 		seen[id] = true
 		used[id] = true

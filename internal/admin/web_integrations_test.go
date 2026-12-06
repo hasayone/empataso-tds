@@ -871,6 +871,12 @@ func TestPartnersPanelCloseReady(t *testing.T) {
 	for _, id := range []string{"cellxpert", "alanbase", "vortex", "gambit", "xbet", "growe", "maggico", "fame"} {
 		mustNot(t, key, id, "no invented key page for "+id)
 	}
+	must(t, html, "canCab&&!opt.gateTabs?`<div class=\"row wrap\"><button type=\"button\" class=\"primary\" data-pt-save>", "the wide Save stays on the integrations card and is not drawn in the network dialog")
+	must(t, html, "data-pt-keyok", "the key check stays next to the API key")
+	must(t, html, "data-pt-addcab", "the second cabinet button stays")
+	if n := strings.Count(html, "body.login=login.value.trim(); body.login_set=true"); n != 2 {
+		t.Errorf("login is saved from the card Save and from the key check, found %d", n)
+	}
 	must(t, html, `target="_blank" rel="noopener"`, "the key page opens in a new tab")
 	must(t, html, `tr('pt.key.page')`, "the key page label is translated")
 	must(t, html, "function partnerSectionState(rows){", "the Partners tab badge has one function")

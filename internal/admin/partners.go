@@ -288,6 +288,8 @@ const (
 // BaseURL is the cabinet origin for an engine that reads one. Token and Login are secrets and
 // never leave the server. ShowBalance nil means on.
 // Enabled is the integration flag of the network; nil is a record saved before the flag existed.
+// KeyCheckedAt is the last successful LGaming key probe; the zero time means it has not run.
+// KeyExpired is set when that probe got HTTP 401 or 403. The token is left in Token.
 type partnerSettings struct {
 	DriverID     string `json:"driver_id"`
 	Site         string `json:"site,omitempty"`
@@ -295,6 +297,8 @@ type partnerSettings struct {
 	TemplateSlug string `json:"template_slug,omitempty"`
 	Token        string `json:"token,omitempty"`
 	Login        string `json:"login,omitempty"`
+	KeyCheckedAt time.Time `json:"key_checked_at,omitempty"`
+	KeyExpired   bool      `json:"key_expired,omitempty"`
 	ShowBalance  *bool            `json:"show_balance,omitempty"`
 	Enabled      *bool            `json:"enabled,omitempty"`
 	Cabinets     []partnerCabinet `json:"cabinets,omitempty"`
@@ -304,11 +308,14 @@ type partnerSettings struct {
 // The first cabinet stays in the fields of partnerSettings, so a file saved before
 // extra cabinets existed still reads as one cabinet. ID is stable. BaseURL empty means
 // the network origin. Token and Login never leave the server.
+// KeyCheckedAt and KeyExpired are the LGaming key probe of this cabinet. A refusal keeps Token.
 type partnerCabinet struct {
-	ID      string `json:"id"`
-	BaseURL string `json:"base_url,omitempty"`
-	Token   string `json:"token,omitempty"`
-	Login   string `json:"login,omitempty"`
+	ID           string    `json:"id"`
+	BaseURL      string    `json:"base_url,omitempty"`
+	Token        string    `json:"token,omitempty"`
+	Login        string    `json:"login,omitempty"`
+	KeyCheckedAt time.Time `json:"key_checked_at,omitempty"`
+	KeyExpired   bool      `json:"key_expired,omitempty"`
 }
 
 // empty reports whether the record stores nothing.
@@ -445,6 +452,7 @@ type partnerCaps struct {
 // Age is the seconds since the last successful poll, null before the first one. The balance
 // maps are null while there is no data, and when several cabinets have data the maps are the
 // sum by currency. Rates are not part of the maps. No secret is a field.
+// KeyExpired is true when the LGaming key of the first cabinet was refused. The key itself is not a field.
 type partnerRow struct {
 	NetworkID    string             `json:"network_id"`
 	Name         string             `json:"name"`
@@ -459,6 +467,7 @@ type partnerRow struct {
 	ShowBalance  bool               `json:"show_balance"`
 	HasToken     bool               `json:"has_token"`
 	HasLogin     bool               `json:"has_login"`
+	KeyExpired   bool               `json:"key_expired,omitempty"`
 	Status       string             `json:"status"`
 	Age          *int64             `json:"age"`
 	Error        string             `json:"error,omitempty"`
@@ -475,11 +484,13 @@ type partnerRow struct {
 
 // partnerCabinetView is one extra cabinet of a partners row.
 // It holds no secret and no amounts. The summed amounts stay on the row maps.
+// KeyExpired is true when the LGaming key of this cabinet was refused.
 type partnerCabinetView struct {
-	ID       string `json:"id"`
-	BaseURL  string `json:"base_url,omitempty"`
-	HasToken bool   `json:"has_token"`
-	HasLogin bool   `json:"has_login"`
+	ID         string `json:"id"`
+	BaseURL    string `json:"base_url,omitempty"`
+	HasToken   bool   `json:"has_token"`
+	HasLogin   bool   `json:"has_login"`
+	KeyExpired bool   `json:"key_expired,omitempty"`
 }
 
 // partnerCabinetSnap is the last balance of one extra cabinet.
@@ -734,7 +745,7 @@ func (s *Server) partnerRowFor(n config.AffiliateNetwork, now time.Time) partner
 	snap, hasSnap := s.partners.snaps[n.ID]
 	row := partnerRow{
 		NetworkID: n.ID, Name: n.Name, DriverID: set.DriverID, Site: set.Site, BaseURL: set.BaseURL, Enabled: set.enabled(), ShowBalance: set.showBalance(),
-		HasToken: set.Token != "", HasLogin: set.Login != "", TemplateSlug: set.TemplateSlug,
+		HasToken: set.Token != "", HasLogin: set.Login != "", KeyExpired: set.KeyExpired, TemplateSlug: set.TemplateSlug,
 		Status: s.partnerStatus(set, snap, hasSnap, now),
 	}
 	if row.TemplateSlug == "" {
@@ -754,7 +765,7 @@ func (s *Server) partnerRowFor(n config.AffiliateNetwork, now time.Time) partner
 	if len(set.Cabinets) > 0 {
 		row.Cabinets = make([]partnerCabinetView, len(set.Cabinets))
 		for i, c := range set.Cabinets {
-			row.Cabinets[i] = partnerCabinetView{ID: c.ID, BaseURL: c.BaseURL, HasToken: c.Token != "", HasLogin: c.Login != ""}
+			row.Cabinets[i] = partnerCabinetView{ID: c.ID, BaseURL: c.BaseURL, HasToken: c.Token != "", HasLogin: c.Login != "", KeyExpired: c.KeyExpired}
 		}
 	}
 	today := now.UTC().Format("2006-01-02")

@@ -52,6 +52,11 @@ var partnerMoneyKeys = map[string]bool{
 	"visits": false, "new_deposit": false, "deposits_amount": false, "cpa_profit": true, "rs_profit": true,
 	"deposits_sum": true, "loss_total_sum": true, "difference": true,
 	"poker_rake_profit": true, "fantasy_rake_profit": true, "trading_profit": true,
+	// LGaming. The public API has no commission and no currency. totalDeposits and epc are the money columns.
+	// uniqueToRegs and regsToDeposits are rates and are not added.
+	"totalDeposits": true,
+	"unique":        false, "uniqueToRegs": false, "regsToDeposits": false,
+	"approvedDeposits": false, "pendingDeposits": false, "declinedDeposits": false,
 }
 
 // partnerExtraIsMoney reports whether key is a money column of a partner report.

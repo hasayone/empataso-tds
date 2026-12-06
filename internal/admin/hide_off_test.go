@@ -81,6 +81,21 @@ func TestHideOffIndex(t *testing.T) {
 	}
 	mustNot(t, off, "hide_off=1", "the offers page does not hide disabled rows without a button")
 	must(t, spaFunctionLine(html, "ensureFlowList"), "hide_off=1", "the campaigns page asks the index to leave disabled rows out")
+	rows := spaFunctionLine(html, "campaignRows")
+	must(t, rows, "if(FLOW_HIDE && !g.status) return false;", "disabled campaigns drop out of the one filter pass")
+	mustNot(t, rows, "paintFlowCards()", "the filter does not repaint each row")
+	mustNot(t, rows, "render()", "the filter does not rebuild the page")
+	eyeApply := spaFunctionLine(html, "applyFlowHide")
+	if eyeApply == "" {
+		t.Fatal("applyFlowHide not found")
+	}
+	must(t, eyeApply, "paintFlowCards()", "the eye repaints the list once")
+	mustNot(t, eyeApply, "render()", "the eye does not rebuild the page")
+	mustNot(t, eyeApply, "forEach", "the eye does not walk rows")
+	mustNot(t, eyeApply, "for(", "the eye does not walk rows")
+	click := spaBetween(html, "const flowHide=q('#flow-hide');", "const flowGrp")
+	must(t, click, "applyFlowHide()", "the eye click applies the filter")
+	mustNot(t, click, "render()", "the eye click does not call render")
 	collect := spaFunctionLine(html, "collectPageViews")
 	must(t, collect, "out.flows.hide=true", "the campaigns eye is stored with the campaigns page")
 	must(t, collect, "out.offers.hide=true", "the offers eye is stored with the offers page")

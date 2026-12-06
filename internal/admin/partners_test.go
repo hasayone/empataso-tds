@@ -1228,7 +1228,11 @@ func TestPartnerDriversRoute(t *testing.T) {
 	if wn.Title != "1win" || wn.BaseURLMode != "" || wn.NeedsLogin || wn.Balance || !wn.Stats || wn.Conversions || !wn.Offers || len(wn.Sites) != 1 || wn.Sites[0].Host != "1w.run" || wn.Sites[0].Title != "1win.run" {
 		t.Fatalf("1win %+v", wn)
 	}
-	for _, id := range []string{"vortex", "gambit", "xbet", "growe", "maggico", "1win"} {
+	lg := got["lgaming"]
+	if lg.Title != "LGaming" || lg.BaseURLMode != "" || lg.NeedsLogin || lg.Balance || !lg.Stats || lg.Conversions || lg.Offers || len(lg.Sites) != 1 || lg.Sites[0].Host != "lgdevunlock.com" || lg.Sites[0].Title != "Lgaming.com" || lg.Sites[0].ID != "lgaming" {
+		t.Fatalf("lgaming %+v", lg)
+	}
+	for _, id := range []string{"vortex", "gambit", "xbet", "growe", "maggico", "1win", "lgaming"} {
 		if d := got[id]; d.BaseURLMode != "" {
 			t.Fatalf("%s gained a cabinet url %q", id, d.BaseURLMode)
 		}

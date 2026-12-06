@@ -27,8 +27,26 @@ type SpendBucket struct {
 	Unallocated bool   `json:"unallocated,omitempty"`
 }
 
+// Spend targets. Empty and "campaign" sit on the whole campaign.
+// "stream" sits on one stream of that campaign. "source" sits on its traffic source.
+// There is no other level.
+const (
+	SpendOnCampaign = "campaign"
+	SpendOnStream   = "stream"
+	SpendOnSource   = "source"
+)
+
+// maxSpendTags is how many labels one cost may carry.
+const maxSpendTags = 12
+
+// maxSpendTagRunes is the longest label, in runes.
+const maxSpendTagRunes = 32
+
 // SpendEntry is a cost saved for one campaign interval.
 // From and To are a half-open UTC window. The snapshot is not recomputed later.
+// Target is empty for the whole campaign, including a record saved before targets existed.
+// TargetID is the stream name or the traffic source id. Tags are the operator's labels.
+// An empty target, an empty id and no tags are omitted, so an old record stays as it was.
 type SpendEntry struct {
 	ID       string        `json:"id"`
 	GroupID  string        `json:"group_id"`
@@ -39,6 +57,9 @@ type SpendEntry struct {
 	Currency string        `json:"currency"`
 	Unique   bool          `json:"unique"`
 	Buckets  []SpendBucket `json:"buckets"`
+	Target   string        `json:"target,omitempty"`
+	TargetID string        `json:"target_id,omitempty"`
+	Tags     []string      `json:"tags,omitempty"`
 }
 
 // SpendWeight is one click bucket counted at save time.
@@ -171,4 +192,108 @@ func SpendCovers(entryFrom, entryTo, reportFrom, reportTo time.Time) bool {
 // SpendOverlaps reports whether two half-open windows share a moment.
 func SpendOverlaps(aFrom, aTo, bFrom, bTo time.Time) bool {
 	return aFrom.Before(bTo) && bFrom.Before(aTo)
+}
+
+// CleanSpendTags keeps the labels of one cost.
+// raw is what the form sent. Empty and repeated labels (ignoring letter case) are dropped.
+// It returns the labels in order. The error text is for the client: "tag too long" or "too many tags".
+func CleanSpendTags(raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(raw))
+	seen := map[string]bool{}
+	for _, item := range raw {
+		tag := strings.TrimSpace(item)
+		if tag == "" {
+			continue
+		}
+		if len([]rune(tag)) > maxSpendTagRunes {
+			return nil, errors.New("tag too long")
+		}
+		key := strings.ToLower(tag)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, tag)
+		if len(out) > maxSpendTags {
+			return nil, errors.New("too many tags")
+		}
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+// SpendTarget reports where a cost sits on a campaign.
+// g is the campaign. target is "", "campaign", "stream" or "source".
+// id is the stream name or the traffic source id the form sent.
+// An empty target and "campaign" sit on the whole campaign and store no id:
+// that is the same place as a record saved before targets existed.
+// "stream" must name a stream of g. "source" must be g's own traffic source.
+// It returns the stored target (empty for the campaign), the stored id, and a client message.
+// An empty message means the target is valid.
+func SpendTarget(g Group, target, id string) (string, string, string) {
+	target = strings.ToLower(strings.TrimSpace(target))
+	id = strings.TrimSpace(id)
+	switch target {
+	case "", SpendOnCampaign:
+		return "", "", ""
+	case SpendOnStream:
+		if id == "" || !groupHasStream(g, id) {
+			return "", "", "unknown stream"
+		}
+		return SpendOnStream, id, ""
+	case SpendOnSource:
+		src := strings.TrimSpace(g.SourceID)
+		if src == "" || id != src {
+			return "", "", "unknown source"
+		}
+		return SpendOnSource, src, ""
+	default:
+		return "", "", "bad target"
+	}
+}
+
+// groupHasStream reports whether g has a stream with this name.
+func groupHasStream(g Group, name string) bool {
+	for _, st := range g.Streams {
+		if st.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// NarrowSpend keeps the click weights a cost is split across.
+// rows are the click buckets of the campaign window. target and id are the stored assignment.
+// A stream target keeps only that stream. The campaign and the source keep every row:
+// the source is the campaign's own source, and the split stays the campaign split.
+// It returns the weights. It does not return an error.
+func NarrowSpend(rows []SpendWeight, target, id string) []SpendWeight {
+	if target != SpendOnStream {
+		return rows
+	}
+	out := make([]SpendWeight, 0, len(rows))
+	for _, row := range rows {
+		if row.Stream == id {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+// StampSpendStream names the unallocated bucket of a stream target.
+// buckets is the snapshot. target and id are the stored assignment.
+// When the stream had no clicks, the whole amount is one unallocated bucket;
+// the stream name is written on it so the snapshot still says where it sits.
+// Any other snapshot is returned as it is. It does not return an error.
+func StampSpendStream(buckets []SpendBucket, target, id string) []SpendBucket {
+	if target != SpendOnStream || id == "" || len(buckets) != 1 || !buckets[0].Unallocated {
+		return buckets
+	}
+	buckets[0].Stream = id
+	return buckets
 }

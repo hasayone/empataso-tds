@@ -54,6 +54,7 @@ func partnerDriverExtraKeys() []string {
 	keys = append(keys, affiseExtraKeys()...)
 	keys = append(keys, alanbaseExtraKeys...)
 	keys = append(keys, winExtraKeys...)
+	keys = append(keys, lgamingExtraKeys...)
 	return keys
 }
 
@@ -71,12 +72,14 @@ func TestPartnerMoneyKeysClassified(t *testing.T) {
 		"cpa_profit": true, "rs_profit": true,
 		"deposits_sum": true, "loss_total_sum": true, "difference": true,
 		"poker_rake_profit": true, "fantasy_rake_profit": true, "trading_profit": true,
+		"totalDeposits": true,
 	}
 	plain := []string{
 		"clicks", "unique_clicks", "raw", "uniq", "count", "confirmed_count",
 		"FTD", "crClicks", "affiliate", "GEO", "subid", "regs", "direct_link", "Brand",
 		"cv_approved", "holdLeads", "ftd_count", "deposit_count", "Visitors", "total_count",
 		"visits", "new_deposit", "deposits_amount",
+		"unique", "uniqueToRegs", "regsToDeposits", "approvedDeposits", "pendingDeposits", "declinedDeposits",
 	}
 	seen := map[string]struct{}{}
 	for _, key := range partnerDriverExtraKeys() {
