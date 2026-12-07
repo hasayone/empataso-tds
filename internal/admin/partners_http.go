@@ -14,12 +14,25 @@ import (
 	"github.com/hasayone/empataso-tds/internal/config"
 )
 
-// partnerTokenRe is the shape of an accepted partner API key; partnerSlugRe of a network template slug.
+// partnerTokenRe is the shape of an accepted partner API key for every engine except LGaming.
+// partnerSlugRe is the shape of a network template slug. LGaming uses lgamingTokenOK:
+// the cabinet key is an RS256 JWT and does not fit in 512 bytes.
 var (
 	partnerTokenRe = regexp.MustCompile(`^[\x21-\x7e]{1,512}$`)
 	partnerSlugRe  = regexp.MustCompile(`^[a-z0-9-]{0,80}$`)
 	partnerCabIDRe = regexp.MustCompile(`^c[1-9][0-9]{0,3}$`)
 )
+
+// partnerTokenOK reports whether token may be stored for driverID.
+// token is already trimmed. For LGaming it is the result of lgamingToken.
+// LGaming takes a longer printable key, because the cabinet issues an RS256 JWT.
+// It returns false when token is empty or contains a character the engine does not take.
+func partnerTokenOK(driverID, token string) bool {
+	if driverID == lgamingID {
+		return lgamingTokenOK(token)
+	}
+	return partnerTokenRe.MatchString(token)
+}
 
 // registerPartners mounts the partners routes. They sit in the integrations section
 // and carry the cookie flag, so an API key cannot call them. Writing a partner
@@ -183,8 +196,11 @@ func mergePartner(cur partnerSettings, body partnerPut) (next partnerSettings, m
 		}
 	}
 	token := strings.TrimSpace(body.Token)
+	if next.DriverID == lgamingID {
+		token = lgamingToken(token)
+	}
 	if !isKeitaroKeyMask(token) {
-		if !partnerTokenRe.MatchString(token) {
+		if !partnerTokenOK(next.DriverID, token) {
 			return cur, "token is not valid"
 		}
 		next.Token = token
@@ -314,11 +330,14 @@ func mergePartnerCabinets(next partnerSettings, cur []partnerCabinet, body *[]pa
 			}
 		}
 		token := strings.TrimSpace(in.Token)
+		if spec.ID == lgamingID {
+			token = lgamingToken(token)
+		}
 		if isKeitaroKeyMask(token) {
 			if !has || cab.Token == "" {
 				continue
 			}
-		} else if !partnerTokenRe.MatchString(token) {
+		} else if !partnerTokenOK(spec.ID, token) {
 			return nil, "token is not valid"
 		} else {
 			cab.Token = token

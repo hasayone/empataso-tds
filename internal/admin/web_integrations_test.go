@@ -868,8 +868,9 @@ func TestPartnersPanelCloseReady(t *testing.T) {
 	must(t, key, "origin+'/v2/profile/api-key'", "Affise opens the partner panel path")
 	must(t, key, "partnerAffiseApiHost(origin)", "an Affise API host is not the panel")
 	must(t, key, "if(spec.id==='scaleo') return origin;", "Scaleo opens the cabinet origin")
+	must(t, key, "if(spec.id==='gambeat') return 'https://gambeat.network/settings/api-key';", "Gambeat opens its key page")
 	for _, id := range []string{"cellxpert", "alanbase", "vortex", "gambit", "xbet", "growe", "maggico", "fame"} {
-		mustNot(t, key, id, "no invented key page for "+id)
+		mustNot(t, key, "'"+id+"'", "no invented key page for "+id)
 	}
 	must(t, html, "canCab&&!opt.gateTabs?`<div class=\"row wrap\"><button type=\"button\" class=\"primary\" data-pt-save>", "the wide Save stays on the integrations card and is not drawn in the network dialog")
 	must(t, html, "data-pt-keyok", "the key check stays next to the API key")

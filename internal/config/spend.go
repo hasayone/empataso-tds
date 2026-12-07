@@ -36,17 +36,22 @@ const (
 	SpendOnSource   = "source"
 )
 
-// maxSpendTags is how many labels one cost may carry.
+// maxSpendTags is how many labels one older cost may carry.
 const maxSpendTags = 12
 
-// maxSpendTagRunes is the longest label, in runes.
+// maxSpendTagRunes is the longest older label, in runes.
 const maxSpendTagRunes = 32
+
+// maxSpendNoteRunes is the longest note, in runes.
+const maxSpendNoteRunes = 500
 
 // SpendEntry is a cost saved for one campaign interval.
 // From and To are a half-open UTC window. The snapshot is not recomputed later.
 // Target is empty for the whole campaign, including a record saved before targets existed.
-// TargetID is the stream name or the traffic source id. Tags are the operator's labels.
-// An empty target, an empty id and no tags are omitted, so an old record stays as it was.
+// TargetID is the stream name or the traffic source id.
+// Note is the operator's text. Tags are labels stored when the form was a chip list.
+// An empty note is omitted. A new save writes note and does not write tags.
+// A record that only has tags is still read: the screen joins those labels into the note and does not rewrite the file.
 type SpendEntry struct {
 	ID       string        `json:"id"`
 	GroupID  string        `json:"group_id"`
@@ -59,6 +64,7 @@ type SpendEntry struct {
 	Buckets  []SpendBucket `json:"buckets"`
 	Target   string        `json:"target,omitempty"`
 	TargetID string        `json:"target_id,omitempty"`
+	Note     string        `json:"note,omitempty"`
 	Tags     []string      `json:"tags,omitempty"`
 }
 
@@ -194,8 +200,8 @@ func SpendOverlaps(aFrom, aTo, bFrom, bTo time.Time) bool {
 	return aFrom.Before(bTo) && bFrom.Before(aTo)
 }
 
-// CleanSpendTags keeps the labels of one cost.
-// raw is what the form sent. Empty and repeated labels (ignoring letter case) are dropped.
+// CleanSpendTags keeps the labels of one older cost.
+// raw is a chip list still sent in the body. Empty and repeated labels (ignoring letter case) are dropped.
 // It returns the labels in order. The error text is for the client: "tag too long" or "too many tags".
 func CleanSpendTags(raw []string) ([]string, error) {
 	if len(raw) == 0 {
@@ -225,6 +231,60 @@ func CleanSpendTags(raw []string) ([]string, error) {
 		return nil, nil
 	}
 	return out, nil
+}
+
+// CleanSpendNote keeps one note for a cost.
+// raw is the form text. Ends are trimmed and line breaks become spaces.
+// It returns the note. An empty note is an empty string.
+// The error text is for the client: "note too long".
+func CleanSpendNote(raw string) (string, error) {
+	note := strings.TrimSpace(raw)
+	if note == "" {
+		return "", nil
+	}
+	note = strings.TrimSpace(strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(note))
+	if note == "" {
+		return "", nil
+	}
+	if len([]rune(note)) > maxSpendNoteRunes {
+		return "", errors.New("note too long")
+	}
+	return note, nil
+}
+
+// SpendNote is the note written for a new cost.
+// note is the form text. tags are labels from a body that still sends the chip list.
+// A non-empty note is stored as the note. An empty note with labels is stored as those labels joined once.
+// The new record does not keep the label list. It returns the note to write.
+// The error text is for the client.
+func SpendNote(note string, tags []string) (string, error) {
+	cleaned, err := CleanSpendNote(note)
+	if err != nil || cleaned != "" {
+		return cleaned, err
+	}
+	labels, err := CleanSpendTags(tags)
+	if err != nil || len(labels) == 0 {
+		return "", err
+	}
+	return CleanSpendNote(strings.Join(labels, ", "))
+}
+
+// SpendShownNote is the note to show for one stored cost.
+// e is the record as read. A stored note is returned as it is.
+// A record that only has tags is shown as those labels joined once. The file is not rewritten.
+// A record with neither is an empty note. It does not return an error.
+func SpendShownNote(e SpendEntry) string {
+	if note := strings.TrimSpace(e.Note); note != "" {
+		return note
+	}
+	parts := make([]string, 0, len(e.Tags))
+	for _, tag := range e.Tags {
+		tag = strings.TrimSpace(tag)
+		if tag != "" {
+			parts = append(parts, tag)
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // SpendTarget reports where a cost sits on a campaign.

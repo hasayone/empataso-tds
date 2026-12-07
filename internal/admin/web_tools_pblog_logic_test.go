@@ -15,16 +15,27 @@ func TestToolsPostbackLogLogic(t *testing.T) {
 	must(t, spaFunctionLine(html, "openPostbacks"), "id=\"pb-log\"", "the postbacks popup has the log button")
 	must(t, spaFunctionLine(html, "profile"), "postbackLogPage()", "settings/pblog opens the log page")
 	must(t, spaFunctionLine(html, "tools"), "loadLookupHistory(run)", "the Tools page lists the history")
+	hist := spaFunctionLine(html, "loadLookupHistory")
+	must(t, hist, "lookupOrgHTML(e.org, e.proxy)", "the organization cell uses one helper")
+	mustNot(t, hist, "position:sticky", "the history title is not sticky")
+	mustNot(t, hist, "position:fixed", "the history title is not fixed")
+	row := cssRuleBodies(t, html, `^#lk-hist>\.row\.wrap$`)
+	if len(row) != 1 {
+		t.Fatalf("history title row: found %d", len(row))
+	}
+	must(t, row[0], "position:static", "the history title scrolls with the page")
+	mustNot(t, row[0], "position:sticky", "the history title is not stuck over the table")
 	prelude := nodeEq + `
 let LANG='ru';
 const uiLang=()=>LANG;
 const esc=s=>String(s==null?'':s);
+const dash=(s)=>(!s||s==='-')?'':s;
 const icon=()=>'';
 let GEO_WAIT=null, GEO_POLL_TIMER=0;
 ` + spaLangDicts(html, "PHRASE_EXTRA") + spaLangDicts(html, "I18N") + spaLangDicts(html, "PHRASE") +
 		spaStatement(t, html, "const PBLOG=") + spaStatement(t, html, "const PBLOG_PAGE=") +
 		spaStatement(t, html, "const PBLOG_PERIODS=") + spaStatement(t, html, "const PBLOG_OUTCOMES=")
-	names := []string{"tr", "trFill", "isDBIPURL", "geoKindLabel", "geoErrText", "geoActionHTML", "pblogOutcomeLabel", "pblogTone", "pblogQS"}
+	names := []string{"tr", "trFill", "isDBIPURL", "geoKindLabel", "geoErrText", "geoActionHTML", "lookupOrgHTML", "pblogOutcomeLabel", "pblogTone", "pblogQS"}
 	runSPANode(t, prelude, names, `
 const keys = ['geo.kind.city','geo.kind.asn','geo.kind.dbip','geo.action','geo.download','geo.update','geo.auto','geo.guard.run','geo.guard.err','geo.needkey',
   'geo.ask','geo.nocron','geo.running','geo.waiting','geo.dead','geo.last.ok','geo.last.err','geo.requested','geo.done','geo.timeout',
@@ -73,6 +84,15 @@ eq(qs.get('limit'), String(PBLOG_PAGE+1), 'one row more than a page');
 eq(qs.get('offset'), '50', 'offset');
 eq([qs.get('outcome'), qs.get('network'), qs.get('cid'), qs.has('ip')], ['duplicate','n1','c 1',false], 'filters');
 eq(Math.round((Date.parse(qs.get('to'))-Date.parse(qs.get('from')))/3600e3), 168, 'seven days');
+
+const badge = '<span class="pill warn">'+tr('hist.proxy')+'</span>';
+eq(lookupOrgHTML('', true), badge, 'an empty organization with a proxy is only the badge');
+eq(lookupOrgHTML('-', true), badge, 'the geo dash with a proxy is only the badge');
+eq(lookupOrgHTML('—', true), badge, 'an em dash with a proxy is only the badge');
+eq(lookupOrgHTML('Example ISP', true), 'Example ISP '+badge, 'a named proxy keeps the name and the badge');
+eq(lookupOrgHTML('', false), '—', 'nothing is one dash');
+eq(lookupOrgHTML('-', false), '—', 'a lone geo dash is one dash');
+eq(lookupOrgHTML('Example ISP', false), 'Example ISP', 'a name without a proxy');
 if (failed) process.exit(1);
 `)
 }

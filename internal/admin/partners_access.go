@@ -57,6 +57,19 @@ var partnerMoneyKeys = map[string]bool{
 	"totalDeposits": true,
 	"unique":        false, "uniqueToRegs": false, "regsToDeposits": false,
 	"approvedDeposits": false, "pendingDeposits": false, "declinedDeposits": false,
+	// GGBet. web_cpa_income and revshare_income are also StatRow.Profit. Rates and counts are not money.
+	// NGR, deposits, revshare_income, GEO, rotator, first_deposit_count and registrations are already listed.
+	"landing_hits": false, "landing_hosts": false, "tds_unique_redirects": false,
+	"hits": false, "hosts": false, "registrations_to_hosts_tds": false,
+	"withdrawals_count": false, "reg2paid_percent": false,
+	"first_deposit_amount": true, "deposits_count": false, "in-out": true, "web_rev_paid_rate": true,
+	"rd_count": false, "rd": true, "withdrawals": true, "comppoints": true,
+	"GGR": true, "ng": true, "income": true,
+	"web_cpa_income": true, "approved_cpa": false, "rejected_cpa": false,
+	"utm_sub_id": false, "sub_id_2": false, "sub_id_3": false, "sub_id_4": false, "sub_id_5": false,
+	"title": false, "qual_cpa_count": false,
+	// Gambeat. The statistics example has counts and an offer label. Profit stays empty.
+	"conversionApproved": false, "offer": false,
 }
 
 // partnerExtraIsMoney reports whether key is a money column of a partner report.

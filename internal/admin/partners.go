@@ -467,6 +467,9 @@ type partnerRow struct {
 	ShowBalance  bool               `json:"show_balance"`
 	HasToken     bool               `json:"has_token"`
 	HasLogin     bool               `json:"has_login"`
+	// LoginNumeric is set only for Cellxpert when a login is saved.
+	// False means the saved login is not a numeric affiliate id. The login itself is not a field.
+	LoginNumeric *bool `json:"login_numeric,omitempty"`
 	KeyExpired   bool               `json:"key_expired,omitempty"`
 	Status       string             `json:"status"`
 	Age          *int64             `json:"age"`
@@ -746,6 +749,7 @@ func (s *Server) partnerRowFor(n config.AffiliateNetwork, now time.Time) partner
 	row := partnerRow{
 		NetworkID: n.ID, Name: n.Name, DriverID: set.DriverID, Site: set.Site, BaseURL: set.BaseURL, Enabled: set.enabled(), ShowBalance: set.showBalance(),
 		HasToken: set.Token != "", HasLogin: set.Login != "", KeyExpired: set.KeyExpired, TemplateSlug: set.TemplateSlug,
+		LoginNumeric: cellxpertLoginNumeric(set.DriverID, set.Login),
 		Status: s.partnerStatus(set, snap, hasSnap, now),
 	}
 	if row.TemplateSlug == "" {

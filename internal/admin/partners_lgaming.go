@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -30,6 +32,9 @@ const (
 	// The cabinet page says a token lasts 31 calendar days. The public spec states no request
 	// limit, so this gap is what keeps a check from running again sooner.
 	lgamingKeyMaxAge = 30 * 24 * time.Hour
+	// lgamingTokenMax is the longest LGaming key. An RS256 JWT is three segments and is
+	// longer than the short key other engines accept.
+	lgamingTokenMax = 4096
 )
 
 // lgamingSites is the one known LGaming cabinet.
@@ -95,7 +100,8 @@ func (lgamingDriver) FetchBalance(context.Context, Creds) (BalanceSnap, error) {
 }
 
 // FetchStats loads the day statistics for the inclusive days from through to.
-// ctx cancels the call. creds.Token is the bearer token. creds.Login is not sent.
+// ctx cancels the call. creds.Token is the bearer token; lgamingToken cleans it before the call.
+// creds.Login is not sent.
 // The query is sortOrder=DESC, sortField=groupType, groupType=dateDay, dateFrom, dateTo, page and perPage.
 // Date is the groupType of the row. Profit stays empty: the document has no commission field.
 // totalDeposits and epc are money with two decimal digits. Rates stay as written. Counts stay integers.
@@ -103,14 +109,14 @@ func (lgamingDriver) FetchBalance(context.Context, Creds) (BalanceSnap, error) {
 // It returns an error when the period is reversed or wider than partnersStatsMaxDays, when the key
 // or the site is missing, ErrFormat when an answer is not the documented array or the documented
 // data object, or a row has no groupType or a money or count field is not a number,
-// ErrPartnerAuth for HTTP 401 and 403, and a plain error for another HTTP status.
+// ErrPartnerAuth for HTTP 401 and 403, and a plain error for another HTTP status, including 400.
 // No error text holds the key or the address.
 func (d lgamingDriver) FetchStats(ctx context.Context, creds Creds, from, to time.Time) ([]StatRow, error) {
 	first, last, err := lgamingSpan(from, to)
 	if err != nil {
 		return nil, err
 	}
-	token := strings.TrimSpace(creds.Token)
+	token := lgamingToken(creds.Token)
 	if token == "" {
 		return nil, errors.New("lgaming: no key")
 	}
@@ -121,7 +127,7 @@ func (d lgamingDriver) FetchStats(ctx context.Context, creds Creds, from, to tim
 		if err != nil {
 			return nil, err
 		}
-		raw, err := pdrvGetBearer(ctx, pdrvClient(d.base), rawURL, token, "lgaming")
+		raw, err := lgamingGet(ctx, pdrvClient(d.base), rawURL, token)
 		if err != nil {
 			return nil, err
 		}
@@ -151,6 +157,79 @@ func (d lgamingDriver) FetchStats(ctx context.Context, creds Creds, from, to tim
 		}
 	}
 	return nil, errors.New("lgaming: page limit")
+}
+
+// lgamingTokenOK reports whether token is a printable LGaming key.
+// token is the result of lgamingToken. It returns false when token is empty,
+// longer than lgamingTokenMax, or contains a byte outside printable ASCII.
+func lgamingTokenOK(token string) bool {
+	if token == "" || len(token) > lgamingTokenMax {
+		return false
+	}
+	for i := 0; i < len(token); i++ {
+		if token[i] < 0x21 || token[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+// lgamingToken returns the JWT to store and to send.
+// raw is the typed or stored key. Space at the ends is removed, one pair of
+// matching quotes is removed, and one leading Bearer prefix is removed.
+// Space left inside the key is removed, so a wrapped paste stays one token.
+// It returns the cleaned key. An empty raw returns an empty string.
+func lgamingToken(raw string) string {
+	s := strings.TrimSpace(raw)
+	s = lgamingUnquote(s)
+	if rest, ok := lgamingCutBearer(s); ok {
+		s = lgamingUnquote(strings.TrimSpace(rest))
+	}
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// lgamingUnquote removes one pair of matching double or single quotes.
+// s is the key. It returns s when that pair is absent.
+func lgamingUnquote(s string) string {
+	if len(s) >= 2 {
+		if (s[0] == '"' && s[len(s)-1] == '"') || (s[0] == '\'' && s[len(s)-1] == '\'') {
+			return s[1 : len(s)-1]
+		}
+	}
+	return s
+}
+
+// lgamingCutBearer reports whether s starts with a Bearer prefix, and the rest of s.
+// The match is case-insensitive and requires the space after the word.
+// ok is false when the prefix is absent; rest is then s.
+func lgamingCutBearer(s string) (rest string, ok bool) {
+	const prefix = "bearer "
+	if len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix) {
+		return s[len(prefix):], true
+	}
+	return s, false
+}
+
+// lgamingGet reads one statistics URL.
+// ctx cancels the call. client performs it. rawURL is the full address.
+// token is the cleaned JWT. It is sent as Authorization Bearer and is not written into the URL.
+// Accept and Content-Type are application/json. sortOrder and sortField travel in rawURL.
+// It returns the body. HTTP 401 and 403 are ErrPartnerAuth. Any other status outside 200–299,
+// including 400, is a plain error. The error text does not contain token.
+func lgamingGet(ctx context.Context, client *http.Client, rawURL, token string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, errors.New(pdrvRedact("lgaming: request not built", token))
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	return pdrvRead(client, req, token, "lgaming")
 }
 
 // pageURL builds one statistics request.

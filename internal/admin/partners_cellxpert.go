@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -161,7 +162,8 @@ func (d cellxpertDriver) FetchConversions(ctx context.Context, creds Creds, from
 // Neither value is written into the URL. It returns the body.
 // It returns an error when the key or the login is empty or the origin cannot be used,
 // ErrPartnerAuth for HTTP 401 and 403 and for an authentication refusal written as a 200 body,
-// and a plain error for the collection's "Bad Command" text. No error text holds the secrets or the URL.
+// a plain error when the body is "Invalid Affiliate Id", "IP Not Authenticated" or the collection's "Bad Command" text.
+// No error text holds the secrets or the URL.
 func (d cellxpertDriver) call(ctx context.Context, creds Creds, q url.Values) ([]byte, error) {
 	token := strings.TrimSpace(creds.Token)
 	login := strings.TrimSpace(creds.Login)
@@ -170,6 +172,9 @@ func (d cellxpertDriver) call(ctx context.Context, creds Creds, q url.Values) ([
 	}
 	if login == "" {
 		return nil, errors.New("cellxpert: no login")
+	}
+	if !cellxpertDigits(login) {
+		return nil, errors.New("cellxpert: affiliate id must be numeric")
 	}
 	scheme, host, err := d.origin(creds)
 	if err != nil {
@@ -193,6 +198,12 @@ func (d cellxpertDriver) call(ctx context.Context, creds Creds, q url.Values) ([
 	text := strings.TrimSpace(string(raw))
 	if cellxpertAuthText(text) {
 		return nil, ErrPartnerAuth
+	}
+	if cellxpertAffiliateText(text) {
+		return nil, errors.New("cellxpert: invalid affiliate id")
+	}
+	if ip, ok := cellxpertIPAddress(text); ok {
+		return nil, &cellxpertIPError{ip: ip}
 	}
 	if strings.EqualFold(text, "Bad Command") {
 		return nil, errors.New("cellxpert: command refused")
@@ -322,9 +333,26 @@ func parseCellxpertCommissions(raw []byte) ([]ConversionRow, error) {
 }
 
 // parseCellxpertRegistrations decodes a registrations report asked with json=1.
-// raw is the body. It returns ErrFormat when the body is not an object with a registrations list
+// raw is the body. A missing or null registrations list is an empty report.
+// It returns ErrFormat when the body is not a JSON object, the object has other fields and no list,
 // or an item has no User_ID.
 func parseCellxpertRegistrations(raw []byte) ([]ConversionRow, error) {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 {
+		return []ConversionRow{}, nil
+	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(raw, &obj) != nil {
+		return nil, ErrFormat
+	}
+	reg, ok := obj["registrations"]
+	reg = bytes.TrimSpace(reg)
+	if !ok || len(reg) == 0 || bytes.Equal(reg, []byte("null")) {
+		if len(obj) == 0 || (len(obj) == 1 && ok) {
+			return []ConversionRow{}, nil
+		}
+		return nil, ErrFormat
+	}
 	var body struct {
 		Registrations []map[string]json.RawMessage `json:"registrations"`
 	}
@@ -394,6 +422,69 @@ func cellxpertXML(raw []byte, parent string) ([]map[string]string, error) {
 // text is the trimmed body. The collection writes "Bad Authentication Key".
 func cellxpertAuthText(text string) bool {
 	return strings.EqualFold(text, "Bad Authentication Key") || strings.Contains(strings.ToLower(text), "bad authentication")
+}
+
+// cellxpertAffiliateText reports whether the cabinet rejected the affiliate id in a 200 body.
+// text is the trimmed body. Coolaffs writes "Invalid Affiliate Id" when the login is not that id.
+// It is not a report and not a changed format.
+func cellxpertAffiliateText(text string) bool {
+	return strings.EqualFold(strings.TrimSpace(text), "Invalid Affiliate Id")
+}
+
+// cellxpertLoginNumeric is the partners-row flag for a saved Cellxpert login.
+// driver is the engine id and login is the stored affiliate id. It returns nil for any other engine
+// and when the login is empty. The bool is false when the saved login is not only digits.
+func cellxpertLoginNumeric(driver, login string) *bool {
+	login = strings.TrimSpace(login)
+	if driver != cellxpertID || login == "" {
+		return nil
+	}
+	ok := cellxpertDigits(login)
+	return &ok
+}
+
+// cellxpertDigits reports whether login is an affiliate id made only of digits.
+// login is the trimmed value. An empty string is not an id.
+func cellxpertDigits(login string) bool {
+	if login == "" {
+		return false
+	}
+	for _, r := range login {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// cellxpertIPError is a 200 body that names the caller address as not allowed.
+// ip is that address when it is a public IP, otherwise empty. Error does not include the address.
+type cellxpertIPError struct {
+	ip string
+}
+
+// Error is the stable text of a whitelist refusal. It returns that text and no address.
+func (e *cellxpertIPError) Error() string {
+	return "cellxpert: ip not authenticated"
+}
+
+// cellxpertIPAddress reports a whitelist refusal and the public address in the body, if any.
+// text is the trimmed body. ok is false when the body is not that refusal.
+// The address is empty when the body has none or it is not a public IP.
+func cellxpertIPAddress(text string) (string, bool) {
+	text = strings.TrimSpace(text)
+	if !strings.HasPrefix(strings.ToLower(text), "ip not authenticated") {
+		return "", false
+	}
+	ip := ""
+	if i := strings.LastIndex(text, ":"); i >= 0 {
+		ip = strings.TrimSpace(text[i+1:])
+	}
+	parsed := net.ParseIP(ip)
+	if !publicIP(parsed) {
+		ip = ""
+	}
+	return ip, true
 }
 
 // cellxpertRedact removes token and login from msg.

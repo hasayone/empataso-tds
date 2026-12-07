@@ -103,6 +103,30 @@ func TestSpendTargetAndTags(t *testing.T) {
 	if _, err := CleanSpendTags(many); err == nil {
 		t.Fatal("too many tags accepted")
 	}
+	note, err := CleanSpendNote("  заметка  ")
+	if err != nil || note != "заметка" {
+		t.Fatalf("note %q %v", note, err)
+	}
+	if _, err := CleanSpendNote(strings.Repeat("я", maxSpendNoteRunes+1)); err == nil {
+		t.Fatal("long note accepted")
+	}
+	folded, err := SpendNote("", []string{"Facebook", "Google"})
+	if err != nil || folded != "Facebook, Google" {
+		t.Fatalf("folded %q %v", folded, err)
+	}
+	own, err := SpendNote("своя", []string{"Facebook"})
+	if err != nil || own != "своя" {
+		t.Fatalf("note wins %q %v", own, err)
+	}
+	if got := SpendShownNote(SpendEntry{Tags: []string{"facebook", "google"}}); got != "facebook, google" {
+		t.Fatalf("shown tags %q", got)
+	}
+	if got := SpendShownNote(SpendEntry{Note: "своя", Tags: []string{"facebook"}}); got != "своя" {
+		t.Fatalf("shown note %q", got)
+	}
+	if SpendShownNote(SpendEntry{}) != "" {
+		t.Fatal("empty note")
+	}
 	weights := []SpendWeight{
 		{Stream: "desktop", OfferID: "o1", Hits: 1},
 		{Stream: "mobile", OfferID: "o2", Hits: 3},
@@ -127,14 +151,29 @@ func TestSpendTargetAndTags(t *testing.T) {
 	if err := json.Unmarshal(raw, &old); err != nil {
 		t.Fatal(err)
 	}
-	if old.Target != "" || old.TargetID != "" || old.Tags != nil || old.Cents != 100 {
+	if old.Target != "" || old.TargetID != "" || old.Note != "" || old.Tags != nil || old.Cents != 100 {
 		t.Fatalf("old record %+v", old)
 	}
 	out, err := json.Marshal(old)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(out), "target") || strings.Contains(string(out), "tags") {
+	if strings.Contains(string(out), "target") || strings.Contains(string(out), "tags") || strings.Contains(string(out), "note") {
 		t.Fatalf("old record gained fields %s", out)
+	}
+	var labeled SpendEntry
+	labeledRaw := []byte(`{"id":"2","group_id":"c1","cents":100,"currency":"USD","unique":false,"tags":["facebook","google"],"buckets":[]}`)
+	if err := json.Unmarshal(labeledRaw, &labeled); err != nil {
+		t.Fatal(err)
+	}
+	if labeled.Note != "" || len(labeled.Tags) != 2 || SpendShownNote(labeled) != "facebook, google" {
+		t.Fatalf("old tags %+v shown %q", labeled, SpendShownNote(labeled))
+	}
+	back, err := json.Marshal(labeled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(back), `"tags"`) || strings.Contains(string(back), `"note"`) {
+		t.Fatalf("old tags rewritten %s", back)
 	}
 }

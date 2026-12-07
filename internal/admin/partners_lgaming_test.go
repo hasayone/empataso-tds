@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -96,8 +97,8 @@ func TestLgamingStatsWrapped(t *testing.T) {
 			q.Get("dateFrom") != "2026-12-05" || q.Get("dateTo") != "2026-12-05" || q.Get("page") != "1" || q.Get("perPage") != "100" {
 			t.Errorf("query %s", r.URL.RawQuery)
 		}
-		if r.Header.Get("Accept") != "application/json" {
-			t.Errorf("accept %q", r.Header.Get("Accept"))
+		if r.Header.Get("Accept") != "application/json" || r.Header.Get("Content-Type") != "application/json" {
+			t.Errorf("accept %q content-type %q", r.Header.Get("Accept"), r.Header.Get("Content-Type"))
 		}
 		_, _ = io.WriteString(w, `{
 			"data": [{
@@ -292,8 +293,12 @@ func TestLgamingKeyCheck(t *testing.T) {
 		hits.Add(1)
 		lgamingSeen(t, r)
 		q := r.URL.Query()
-		if r.URL.Path != lgamingStatsPath || q.Get("groupType") != lgamingGroupDay || q.Get("dateFrom") != day || q.Get("dateTo") != day {
+		if r.URL.Path != lgamingStatsPath || q.Get("sortOrder") != "DESC" || q.Get("sortField") != "groupType" ||
+			q.Get("groupType") != lgamingGroupDay || q.Get("dateFrom") != day || q.Get("dateTo") != day {
 			t.Errorf("probe %s?%s", r.URL.Path, r.URL.RawQuery)
+		}
+		if r.Header.Get("Content-Type") != "application/json" || r.Header.Get("Accept") != "application/json" {
+			t.Errorf("accept %q content-type %q", r.Header.Get("Accept"), r.Header.Get("Content-Type"))
 		}
 		if refuse.Load() {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -391,5 +396,173 @@ func TestLgamingKeyCheck(t *testing.T) {
 	kept, msg := mergePartner(cur, partnerPut{Token: ""})
 	if msg != "" || !kept.KeyExpired || kept.Token != lgamingTestKey {
 		t.Fatalf("keeping the key cleared the mark: %s", msg)
+	}
+}
+
+// lgamingStubJWT is a fake three-segment key longer than a short partner key.
+// It is not a cabinet token.
+func lgamingStubJWT() string {
+	return "eyJhbGciOiJSUzI1NiJ9." + strings.Repeat("a", 400) + "." + strings.Repeat("b", 200)
+}
+
+// TestLgamingJWTRequest checks that a long JWT is stored and sent as Bearer with the required query.
+// A leading Bearer prefix, quotes and a wrapped line are removed before the call.
+func TestLgamingJWTRequest(t *testing.T) {
+	jwt := lgamingStubJWT()
+	if len(jwt) <= 512 || strings.Count(jwt, ".") != 2 {
+		t.Fatalf("stub len %d", len(jwt))
+	}
+	if !partnerTokenOK(lgamingID, jwt) || partnerTokenOK("affise", jwt) {
+		t.Fatal("JWT acceptance")
+	}
+	atMax := strings.Repeat("c", lgamingTokenMax)
+	if !partnerTokenOK(lgamingID, atMax) || partnerTokenOK(lgamingID, atMax+"c") {
+		t.Fatal("LGaming length")
+	}
+	if !partnerTokenOK("affise", strings.Repeat("d", 512)) || partnerTokenOK("affise", strings.Repeat("d", 513)) {
+		t.Fatal("short key length")
+	}
+
+	id, site := lgamingID, "lgaming"
+	wrapped := "Bearer \"" + jwt[:40] + "\n" + jwt[40:] + "\""
+	next, msg := mergePartner(partnerSettings{}, partnerPut{DriverID: &id, Site: &site, Token: wrapped})
+	if msg != "" || next.Token != jwt {
+		t.Fatalf("save msg %q len %d want %d", msg, len(next.Token), len(jwt))
+	}
+	cabs, cabMsg := mergePartnerCabinets(next, nil, &[]partnerCabinetPut{{Token: "'" + jwt + "'"}}, false, false, false)
+	if cabMsg != "" || len(cabs) != 1 || cabs[0].Token != jwt {
+		t.Fatalf("cabinet msg %q n %d", cabMsg, len(cabs))
+	}
+
+	day := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	d := lgamingTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if r.Method != http.MethodGet || r.URL.Path != lgamingStatsPath {
+			t.Errorf("request %s %s", r.Method, r.URL.Path)
+		}
+		if r.Header.Get("Authorization") != "Bearer "+jwt {
+			t.Error("authorization is not Bearer plus the cleaned key")
+		}
+		if strings.Contains(r.Header.Get("Authorization"), "\"") || strings.Contains(r.Header.Get("Authorization"), "\n") {
+			t.Error("quotes or a line break stayed in the header")
+		}
+		if q.Get("sortOrder") != "DESC" || q.Get("sortField") != "groupType" {
+			t.Errorf("query %s", r.URL.RawQuery)
+		}
+		if r.Header.Get("Accept") != "application/json" || r.Header.Get("Content-Type") != "application/json" {
+			t.Errorf("accept %q content-type %q", r.Header.Get("Accept"), r.Header.Get("Content-Type"))
+		}
+		if r.Host == "" || strings.Contains(r.URL.String(), jwt) {
+			t.Error("key in the URL")
+		}
+		_, _ = io.WriteString(w, `{"data":[],"total":0}`)
+	})
+	rows, err := d.FetchStats(context.Background(), Creds{Token: wrapped, Site: "lgaming"}, day, day)
+	if err != nil || len(rows) != 0 || (err != nil && strings.Contains(err.Error(), jwt)) {
+		leak := err != nil && strings.Contains(err.Error(), jwt)
+		t.Fatalf("fetch rows %d leak %v", len(rows), leak)
+	}
+}
+
+// TestLgamingBadRequestKeepsKey checks that HTTP 400 does not mark the key expired and does not clear it.
+// The cabinet text "token is not valid" on that status is a refused request, not a refused key.
+func TestLgamingBadRequestKeepsKey(t *testing.T) {
+	e := newPartnersEnv(t)
+	var hits atomic.Int32
+	d := lgamingTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		lgamingSeen(t, r)
+		q := r.URL.Query()
+		if q.Get("sortOrder") != "DESC" || q.Get("sortField") != "groupType" {
+			t.Errorf("query %s", r.URL.RawQuery)
+		}
+		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+			t.Error("authorization is missing Bearer")
+		}
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"message":"token is not valid"}`)
+	})
+	RegisterDriver(d)
+	t.Cleanup(func() { RegisterDriver(lgamingDriver{}) })
+	old := e.clock.now().Add(-31 * 24 * time.Hour)
+	lgamingSeedKey(e, partnerSettings{DriverID: lgamingID, Site: "lgaming", Token: lgamingTestKey, KeyCheckedAt: old})
+	e.s.partnerSyncOne(context.Background(), "1")
+	got := lgamingStored(e)
+	if hits.Load() != 1 || got.KeyExpired || got.Token != lgamingTestKey || !got.KeyCheckedAt.Equal(old) {
+		t.Fatalf("400 expired %v token kept %v hits %d", got.KeyExpired, got.Token == lgamingTestKey, hits.Load())
+	}
+}
+
+// TestLgamingStatsTabAfterAcceptedKey checks that a saved LGaming key opens the statistics tab
+// before the snapshot is ok, that a refused key does not, and that the documented row keeps
+// rates as text and money at two decimals. There is no balance tab: the public spec has no balance method.
+// It skips the node part when node is absent.
+func TestLgamingStatsTabAfterAcceptedKey(t *testing.T) {
+	html := spaSource()
+	keyFn := spaFunctionLine(html, "partnerKeyAccepted")
+	must(t, keyFn, "r.key_expired", "a refused LGaming key does not open data tabs")
+	mustNot(t, keyFn, "return r.status==='ok'", "a saved key opens tabs before the sync is ok")
+	must(t, html, "opt.gateTabs&&el.ptKeyOk) loadStat.click()", "an accepted key loads statistics when the snapshot has no rows yet")
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not found — skipping the LGaming tab check")
+	}
+	var src strings.Builder
+	src.WriteString(`const tr=k=>k;
+const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+let ME=null;
+function partnerLightBundle(){return null}
+`)
+	for _, name := range []string{
+		"curKey", "curSign", "moneyUnits", "moneyText", "partnerStatAmount",
+		"isIPv4Address", "isIPv6Address", "isIPAddress", "ipLinkHTML",
+		"partnerStatsSheet", "partnerStatsTable", "intSortHead",
+		"partnerHint", "partnerEffectiveDriver", "partnerEffectiveCaps",
+		"partnerKeyAccepted", "partnerTabDefs",
+	} {
+		fn := spaFunctionLine(html, name)
+		if fn == "" {
+			t.Fatalf("%s not found in SPA", name)
+		}
+		src.WriteString(fn + "\n")
+	}
+	src.WriteString(`
+let failed=0;
+const eq=(a,b,w)=>{ if(a!==b){ failed++; console.log('FAIL '+w+': got '+a+', want '+b); } };
+const has=(s,part,w)=>{ if(!s.includes(part)){ failed++; console.log('FAIL '+w+': '+part); } };
+const drivers=[{id:'lgaming',balance:false,stats:true,conversions:false,offers:false,sites:[{id:'lgaming'}]}];
+const base={driver_id:'lgaming',has_token:true,status:'stale',key_expired:false,name:'Lgaming.com'};
+const ids=row=>{
+  const ok=partnerKeyAccepted(row);
+  return partnerTabDefs(row, drivers, '', 'lgaming', {gateTabs:true}, ok).map(t=>t.id).join(',');
+};
+eq(ids(base), 'conn,stat', 'a stale saved key still has the statistics tab');
+eq(ids(Object.assign({}, base, {status:'ok'})), 'conn,stat', 'an ok key keeps the statistics tab');
+eq(ids(Object.assign({}, base, {status:'auth_error'})), 'conn', 'a refused key stays on settings');
+eq(ids(Object.assign({}, base, {status:'ok', key_expired:true})), 'conn', 'an expired key stays on settings');
+eq(ids(Object.assign({}, base, {has_token:false, status:'ok'})), 'conn', 'a missing key stays on settings');
+if(ids(base).includes('bal')){ failed++; console.log('FAIL balance tab'); }
+const empty=partnerStatsTable([]);
+has(empty, 'pt.stats.empty', 'an empty period says there are no rows');
+const table=partnerStatsTable([{date:'day', currency:'', profit:'', extra:{
+  unique:'1547', uniqueToRegs:'18.5%', registrations:'287', regsToDeposits:'12.8%',
+  totalDeposits:'542.30', epc:'3.51', approvedDeposits:'23', pendingDeposits:'7', declinedDeposits:'4'
+}}]);
+has(table, '18.5%', 'uniqueToRegs stays the cabinet text');
+has(table, '12.8%', 'regsToDeposits stays the cabinet text');
+has(table, '542.30', 'totalDeposits keeps two decimals');
+has(table, '3.51', 'epc keeps two decimals');
+has(table, '>1547<', 'a count is not turned into money');
+if(table.includes('pt.col.profit')||table.includes('pt.col.currency')||table.includes('31.3')){
+  failed++; console.log('FAIL blank profit, blank currency, or a summed rate');
+}
+if(failed) process.exit(1);
+`)
+	file := filepath.Join(t.TempDir(), "lgaming-tabs.js")
+	if err := os.WriteFile(file, []byte(src.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(node, file).CombinedOutput(); err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
 	}
 }

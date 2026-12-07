@@ -48,13 +48,14 @@ func TestServeAssetsDatepicker(t *testing.T) {
 
 // TestIndexHTMLWiresDatepicker — SPA подключает вендорный пикер, держит нативный fallback,
 // не читает даты иначе чем из input.value и не тянет библиотеку с CDN.
+// Календарь интервала шапки — шаблон с префиксом, его открывает вкладка «Интервал».
 func TestIndexHTMLWiresDatepicker(t *testing.T) {
 	html := spaSource()
 	for _, want := range []string{
 		`/assets/air-datepicker/air-datepicker.css`,
 		`/assets/air-datepicker/air-datepicker.js`,
-		`id="range-cal"`,
-		`dpBindRange(id)`,
+		`id="${pre}range-cal"`,
+		`dpBindRange('times')`,
 		`DP_SEL='input[type=date],input[type=datetime-local]'`,
 		`dateFormat:timepicker?dpIso:'yyyy-MM-dd'`,
 		`function dpIso(d)`,
@@ -137,10 +138,11 @@ func TestDatepickerStyles(t *testing.T) {
 		}
 	}
 
-	must(t, html, ".rangepop .rangerow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;min-width:0;max-width:100%}", "Start/End and OK share one row and wrap when the popover is narrow")
+	must(t, html, ".rangepop .rangerow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;min-width:0;max-width:100%}", "Start/End share one row and wrap when the popover is narrow")
 	must(t, html, ".rangepop input{width:100%;min-width:0}", "Start/End inputs fill their cell")
-	row := spaBetween(html, `<div class="rangerow">`, `id="range-ok"`)
-	for _, want := range []string{`tr('spend.from')`, `id="range-a"`, `tr('spend.to')`, `id="range-b"`} {
+	pick := spaFunctionLine(html, "periodPickerHTML")
+	row := spaBetween(pick, `<div class="rangerow">`, `<div class="range-foot">`)
+	for _, want := range []string{`tr('spend.from')`, `id="${pre}range-a"`, `tr('spend.to')`, `id="${pre}range-b"`} {
 		must(t, row, want, "Start/End row of the range popup")
 	}
 	if strings.Count(row, `<div class="fld">`) != 2 {
@@ -187,23 +189,32 @@ func TestPeriodRangeAndSpendGrid(t *testing.T) {
 	mustNot(t, html, "if(times){dpBind(a); dpBind(b); return}", "a time range does not open the slider clock")
 	must(t, spaFunctionLine(html, "rangeSeed"), "return periodSpan(id, now||new Date(), tz);", "today and the other presets become that span, from 00:00")
 	must(t, spaFunctionLine(html, "rangeSeed"), "prev==='dates'||prev==='times'", "a saved custom range is kept")
-	must(t, html, `id="period-tabs"`, "header period tabs")
+	must(t, html, `id="${pre}period-tabs"`, "header period tabs")
 	must(t, html, `data-period="${id}"`, "tabs use the existing period ids")
 	for _, id := range []string{"range-ah", "range-am", "range-bh", "range-bm"} {
-		must(t, html, `id="`+id+`"`, "clock field "+id)
+		must(t, html, `id="${pre}`+id+`"`, "clock field "+id)
 	}
-	must(t, html, `.spend-when{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;min-width:0}`, "start and end share one row")
-	must(t, html, `@media(max-width:560px){.spend-when{grid-template-columns:minmax(0,1fr)}}`, "the row wraps when the dialog is narrow")
+	must(t, html, `.period-pick .rangerow>.fld,
+  .period-pick .rangerow:has(.when-clock:not([hidden]))>.fld{flex:1 1 calc(50% - 4px);width:calc(50% - 4px);max-width:calc(50% - 4px);min-width:0}`, "start and end share one row")
+	must(t, html, `@media(max-width:420px){
+    .period-pick .rangerow>.fld,
+    .period-pick .rangerow:has(.when-clock:not([hidden]))>.fld{flex-basis:100%;width:100%;max-width:100%}`, "the row wraps when the dialog is narrow")
 	must(t, html, `.modal.spend-dlg{display:flex;flex-direction:column;`, "the dialog is a column")
 	must(t, html, `.spend-foot{flex:none;display:flex;`, "Cancel and Save are the dialog footer")
 	dlg := spaFunctionLine(html, "spendDialog")
 	rows := spaFunctionLine(html, "spendRowsHTML")
 	for _, want := range []string{
-		`class="spend-when"`, `class="spend-amt"`, `class="spend-foot"`,
-		`id="sp-zone">${esc(tzLabel(cur))}`, "data-sp-period=",
+		`class="spend-amt"`, `class="spend-foot"`,
+		`zone:uiTz()`, `rangeBounds()`,
 	} {
 		must(t, dlg, want, "cost dialog grid")
 	}
+	mustNot(t, dlg, `periodPickerHTML`, "the cost dialog does not draw period badges")
+	mustNot(t, dlg, `id="sp-period"`, "the cost dialog has no period block")
+	mustNot(t, dlg, `data-sp-period`, "the cost dialog has no second set of period chips")
+	mustNot(t, dlg, `id="sp-zone"`, "the cost dialog has no zone picker")
+	mustNot(t, dlg, `class="spend-when"`, "the cost dialog has no separate date row")
+	mustNot(t, dlg, `applyRange`, "the cost dialog does not change the header period")
 	must(t, rows, `class="spend-saved"`, "saved costs have their own block")
 	rowHTML := spaFunctionLine(html, "spendRowHTML")
 	must(t, rowHTML, `class="spend-row"`, "a saved cost is its own row")
@@ -214,8 +225,8 @@ func TestPeriodRangeAndSpendGrid(t *testing.T) {
 	must(t, dlg, `tr('spend.zero')`, "a zero cost is not reported as saved")
 	must(t, dlg, `ask(tr('spend.del.ask')`, "delete asks before it removes the row")
 	mustNot(t, dlg, `type="datetime-local"`, "the cost dialog does not open the slider calendar")
-	must(t, dlg, "spendPointOpen(", "clicking a cost date opens the shared calendar")
-	must(t, dlg, `id="sp-from" type="text" readonly`, "the start field shows a readable date and time")
+	mustNot(t, dlg, "spendPointOpen(", "the cost dialog uses the shared period control")
+	mustNot(t, dlg, `id="sp-from"`, "the cost dialog has no separate start field")
 	mustNot(t, dlg, "sp-from-h", "the hour is not a box beside the date")
 	point := spaFunctionLine(html, "spendPointOpen")
 	must(t, point, "dpInline(", "the cost point uses the one inline calendar")

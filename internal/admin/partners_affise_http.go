@@ -73,8 +73,46 @@ func partnerFail(w http.ResponseWriter, s *Server, id string, set partnerSetting
 	case errors.Is(err, ErrNoMethod):
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no_method", "code": "no_method"})
 	default:
+		if msg := partnerPlainMessage(err); msg != "" {
+			params := map[string]any{"partner_status": partnerStale}
+			if ip := partnerPlainIP(err); ip != "" {
+				params["ip"] = ip
+			}
+			writeErrParams(w, http.StatusBadGateway, msg, params)
+			return
+		}
 		partnerStatusHTTP(w, partnerFailStatus(err))
 	}
+}
+
+// partnerPlainMessage is a short public code for a cabinet refusal that is not a changed report.
+// err is the driver error. It returns empty when the refusal has no such code.
+// The code has no key, login or address.
+func partnerPlainMessage(err error) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "invalid affiliate id"):
+		return "invalid_affiliate_id"
+	case strings.Contains(msg, "affiliate id must be numeric"):
+		return "affiliate_id_numeric"
+	case strings.Contains(msg, "ip not authenticated"):
+		return "ip_not_authenticated"
+	default:
+		return ""
+	}
+}
+
+// partnerPlainIP is the public address a cabinet put in a whitelist refusal.
+// err is the driver error. It returns empty when the refusal names no public address.
+func partnerPlainIP(err error) string {
+	var ip *cellxpertIPError
+	if errors.As(err, &ip) && ip != nil {
+		return ip.ip
+	}
+	return ""
 }
 
 // handlePartnerConversions returns conversions of one network for a period.

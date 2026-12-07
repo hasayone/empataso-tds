@@ -421,7 +421,7 @@ func TestSpendHiddenPostKeepsFile(t *testing.T) {
 	_, srv := scopeServer(t, &recStats{}, spendPath)
 	body := map[string]any{
 		"group_id": "c1", "zone": "UTC", "from": "2026-12-01T00:00", "to": "2026-12-02T00:00",
-		"amount": "1.00", "currency": "USD", "target": "stream", "target_id": "desk", "tags": []string{"facebook"},
+		"amount": "1.00", "currency": "USD", "target": "stream", "target_id": "desk", "note": "facebook",
 	}
 	reader := newClient(t)
 	_, csrf := login(t, reader, srv.URL, "reader", "secret3")
@@ -461,7 +461,7 @@ func TestSpendHiddenPostKeepsFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusCreated || saved.Target != "stream" || saved.TargetID != "desk" || len(saved.Tags) != 1 || saved.Tags[0] != "facebook" {
+	if resp.StatusCode != http.StatusCreated || saved.Target != "stream" || saved.TargetID != "desk" || saved.Note != "facebook" || saved.Tags != nil {
 		t.Fatalf("saved %+v status %d", saved, resp.StatusCode)
 	}
 	if len(saved.Buckets) != 1 || saved.Buckets[0].Stream != "desk" || !saved.Buckets[0].Unallocated {
@@ -475,7 +475,7 @@ func TestSpendHiddenPostKeepsFile(t *testing.T) {
 	if err := json.Unmarshal(got, &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 2 || list[0].ID != "1" || list[0].Cents != 100 || list[0].Target != "" || list[0].Tags != nil {
+	if len(list) != 2 || list[0].ID != "1" || list[0].Cents != 100 || list[0].Target != "" || list[0].Note != "" || list[0].Tags != nil {
 		t.Fatalf("old row %+v", list)
 	}
 }

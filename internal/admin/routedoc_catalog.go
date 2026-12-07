@@ -684,7 +684,7 @@ var spendSample = map[string]any{
 	"id": "1763300000000000000", "group_id": "promo", "zone": "Europe/Kyiv",
 	"from": "2026-11-09T22:00:00Z", "to": "2026-11-10T22:00:00Z",
 	"cents": 2550, "currency": "USD", "unique": false,
-	"target": "stream", "target_id": "Default", "tags": []any{"facebook"},
+	"target": "stream", "target_id": "Default", "note": "facebook",
 	"buckets": []any{map[string]any{"stream": "Default", "offer_id": "o1", "network_id": "n1", "cents": 2550}},
 }
 
@@ -694,21 +694,24 @@ func spendDocs() map[string]routeDoc {
 		"GET /api/spend": {
 			ID: "list_spend", Summary: "List the saved campaign costs.",
 			Description: "Returns the saved cost entries of the campaigns the caller may see, each with the amount split into stream and offer buckets. " +
-				"A record may name where it sits (the campaign, one stream, or the campaign's traffic source) and carry labels. " +
-				"A record saved before that has neither, and is read as a cost of the whole campaign. " +
+				"A record may name where it sits (the campaign, one stream, or the campaign's traffic source) and carry one note. " +
+				"A record saved when the form was a chip list may still carry tags; those labels are left in the file and shown joined into the note. " +
+				"A record with neither is read as a cost of the whole campaign with an empty note. " +
 				"Answers 403 when the caller may not see cost, without reading the file.",
 			RU: docText{
 				Summary: "Список сохранённых расходов кампаний.",
 				Description: "Возвращает сохранённые записи расхода кампаний, которые видит вызывающий, каждую с разбивкой суммы по потокам и офферам. " +
-					"У записи может быть назначение (кампания, один поток или источник этой кампании) и метки. " +
-					"Запись, сохранённая раньше, без назначения и меток читается как расход всей кампании. " +
+					"У записи может быть назначение (кампания, один поток или источник этой кампании) и одна заметка. " +
+					"Запись, сохранённая когда форма была списком меток, может ещё нести tags; эти метки остаются в файле и при показе склеиваются в заметку. " +
+					"Запись без назначения и без заметки читается как расход всей кампании с пустой заметкой. " +
 					"Если вызывающему расход скрыт, ответ 403, файл при этом не читается.",
 			},
 			UK: docText{
 				Summary: "Список збережених витрат кампаній.",
 				Description: "Повертає збережені записи витрат кампаній, які бачить викликач, кожну з розбивкою суми за потоками й оферами. " +
-					"Запис може мати призначення (кампанія, один потік або джерело цієї кампанії) і мітки. " +
-					"Запис, збережений раніше, без призначення і міток читається як витрата всієї кампанії. " +
+					"Запис може мати призначення (кампанія, один потік або джерело цієї кампанії) і одну нотатку. " +
+					"Запис, збережений коли форма була списком міток, може ще нести tags; ці мітки лишаються у файлі і при показі склеюються в нотатку. " +
+					"Запис без призначення і без нотатки читається як витрата всієї кампанії з порожньою нотаткою. " +
 					"Якщо викликачу витрати приховані, відповідь 403, файл при цьому не читається.",
 			},
 			Response: []any{spendSample},
@@ -718,14 +721,14 @@ func spendDocs() map[string]routeDoc {
 			ID: "create_spend", Summary: "Save the cost of a campaign for a period.",
 			Description: "Saves the cost of one campaign for a closed period that ended in the past and started at most 21 days ago, and splits it by the clicks of that period. " +
 				"target is campaign (the whole campaign, the same as omitting it), stream (one stream of this campaign, target_id is its name; the split keeps only that stream) or source (this campaign's traffic source, target_id is its id; the split stays the campaign split). " +
-				"tags is a list of labels, at most 12, each at most 32 characters. " +
+				"note is one text, at most 500 characters. A body that still sends tags and leaves note empty stores those labels as that one note and does not write tags. " +
 				"The split is a snapshot and is not recomputed later. The first entry sets the currency of the campaign, and periods of one campaign must not overlap. " +
 				"The amount has at most two decimals; the currency is USD, EUR, GBP, RUB or UAH. Answers 403 when the caller may not see cost or may not change the campaign, without writing the file.",
 			RU: docText{
 				Summary: "Сохранить расход кампании за период.",
 				Description: "Сохраняет расход одной кампании за закрытый период, который закончился в прошлом и начался не раньше 21 дня назад, и делит его по кликам этого периода. " +
 					"target — campaign (вся кампания, то же, что поле опущено), stream (один поток этой кампании, target_id — его имя; деление оставляет только этот поток) или source (источник этой кампании, target_id — его id; деление остаётся по кликам кампании). " +
-					"tags — список меток, не больше 12, каждая не длиннее 32 символов. " +
+					"note — одна заметка, не длиннее 500 символов. Тело, которое всё ещё присылает tags и оставляет note пустым, сохраняет эти метки одной заметкой и tags не пишет. " +
 					"Разбивка — снимок, позже она не пересчитывается. Первая запись задаёт валюту кампании, периоды одной кампании не должны пересекаться. " +
 					"В сумме не больше двух знаков после запятой; валюта — USD, EUR, GBP, RUB или UAH. Если вызывающему расход скрыт или кампанию менять нельзя, ответ 403, файл не пишется.",
 			},
@@ -733,17 +736,17 @@ func spendDocs() map[string]routeDoc {
 				Summary: "Зберегти витрату кампанії за період.",
 				Description: "Зберігає витрату однієї кампанії за закритий період, який закінчився в минулому й почався не раніше ніж 21 день тому, та ділить її за кліками цього періоду. " +
 					"target — campaign (вся кампанія, те саме, що поле пропущене), stream (один потік цієї кампанії, target_id — його ім'я; поділ лишає лише цей потік) або source (джерело цієї кампанії, target_id — його id; поділ лишається за кліками кампанії). " +
-					"tags — список міток, не більше 12, кожна не довша за 32 символи. " +
+					"note — одна нотатка, не довша за 500 символів. Тіло, яке ще надсилає tags і лишає note порожнім, зберігає ці мітки однією нотаткою і tags не пише. " +
 					"Розбивка — знімок, пізніше її не перераховують. Перший запис задає валюту кампанії, періоди однієї кампанії не повинні перетинатися. " +
 					"У сумі не більше двох знаків після коми; валюта — USD, EUR, GBP, RUB або UAH. Якщо викликачу витрати приховані або кампанію змінювати не можна, відповідь 403, файл не пишеться.",
 			},
 			Body: objectBody("Cost entry. Fields: group_id, zone (IANA time zone, for example Europe/Kyiv), from and to (local time like 2026-11-10T00:00), " +
 				"amount (text with at most two decimals), currency, unique (split by unique clicks), include_bots, " +
-				"target (campaign, stream or source), target_id (stream name or source id), tags (labels)."),
+				"target (campaign, stream or source), target_id (stream name or source id), note (one text)."),
 			Example: map[string]any{
 				"group_id": "promo", "zone": "Europe/Kyiv", "from": "2026-11-10T00:00", "to": "2026-11-11T00:00",
 				"amount": "25.50", "currency": "USD", "unique": false, "include_bots": false,
-				"target": "stream", "target_id": "Default", "tags": []any{"facebook"},
+				"target": "stream", "target_id": "Default", "note": "facebook",
 			},
 			Status:   201,
 			Response: spendSample,

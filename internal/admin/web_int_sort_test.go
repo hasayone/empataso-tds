@@ -31,6 +31,7 @@ const document={addEventListener:(type,fn)=>{if(type==='click') clickHandler=fn}
 `)
 	for _, name := range []string{"intStatusTone", "intStatusPill", "intSortHead", "intSortOrder", "intSortBind",
 		"curKey", "curSign", "moneyUnits", "moneyText", "partnerStatAmount",
+		"isIPv4Address", "isIPv6Address", "isIPAddress", "ipLinkHTML",
 		"partnerStatsSheet", "partnerStatsTable", "partnerConvSheet", "partnerConvTable", "partnerOffTable", "checkerPreviewHTML"} {
 		fn := spaFunctionLine(html, name)
 		if fn == "" {

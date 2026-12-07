@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +14,7 @@ import (
 
 const (
 	cellxpertTestKey   = "em_example_cellxpert_key"
-	cellxpertTestLogin = "em_example_cellxpert_login"
+	cellxpertTestLogin = "10001"
 )
 
 var cellxpertCreds = Creds{Token: cellxpertTestKey, Login: cellxpertTestLogin, BaseURL: "https://track.example"}
@@ -133,6 +134,118 @@ func TestCellxpertAuthAndEmptyKey(t *testing.T) {
 	}
 	if _, err := d.FetchStats(context.Background(), Creds{Token: cellxpertTestKey}, now, now); err == nil || hits != 1 || strings.Contains(err.Error(), cellxpertTestKey) {
 		t.Fatalf("empty login err %v", err)
+	}
+}
+
+func TestCellxpertInvalidAffiliateID(t *testing.T) {
+	d := cellxpertTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		cellxpertSeen(t, r)
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, "Invalid Affiliate Id")
+	})
+	now := time.Now()
+	_, err := d.FetchStats(context.Background(), cellxpertCreds, now, now)
+	if err == nil || errors.Is(err, ErrFormat) || errors.Is(err, ErrPartnerAuth) || !strings.Contains(err.Error(), "invalid affiliate id") || strings.Contains(err.Error(), cellxpertTestKey) || strings.Contains(err.Error(), cellxpertTestLogin) {
+		t.Fatalf("stats %v", err)
+	}
+	_, err = d.FetchConversions(context.Background(), cellxpertCreds, now, now)
+	if err == nil || errors.Is(err, ErrFormat) || strings.Contains(err.Error(), cellxpertTestKey) || strings.Contains(err.Error(), cellxpertTestLogin) {
+		t.Fatalf("conversions %v", err)
+	}
+	rec := httptest.NewRecorder()
+	partnerFail(rec, &Server{}, "71", partnerSettings{DriverID: cellxpertID, Token: cellxpertTestKey}, err)
+	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "invalid_affiliate_id") || strings.Contains(rec.Body.String(), "format") || strings.Contains(rec.Body.String(), cellxpertTestKey) {
+		t.Fatalf("affiliate http %d %s", rec.Code, rec.Body.String())
+	}
+	rows, err := parseCellxpertRegistrations([]byte(`{"registrations":null}`))
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("null registrations %+v %v", rows, err)
+	}
+	doc := `<ResultSet xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><row><Day>2026/01/02</Day><Brand>demo</Brand><Impressions>0</Impressions><Visitors>1</Visitors><Commission>90</Commission></row></ResultSet>`
+	stats, err := parseCellxpertMedia([]byte(doc))
+	if err != nil || len(stats) != 1 || stats[0].Date != "2026/01/02" || stats[0].Profit != "90" || stats[0].Extra["Visitors"] != "1" {
+		t.Fatalf("doc media %+v %v", stats, err)
+	}
+}
+
+func TestCellxpertIPNotAuthenticated(t *testing.T) {
+	d := cellxpertTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		cellxpertSeen(t, r)
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, "IP Not Authenticated: 203.0.113.10")
+	})
+	now := time.Now()
+	_, err := d.FetchStats(context.Background(), cellxpertCreds, now, now)
+	if err == nil || errors.Is(err, ErrFormat) || errors.Is(err, ErrPartnerAuth) || !strings.Contains(err.Error(), "ip not authenticated") || strings.Contains(err.Error(), "203.0.113.10") || strings.Contains(err.Error(), cellxpertTestKey) {
+		t.Fatalf("stats %v", err)
+	}
+	_, err = d.FetchConversions(context.Background(), cellxpertCreds, now, now)
+	if err == nil || errors.Is(err, ErrFormat) || strings.Contains(err.Error(), "203.0.113.10") {
+		t.Fatalf("conversions %v", err)
+	}
+	rec := httptest.NewRecorder()
+	partnerFail(rec, &Server{}, "71", partnerSettings{DriverID: cellxpertID, Token: cellxpertTestKey}, err)
+	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "ip_not_authenticated") || !strings.Contains(rec.Body.String(), "203.0.113.10") || strings.Contains(rec.Body.String(), cellxpertTestKey) || strings.Contains(rec.Body.String(), "format") {
+		t.Fatalf("ip http %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestCellxpertNumericLoginAndEmptyRegistrations(t *testing.T) {
+	hits := 0
+	d := cellxpertTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if r.Header.Get("affiliateid") != "10001" || strings.Contains(r.URL.RawQuery, "10001") || strings.Contains(r.URL.RawQuery, cellxpertTestKey) {
+			t.Errorf("affiliate header or query %s", r.URL.RawQuery)
+		}
+		switch r.URL.Query().Get("command") {
+		case cellxpertCmdMedia:
+			cellxpertWrite(w, `<ResultSet><row><Day>2026/12/01</Day><Impressions>2</Impressions><Unique_Visitors>1</Unique_Visitors><Registrations>0</Registrations><QFTD>0</QFTD><Commission>3</Commission></row></ResultSet>`)
+		case cellxpertCmdCommissions:
+			cellxpertWrite(w, `<ResultSet><Commission><id>7</id><TraderId></TraderId><afp></afp><TrackingCode>c</TrackingCode><CommissionType>CPA</CommissionType><Commission>5</Commission></Commission></ResultSet>`)
+		default:
+			w.Header().Set("Content-Type", "text/html")
+		}
+	})
+	now := time.Now()
+	letters := Creds{Token: cellxpertTestKey, Login: "notanumber", BaseURL: "https://track.example"}
+	_, err := d.FetchStats(context.Background(), letters, now, now)
+	if err == nil || errors.Is(err, ErrFormat) || hits != 0 || !strings.Contains(err.Error(), "affiliate id must be numeric") || strings.Contains(err.Error(), cellxpertTestKey) {
+		t.Fatalf("letters %v hits %d", err, hits)
+	}
+	rec := httptest.NewRecorder()
+	partnerFail(rec, &Server{}, "71", partnerSettings{DriverID: cellxpertID, Token: cellxpertTestKey}, err)
+	if !strings.Contains(rec.Body.String(), "affiliate_id_numeric") || strings.Contains(rec.Body.String(), "format") {
+		t.Fatalf("numeric http %s", rec.Body.String())
+	}
+	num := Creds{Token: cellxpertTestKey, Login: "10001", BaseURL: "https://track.example"}
+	rows, err := d.FetchStats(context.Background(), num, now, now)
+	if err != nil || len(rows) != 1 || rows[0].Profit != "3" || rows[0].Extra["Unique_Visitors"] != "1" || rows[0].Extra["QFTD"] != "0" {
+		t.Fatalf("media %+v %v", rows, err)
+	}
+	convs, err := d.FetchConversions(context.Background(), num, now, now)
+	if err != nil || len(convs) != 1 || convs[0].ID != "7" || convs[0].Payouts != "5" {
+		t.Fatalf("conversions %+v %v", convs, err)
+	}
+	empty, err := parseCellxpertRegistrations(nil)
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("empty registrations %+v %v", empty, err)
+	}
+	flag := cellxpertLoginNumeric(cellxpertID, "notanumber")
+	if flag == nil || *flag {
+		t.Fatalf("flag %v", flag)
+	}
+	if cellxpertLoginNumeric("growe", "12") != nil {
+		t.Fatal("other engine")
+	}
+	html, err := os.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(html)
+	for _, needle := range []string{"pt.cx.ip", "pt.cx.ip.known", "pt.cx.login", "data-pt-cx", "affiliate_id_numeric"} {
+		if !strings.Contains(page, needle) {
+			t.Fatalf("missing %s", needle)
+		}
 	}
 }
 

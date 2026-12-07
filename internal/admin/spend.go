@@ -27,6 +27,7 @@ type spendBody struct {
 	IncludeBots bool     `json:"include_bots"`
 	Target      string   `json:"target"`
 	TargetID    string   `json:"target_id"`
+	Note        string   `json:"note"`
 	Tags        []string `json:"tags"`
 }
 
@@ -266,13 +267,13 @@ func buildSpend(body spendBody, now time.Time) (config.SpendEntry, string) {
 	if !config.AllowedCurrency(cur) {
 		return config.SpendEntry{}, "unknown currency"
 	}
-	tags, err := config.CleanSpendTags(body.Tags)
+	note, err := config.SpendNote(body.Note, body.Tags)
 	if err != nil {
 		return config.SpendEntry{}, err.Error()
 	}
 	return config.SpendEntry{
 		GroupID: body.GroupID, Zone: loc.String(), From: from.UTC(), To: to.UTC(),
-		Cents: cents, Currency: cur, Unique: body.Unique, Tags: tags,
+		Cents: cents, Currency: cur, Unique: body.Unique, Note: note,
 	}, ""
 }
 

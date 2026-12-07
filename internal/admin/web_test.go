@@ -392,7 +392,7 @@ func TestDashboardPerfControls(t *testing.T) {
 	must(t, html, `.legend{display:flex;flex-wrap:nowrap;justify-content:flex-end`, "legend stays one row on the right")
 	must(t, html, `.legend .lg:hover .lg-name,.legend .lg:active .lg-name`, "mobile legend name shows on hover and press")
 	must(t, html, `.legend .lg{position:relative;width:32px;height:32px`, "mobile legend is an icon button")
-	must(t, html, `@media(min-width:1181px){.bars .k{width:auto;flex:1 1 auto;min-width:68px} .bars .tr{flex:1 1 140px;max-width:140px;min-width:16px}}`, "wide breakdown bar is up to 140px and the label keeps 68px")
+	must(t, html, `.bars{display:grid;grid-template-columns:minmax(68px,max-content) minmax(16px,140px) max-content`, "wide breakdown bar is up to 140px and the label keeps 68px")
 	sorted := spaFunctionLine(html, "perfSorted")
 	must(t, sorted, "perfCmp(", "perfSorted uses perfCmp")
 	render := spaFunctionLine(html, "renderPerf")
@@ -693,16 +693,43 @@ func TestSpendAssignTab(t *testing.T) {
 	html := spaSource()
 	dlg := spaFunctionLine(html, "spendDialog")
 	for _, want := range []string{
-		`name="sp-target"`, `data-sp-tab="stats"`, `tagField('sp-tags'`,
-		`target, target_id, tags`,
+		`name="sp-target"`, `data-sp-tab="stats"`, `id="sp-note"`,
+		`target, target_id, note`,
+		`tr('spend.note')`, `tr('spend.note.ph')`,
+		`class="vseg intabs" id="sp-view"`,
+		`spendMoneyHidden()?'':`,
 	} {
 		must(t, dlg, want, "cost dialog assignment")
 	}
+	mustNot(t, dlg, `class="period-tabs" id="sp-view"`, "expense view tabs are not pills")
+	mustNot(t, dlg, `tagField('sp-tags'`, "the cost dialog is one note, not a chip list")
+	must(t, spaFunctionLine(html, "spendNoteText"), `.join(', ')`, "older labels are joined into the note")
+	must(t, spaFunctionLine(html, "spendRowHTML"), `class="spend-note" title=`, "a long note is cut with the full text in the title")
 	must(t, spaFunctionLine(html, "spendRowHTML"), "spendAssignText", "a stream or source shows on the saved row")
+	must(t, spaFunctionLine(html, "spendStatsHTML"), "spendNoteText", "the report shows the note")
+	must(t, spaFunctionLine(html, "spendStatsHTML"), `tr('spend.note')`, "the report column is the note")
 	stats := spaFunctionLine(html, "spendStatsTotal")
 	mustNot(t, stats, "PERF", "the expense total is not the performance summary")
 	mustNot(t, stats, "roi", "the expense total does not add percents")
 	must(t, stats, "e.cents", "the expense total adds the stored cents")
+	must(t, dlg, `tr('spend.forperiod')`, "the cost label names the header period")
+	must(t, dlg, `class="sp-period"`, "the period name is marked for the accent")
+	must(t, dlg, `data-period-label`, "an open dialog follows the header period")
+	must(t, dlg, `id="sp-tog-stream"`, "the stream switch is one label")
+	must(t, dlg, `id="sp-tog-source"`, "the source switch is one label")
+	must(t, dlg, `streamLab.hidden=!cur.streams.length`, "no streams hides the stream switch")
+	must(t, dlg, `sourceLab.hidden=!cur.srcId`, "no source hides the source switch")
+	must(t, dlg, `camp.checked=true`, "a missing choice returns to the campaign")
+	must(t, dlg, `value="campaign" checked`, "the campaign switch stays")
+	mustNot(t, dlg, `' disabled'`, "a missing stream or source is hidden, not disabled")
+	cap := spaFunctionLine(html, "spendPeriodCaption")
+	must(t, cap, `#period-text`, "a custom range copies the header button")
+	must(t, cap, `periodLabel()`, "an empty button uses the period name")
+	must(t, html, `.spend-dlg .sp-period{color:var(--accent)}`, "the period name uses the theme accent")
+	must(t, html, `spPre.textContent=tr('spend.forperiod')`, "the open dialog keeps the translated prefix")
+	must(t, html, `'spend.forperiod':'Расход за период:'`, "russian cost period label")
+	must(t, html, `'spend.forperiod':'Cost for the period:'`, "english cost period label")
+	must(t, html, `'spend.forperiod':'Витрата за період:'`, "ukrainian cost period label")
 }
 
 // TestCalloutRowGap checks that a button row right under a callout with no bottom margin gets a gap,
@@ -1192,27 +1219,41 @@ func TestPeriodPopoverStaysUnderButton(t *testing.T) {
 	must(t, menu, "closeRange()", "opening a header menu closes the period")
 }
 
-// TestPeriodPopoverOkOnFieldRow checks the custom period: Start, End and OK sit in one rangerow.
-// Labels stay on the fields. OK matches the input height and aligns to the bottom of the fields.
-// A narrow popover may wrap the row. The Keitaro custom period uses the same row.
-// t is the test handle. It returns nothing and fails when OK drops back under the fields.
+// TestPeriodPopoverOkOnFieldRow checks the custom period: Start and End share one row, each half of it.
+// The statistics zone is a short caption on the left of OK, on the next line. It is not a picker.
+// A narrow popover stacks the two fields. The Keitaro custom period still keeps OK in its own row.
+// t is the test handle. It returns nothing and fails when the zone sits back in the field row.
 func TestPeriodPopoverOkOnFieldRow(t *testing.T) {
 	html := spaSource()
-	row := spaBetween(html, `<div class="rangerow">`, `id="range-ok"`)
-	must(t, row, `id="range-a"`, "start field is in the row")
-	must(t, row, `id="range-b"`, "end field is in the row")
+	pick := spaFunctionLine(html, "periodPickerHTML")
+	row := spaBetween(pick, `<div class="rangerow">`, `<div class="range-foot">`)
+	foot := spaBetween(pick, `<div class="range-foot">`, `</div>`)
+	must(t, row, `id="${pre}range-a"`, "start field is in the row")
+	must(t, row, `id="${pre}range-b"`, "end field is in the row")
 	must(t, row, `tr('spend.from')`, "start label stays above its field")
 	must(t, row, `tr('spend.to')`, "end label stays above its field")
-	must(t, row, `class="fld range-tz"`, "statistics timezone sits in the same row")
-	must(t, row, `tr('settings.tz')`, "timezone label is the statistics zone")
-	must(t, row, `id="range-tz"`, "timezone control is in the row")
-	mustNot(t, row, `<div class="row">`, "OK is not a row under the fields")
+	mustNot(t, row, `range-tz`, "the zone is not beside the dates")
+	mustNot(t, row, `range-ok`, "OK is not beside the dates")
+	must(t, foot, `class="range-tz"`, "statistics zone is a short caption beside OK")
+	must(t, foot, `tr('settings.tz')`, "the caption names the statistics zone")
+	must(t, foot, `tzLabel(uiTz())`, "the caption is the zone already chosen for statistics")
+	must(t, foot, `id="${pre}range-tz"`, "the caption is the statistics zone")
+	must(t, foot, `id="${pre}range-ok"`, "OK sits on the caption row")
+	mustNot(t, foot, `range-tz-list`, "the popover does not open a zone list")
+	mustNot(t, foot, `tzpick`, "the popover does not offer another zone")
+	mustNot(t, pick, `<div class="row">`, "OK is not a row under the fields")
 	if strings.Count(row, `<div class="fld">`) != 2 {
-		t.Error("the range row must hold the Start and End fields beside the timezone")
+		t.Error("the range row must hold the Start and End fields")
 	}
-	must(t, html, `.rangepop .rangerow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;min-width:0;max-width:100%}`, "OK aligns to the bottom of the fields and the row may wrap")
-	must(t, html, `.rangepop .rangerow>button{flex:none;height:32px;margin-left:auto}`, "OK matches the field height and stays on the right")
-	must(t, html, `.rangepop .rangerow:has(.when-clock:not([hidden]))>.fld{min-width:min(100%,15em)}`, "a time range keeps room for the clock before the row wraps")
+	must(t, html, `.period-pick .rangerow>.fld,
+  .period-pick .rangerow:has(.when-clock:not([hidden]))>.fld{flex:1 1 calc(50% - 4px);width:calc(50% - 4px);max-width:calc(50% - 4px);min-width:0}`, "start and end each take half of the row")
+	must(t, html, `.range-foot{display:flex;align-items:center;gap:8px;width:100%;min-width:0}`, "the zone and OK share one line")
+	must(t, html, `.range-foot>.range-tz{flex:1 1 auto;min-width:0`, "the zone caption stays short and can ellipsize")
+	must(t, html, `.range-foot>button{flex:none;height:32px;margin-left:auto}`, "OK stays on the right of the caption")
+	must(t, html, `@media(max-width:420px)`, "a narrow screen stacks the two fields")
+	must(t, html, `.rangepop .rangerow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;min-width:0;max-width:100%}`, "the field row may wrap")
+	must(t, html, `.rangepop .rangerow>button{flex:none;height:32px;margin-left:auto}`, "Keitaro OK matches the field height and stays on the right")
+	must(t, html, `.rangepop .rangerow:has(.when-clock:not([hidden]))>.fld{min-width:min(100%,15em)}`, "a Keitaro time range keeps room for the clock before the row wraps")
 	must(t, html, `.rangepop .fld .when-clock input{width:2.5em;flex:none;padding:0 2px}`, "clock fields are compact")
 	must(t, html, `.rangepop .fld .when>input{width:auto;flex:1 1 8em;min-width:min(100%,8em);padding:0 8px}`, "the date field can be narrower than the clock row")
 	kt := spaBetween(html, `<div id="kt-range-pop" class="rangepop"`, `id="kt-range-ok"`)
@@ -1222,34 +1263,49 @@ func TestPeriodPopoverOkOnFieldRow(t *testing.T) {
 	mustNot(t, ktRow, `<div class="row">`, "Keitaro OK is not a row under the fields")
 }
 
-// TestPeriodPopoverTimeInterval checks the date/time segment and how a time range is filled.
-// Time mode takes start and end from the header period, with a clock. Chips on that tab fill the open interval.
-// t is the test handle. It returns nothing and fails when the segment, the seed or the narrow wrap is missing.
+// TestPeriodPopoverTimeInterval checks the period badges and the one Interval badge.
+// Presets apply that period and drop a custom interval. Interval opens the start and end with the date and the clock.
+// There is no date-only tab and no time-only tab. The popover is as wide as the badges.
+// t is the test handle. It returns nothing and fails when the badge, the seed or the width rule is missing.
 func TestPeriodPopoverTimeInterval(t *testing.T) {
 	html := spaSource()
-	mode := spaBetween(html, `class="lm-seg" id="range-mode"`, `id="range-custom"`)
-	must(t, mode, `class="lm-seg"`, "the date/time switch is the upsell segment")
-	must(t, mode, `role="radiogroup"`, "the segment is a radiogroup")
-	must(t, mode, `role="radio" data-range-mode="dates"`, "date interval is one button")
-	must(t, mode, `role="radio" data-range-mode="times"`, "time interval is the other button")
-	must(t, mode, `tr('period.dates')`, "date interval keeps its label")
-	must(t, mode, `tr('period.times')`, "time interval keeps its label")
-	if strings.Count(mode, `role="radio"`) != 2 {
-		t.Error("the segment has two buttons")
-	}
+	pick := spaFunctionLine(html, "periodPickerHTML")
+	mustNot(t, pick, `data-range-mode`, "the popover has no date and time tabs")
+	mustNot(t, pick, `class="vseg intabs"`, "the period popover is not a tab strip")
+	mustNot(t, pick, `range-a-clock" hidden`, "the interval shows the clock with the date")
+	must(t, pick, `id="${pre}period-tabs"`, "badges live in one row")
 	tabs := spaFunctionLine(html, "paintPeriodTabs")
-	must(t, tabs, `id!=='dates'&&id!=='times'`, "chips are the presets, not the two intervals")
+	must(t, tabs, `id!=='dates'&&id!=='times'`, "preset chips are not the custom interval")
 	must(t, tabs, `data-period="${id}"`, "chips still use the period ids")
-	must(t, tabs, `seedRangeFields(RANGE.id, id)`, "a chip on the open interval fills that interval")
-	must(t, tabs, `applyRange(id)`, "a chip still applies a preset when the interval is closed")
+	must(t, tabs, `data-period="times"`, "Interval is one badge")
+	must(t, tabs, `tr('period.interval')`, "the badge says Interval")
+	must(t, tabs, `openCustom('times')`, "Interval opens the date and the clock")
+	must(t, tabs, `applyRange(id)`, "a preset badge applies that period")
+	mustNot(t, tabs, `seedRangeFields`, "a preset badge does not keep the open custom interval")
+	paint := spaFunctionLine(html, "paintRangeMode")
+	must(t, paint, `pane.hidden=RANGE_PANE!=='times'`, "Interval shows the calendar and the clock")
+	mustNot(t, paint, `chips.hidden`, "badges stay next to the interval")
+	must(t, spaFunctionLine(html, "applyRange"), `else RANGE={id}`, "a preset drops the custom ends")
+	must(t, spaFunctionLine(html, "commitPeriod"), `applyRange('times'`, "OK saves a date and time interval")
 	seed := spaFunctionLine(html, "seedRangeFields")
 	must(t, seed, `rangeSeed(preset||RANGE_HOLD`, "the fill starts from the header period or the chip")
 	must(t, seed, `times?a.h:'00'`, "a time range writes the clock")
 	must(t, seed, `periodSpan('today'`, "an empty span falls back to today")
 	bind := spaFunctionLine(html, "dpBindRange")
-	must(t, bind, `seedRangeFields(id, RANGE_FILL)`, "the calendar cannot leave the fields empty")
+	must(t, bind, `seedRangeFields(id, RANGE_FILL, opt)`, "the calendar cannot leave the fields empty")
 	must(t, html, `@container periodpop (max-width:420px)`, "a narrow popover wraps the row")
-	must(t, html, `.rangepop .rangerow>.fld.range-tz{flex:1.2 1 12em;min-width:min(100%,12em)}`, "the timezone shares the row until the popover is narrow")
+	must(t, html, `#range-fields.rangepop{width:max-content;container-type:normal}`, "the popover is as wide as its content")
+	must(t, html, `#range-cal{width:100%;max-width:100%;align-self:stretch}`, "the calendar fills the popover")
+	must(t, html, `#range-fields #period-tabs{align-self:flex-start;width:max-content;max-width:min(22em,calc(100vw - 32px))}`, "badges wrap and set the popover width")
+	mustNot(t, html, `#range-cal{max-width:520px}`, "the calendar does not leave an empty column")
+	must(t, html, `#period{flex:none;width:max-content}`, "the header button is as wide as its label")
+	must(t, html, `.range-foot>.range-tz{flex:1 1 auto;min-width:0`, "the zone caption stays short")
+	mustNot(t, html, `.rangepop .rangerow>.range-tz{flex:none`, "the zone is not a field in the date row")
+	mustNot(t, html, `.rangepop .rangerow>.fld.range-tz{flex:1.2 1 12em`, "the zone is not a growing field")
+	must(t, spaFunctionLine(html, "app"), `periodPickerHTML('')`, "the header uses the one period control")
+	dlg := spaFunctionLine(html, "spendDialog")
+	mustNot(t, dlg, `periodPickerHTML`, "the cost dialog does not draw a second period control")
+	must(t, dlg, `rangeBounds()`, "the cost uses the header period")
 }
 
 // TestNavExportAndCampaignTable — icon nav, HTML export, period label, campaign table.
@@ -1604,17 +1660,22 @@ func TestKeitaroProgressShared(t *testing.T) {
 	mustNot(t, html, "progress{width:100%", "old progress style")
 }
 
-// TestBreakdownLabelsAndKeitaroDock checks that wide breakdown cards keep their labels
+// TestBreakdownLabelsAndKeitaroDock checks that who-visits cards hug their rows
 // and that the Keitaro progress window polls on every page with a stored position.
+// The label column keeps 68px so a narrow card shortens the bar before the name disappears.
 func TestBreakdownLabelsAndKeitaroDock(t *testing.T) {
 	html := spaSource()
-	wide := spaBetween(html, "@media(min-width:1181px){.bars .k{", "}}")
-	if wide == "" {
-		t.Fatal("wide .bars rule missing")
-	}
-	mustNot(t, wide, "min-width:0}", "wide .bars .k must keep a label width")
-	must(t, wide, "min-width:68px", "wide .bars .k lower bound")
-	must(t, wide, ".bars .tr{flex:1 1 140px", "wide bar shrinks instead of the label")
+	must(t, html, `.bds:has(>.card.bd){display:flex;flex-wrap:wrap;align-items:stretch`, "who-visits cards on one line share a height")
+	must(t, html, `.bds>.card.bd{flex:0 1 auto;width:max-content;max-width:100%`, "a who-visits card hugs its rows")
+	must(t, html, `.bars{display:grid;grid-template-columns:minmax(68px,max-content) minmax(16px,140px) max-content`, "label keeps 68px and the bar is at most 140px")
+	must(t, html, `.bars>div{display:grid;grid-template-columns:subgrid;grid-column:1 / -1`, "rows share one set of columns")
+	counts := spaBetween(html, ".bars .n{", "}")
+	must(t, counts, "font-variant-numeric:tabular-nums", "counts use tabular numerals")
+	must(t, counts, "text-align:left", "counts share the left edge")
+	must(t, counts, "justify-self:start", "a longer count stays on that edge")
+	mustNot(t, counts, "text-align:center", "counts are not centered line by line")
+	mustNot(t, counts, "text-align:right", "a longer count is not pushed left")
+	mustNot(t, html, `@media(min-width:1181px){.bars .k{width:auto;flex:1 1 auto`, "the label does not grow into an empty plate")
 
 	must(t, html, `class="ktdock"`, "dock element")
 	must(t, html, "const KT_DOCK_KEY='emtds-ktdock'", "dock position storage key")
@@ -3288,4 +3349,24 @@ func TestEnsureNumsSource(t *testing.T) {
 	must(t, nums, "if(persist) markDirty(changed); else settleGroups(changed)", "list numbering is a baseline, a create saves it")
 	must(t, spaFunctionLine(html, "newFlow"), "ensureNums(true)", "a new campaign saves the numbers it builds on")
 	must(t, spaFunctionLine(html, "duplicateFlow"), "ensureNums(true)", "a copy saves the numbers it builds on")
+}
+
+// TestIPLinks checks that a whole IP address is one link to the Tools check,
+// and that a mask or other text stays plain.
+func TestIPLinks(t *testing.T) {
+	html := spaSource()
+	link := spaFunctionLine(html, "ipLinkHTML")
+	must(t, link, `href="#/tools/${encodeURIComponent(s)}"`, "an address opens the Tools check")
+	must(t, link, "isIPAddress(s)", "only a whole address becomes a link")
+	must(t, spaFunctionLine(html, "isIPAddress"), "isIPv6Address(s):isIPv4Address(s)", "IPv4 and IPv6")
+	must(t, spaFunctionLine(html, "isIPv4Address"), "p[0]!=='0'", "a leading zero is not an address")
+	for _, name := range []string{"recentRowHTML", "logCell", "convCell"} {
+		must(t, spaFunctionLine(html, name), "ipLinkHTML(", name+" draws the address with the one helper")
+	}
+	must(t, html, "ipLinkHTML(x.ip)", "the visit card uses the same link")
+	must(t, html, "ipLinkHTML(t.ip)", "the traffic log uses the same link")
+	must(t, html, "r.ip?ipLinkHTML(r.ip)", "the postback log uses the same link")
+	must(t, spaFunctionLine(html, "logCell"), "esc(ipMask(x.ip, 2))", "a masked address stays text")
+	must(t, spaFunctionLine(html, "convCell"), "esc(ipMask(x.ip, 3))", "a conversion mask stays text")
+	must(t, spaFunctionLine(html, "loadLogs"), "if(!e.target.closest('a'))", "a click on the address does not open the visit")
 }

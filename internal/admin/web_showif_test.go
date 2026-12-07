@@ -81,13 +81,14 @@ func TestSPAKeitaroImportKept(t *testing.T) {
 
 // TestSPARangeCalendarShared checks that the header and the field popovers draw the range calendar with one function,
 // and that a field popover sits above drawers: fixed, placed in the window, Escape caught before other handlers.
+// The header calendar stays up only while the interval pane is the open one.
 // t is the test handle. It returns nothing and fails when the calendar code is duplicated or the popover leaks keys.
 func TestSPARangeCalendarShared(t *testing.T) {
 	html := spaSource()
 	if n := strings.Count(html, "new AirDatepicker(cal,"); n != 1 {
 		t.Errorf("the inline range calendar is built in %d places, want 1", n)
 	}
-	must(t, spaFunctionLine(html, "dpBindRange"), "dpRangeCal(a,b,cal,()=>RANGE.id===id)", "header uses the shared calendar")
+	must(t, spaFunctionLine(html, "dpBindRange"), "dpRangeCal(a,b,cal,()=>RANGE_PANE==='times')", "header calendar follows the interval pane")
 	open := spaFunctionLine(html, "rangePopOpen")
 	must(t, open, "dpRangeCal(p.a,p.b,p.cal,()=>RANGE_POP===pop)", "field popover uses the shared calendar")
 	must(t, open, "placeBoardIconPop(p.box,p.anchor)", "placed inside the window")

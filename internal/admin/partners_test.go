@@ -1232,7 +1232,13 @@ func TestPartnerDriversRoute(t *testing.T) {
 	if lg.Title != "LGaming" || lg.BaseURLMode != "" || lg.NeedsLogin || lg.Balance || !lg.Stats || lg.Conversions || lg.Offers || len(lg.Sites) != 1 || lg.Sites[0].Host != "lgdevunlock.com" || lg.Sites[0].Title != "Lgaming.com" || lg.Sites[0].ID != "lgaming" {
 		t.Fatalf("lgaming %+v", lg)
 	}
-	for _, id := range []string{"vortex", "gambit", "xbet", "growe", "maggico", "1win", "lgaming"} {
+	gb := got["ggbet"]
+	if gb.Title != "GGBet / Burn Partners / V Partners" || gb.BaseURLMode != "" || gb.NeedsLogin || gb.Balance || !gb.Stats || gb.Conversions || gb.Offers || len(gb.Sites) != 7 ||
+		gb.Sites[0].ID != "ggbetaff" || gb.Sites[0].Title != "GGBetAff" || gb.Sites[0].Host != "demo-fireaff.com" || gb.Sites[1].ID != "ggbet" || gb.Sites[2].ID != "ggaff" || gb.Sites[2].Title != "GG Aff" || gb.Sites[3].ID != "fireaff" ||
+		gb.Sites[4].ID != "burn-partners" || gb.Sites[4].Host != "mb-affiliates.com" || gb.Sites[5].ID != "mb-affiliates" || gb.Sites[6].ID != "vpartners" || gb.Sites[6].Host != "v.partners" {
+		t.Fatalf("ggbet %+v", gb)
+	}
+	for _, id := range []string{"vortex", "gambit", "xbet", "growe", "maggico", "1win", "lgaming", "ggbet"} {
 		if d := got[id]; d.BaseURLMode != "" {
 			t.Fatalf("%s gained a cabinet url %q", id, d.BaseURLMode)
 		}
