@@ -652,7 +652,7 @@ func IncomingCost(q url.Values, costKey, curKey string) (cents int64, cur string
 // ExtraSourceParams are the click fields a traffic source may rename.
 // The admin and the import accept this list together with keyword and
 // sub_id_1 through sub_id_30. Without a mapping each name is the query key.
-var ExtraSourceParams = []string{"site", "ad_campaign_id", "creative_id", "external_id"}
+var ExtraSourceParams = []string{"site", "source", "ad_campaign_id", "creative_id", "external_id"}
 
 // LegacyKeywordParam is the one keyword name that was read before the aliases existed.
 // It is the keyword whatever else the campaign binds to it, so existing links keep
@@ -675,7 +675,7 @@ var KeywordParams = [...]string{"keyword", LegacyKeywordParam, "utm_term"}
 // name is a candidate from KeywordParams. params are the parameters of the campaign's
 // traffic source (nil when it has none); costParam and currencyParam are the campaign's
 // price names. An alias (keyword, utm_term) is taken when the source maps any parameter
-// other than keyword onto it (sub_id_N, site, ad_campaign_id, creative_id, external_id),
+// other than keyword onto it (sub_id_N, site, source, ad_campaign_id, creative_id, external_id),
 // or when it is the price or currency name; names are compared after trimming.
 // LegacyKeywordParam is never taken: it was the keyword before the aliases, and links
 // that bind it to a Sub ID as well keep reading it as the keyword. It does not allocate.
@@ -698,11 +698,13 @@ func KeywordNameTaken(name string, params map[string]string, costParam, currency
 // bytes: a sub id, the keyword, an extra field and the value of a Sub ID rule.
 const MaxValueBytes = 255
 
-// Extras is the site, ad campaign, creative and external id of one click.
+// Extras is the site, source, ad campaign, creative and external id of one click.
 // Each field is trimmed and at most MaxValueBytes bytes. An empty field
-// means the query did not carry that value.
+// means the query did not carry that value. Source is the click parameter,
+// not the id of the traffic source.
 type Extras struct {
 	Site         string
+	Source       string
 	AdCampaignID string
 	CreativeID   string
 	ExternalID   string
@@ -737,7 +739,7 @@ func LimitBytes(s string, n int) string {
 	return s[:n]
 }
 
-// SourceExtras reads site, ad_campaign_id, creative_id and external_id.
+// SourceExtras reads site, source, ad_campaign_id, creative_id and external_id.
 // q is the request query and may be nil. src is the campaign traffic
 // source, or nil when the campaign has none. A non-empty mapped name
 // selects that query key instead of the field name. Values are trimmed
@@ -749,6 +751,8 @@ func SourceExtras(q url.Values, src *TrafficSource) Extras {
 		switch name {
 		case "site":
 			out.Site = v
+		case "source":
+			out.Source = v
 		case "ad_campaign_id":
 			out.AdCampaignID = v
 		case "creative_id":

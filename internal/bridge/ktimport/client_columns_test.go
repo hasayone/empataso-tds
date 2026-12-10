@@ -33,7 +33,7 @@ func TestFlexString(t *testing.T) {
 }
 
 func TestCanonParamExtras(t *testing.T) {
-	for _, key := range []string{"site", "ad_campaign_id", "creative_id", "external_id", "keyword"} {
+	for _, key := range []string{"site", "source", "ad_campaign_id", "creative_id", "external_id", "keyword"} {
 		got, ok := canonParam(key)
 		if !ok || got != key {
 			t.Fatalf("canonParam(%q) = %q %v", key, got, ok)

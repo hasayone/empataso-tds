@@ -24,12 +24,12 @@ func TestFieldsContract(t *testing.T) {
 			t.Fatalf("%s: no column", f.Name)
 		}
 	}
-	if expectedCount("events", waveExt) != 5 {
-		t.Fatalf("events ext = %d, want 5", expectedCount("events", waveExt))
+	if expectedCount("events", waveExt) != 6 {
+		t.Fatalf("events ext = %d, want 6", expectedCount("events", waveExt))
 	}
-	// The contract summary says 25, but the named list has 24 columns.
-	if expectedCount("conversions", waveExt) != 24 {
-		t.Fatalf("conversions ext = %d, want 24", expectedCount("conversions", waveExt))
+	// The contract summary says 25, but the named list had 24 columns before source.
+	if expectedCount("conversions", waveExt) != 25 {
+		t.Fatalf("conversions ext = %d, want 25", expectedCount("conversions", waveExt))
 	}
 	if expectedCount("events", waveClick) != 16 {
 		t.Fatalf("events click = %d, want 16", expectedCount("events", waveClick))
@@ -38,9 +38,24 @@ func TestFieldsContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "ALTER TABLE events " + alterSQL("events", waveExt) + " ALTER TABLE conversions " + alterSQL("conversions", waveExt)
+	drop := ", ADD COLUMN IF NOT EXISTS source String DEFAULT ''"
+	want := "ALTER TABLE events " + strings.ReplaceAll(alterSQL("events", waveExt), drop, "") +
+		" ALTER TABLE conversions " + strings.ReplaceAll(alterSQL("conversions", waveExt), drop, "")
 	if normSQL(string(raw)) != normSQL(want) {
 		t.Fatalf("migration\n%s\nwant\n%s", normSQL(string(raw)), normSQL(want))
+	}
+	src, err := os.ReadFile("../../migrations/clickhouse/017_source.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := migrationSQLBody(string(src))
+	for _, table := range []string{"events", "conversions"} {
+		if !strings.Contains(normSQL(body), normSQL("ALTER TABLE "+table+" ADD COLUMN IF NOT EXISTS source String DEFAULT ''")) {
+			t.Fatalf("017 missing source on %s: %s", table, body)
+		}
+	}
+	if strings.Contains(strings.ToUpper(string(src)), "UPDATE") {
+		t.Fatal("migration 017 must not rewrite rows")
 	}
 }
 
@@ -73,7 +88,7 @@ func TestExtJSONTags(t *testing.T) {
 // t is the test handle. It reads the field list only.
 // It does not touch ClickHouse and does not fail the process.
 func TestFieldDimFlags(t *testing.T) {
-	for _, name := range []string{"sub_id_1", "sub_id_12", "ad_campaign_id", "site"} {
+	for _, name := range []string{"sub_id_1", "sub_id_12", "ad_campaign_id", "site", "source"} {
 		f, ok := fieldByName(name)
 		if !ok || !f.Dim {
 			t.Fatalf("%s: ok=%v dim=%v", name, ok, f.Dim)

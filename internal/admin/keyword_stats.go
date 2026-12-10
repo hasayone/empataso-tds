@@ -79,14 +79,15 @@ func (s *Server) acquireKeywordSlot(w http.ResponseWriter) (release func(), ok b
 }
 
 // writeKeywordErr answers a failed keyword query.
-// A bad condition or range from the store is 400, a query stopped by its limits is 504
-// (writeStatsErr), anything else is 500 with msg.
-func writeKeywordErr(w http.ResponseWriter, err error, msg string) {
+// stats is the client that ran it, or nil. A bad condition or range from the
+// store is 400. A server that accepts no connections is 503. A query stopped
+// by its limits is 504 (writeStatsErr). Anything else is 500 with msg.
+func writeKeywordErr(w http.ResponseWriter, stats StatsProvider, err error, msg string) {
 	if errors.Is(err, store.ErrUnknownField) || errors.Is(err, store.ErrBadCond) {
 		writeBadFilter(w, err)
 		return
 	}
-	writeStatsErr(w, err, msg)
+	writeStatsErr(w, stats, err, msg)
 }
 
 // handleKeywordStats writes the keyword table of the period.
@@ -130,7 +131,7 @@ func (s *Server) handleKeywordStats(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := src.KeywordStats(r.Context(), q.from, q.to, q.conds, q.mode)
 	if err != nil {
-		writeKeywordErr(w, err, "keyword stats error")
+		writeKeywordErr(w, s.cfg.Stats, err, "keyword stats error")
 		return
 	}
 	if res.Rows == nil {
@@ -150,7 +151,7 @@ func (s *Server) writeKeywordPage(w http.ResponseWriter, r *http.Request, q keyw
 	}
 	res, err := kp.KeywordStatsPage(r.Context(), q.from, q.to, q.conds, q.mode, pq)
 	if err != nil {
-		writeKeywordErr(w, err, "keyword stats error")
+		writeKeywordErr(w, s.cfg.Stats, err, "keyword stats error")
 		return
 	}
 	s.writeStats(w, r, http.StatusOK, res)
@@ -204,7 +205,7 @@ func (s *Server) handleKeywordTrend(w http.ResponseWriter, r *http.Request) {
 	defer release()
 	res, err := src.KeywordTrend(r.Context(), q.from, q.to, q.conds, store.KeywordTrendParams{Top: top, TZ: tz, Mode: q.mode})
 	if err != nil {
-		writeKeywordErr(w, err, "keyword trend error")
+		writeKeywordErr(w, s.cfg.Stats, err, "keyword trend error")
 		return
 	}
 	if res.Days == nil {

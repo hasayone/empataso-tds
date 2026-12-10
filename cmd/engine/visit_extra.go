@@ -116,6 +116,7 @@ func (d *engineDeps) fillCollected(grp *config.Group, q url.Values, v *router.Vi
 		subs: subs,
 		extras: config.Extras{
 			Site:         keepCollected(prev.extras.Site, nextExtras.Site),
+			Source:       keepCollected(prev.extras.Source, nextExtras.Source),
 			AdCampaignID: keepCollected(prev.extras.AdCampaignID, nextExtras.AdCampaignID),
 			CreativeID:   keepCollected(prev.extras.CreativeID, nextExtras.CreativeID),
 			ExternalID:   keepCollected(prev.extras.ExternalID, nextExtras.ExternalID),

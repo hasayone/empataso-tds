@@ -47,10 +47,11 @@ func TestSourceExtrasMappedAndPlain(t *testing.T) {
 		"ad_campaign_id": {" camp "},
 		"creative_id":    {"cr"},
 		"external_id":    {"ex"},
+		"source":         {"  src  "},
 	}
 	src := &TrafficSource{Parameters: map[string]string{"site": "utm_source"}}
 	got := SourceExtras(q, src)
-	if got.Site != "shop" || got.AdCampaignID != "camp" || got.CreativeID != "cr" || got.ExternalID != "ex" {
+	if got.Site != "shop" || got.Source != "src" || got.AdCampaignID != "camp" || got.CreativeID != "cr" || got.ExternalID != "ex" {
 		t.Fatalf("mapped %+v", got)
 	}
 	plain := SourceExtras(q, nil)

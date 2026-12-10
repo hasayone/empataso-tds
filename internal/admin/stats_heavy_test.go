@@ -54,7 +54,7 @@ func TestWriteStatsErr(t *testing.T) {
 	}
 	for _, c := range cases {
 		rec := httptest.NewRecorder()
-		writeStatsErr(rec, c.err, "stats error")
+		writeStatsErr(rec, nil, c.err, "stats error")
 		var body map[string]string
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)

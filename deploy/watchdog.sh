@@ -339,7 +339,12 @@ run_check() {
 	ensure_engine_health "$engine_url" || rc=1
 	ensure_admin "$admin_url" || true
 	if ! http_ok "$ch_url"; then
-		log "ClickHouse /ping не отвечает"
+		if [[ "$(container_state emtds-infra-clickhouse-1)" == running ]]; then
+			log "ClickHouse /ping не отвечает, контейнер running — не restart"
+		else
+			log "ClickHouse /ping не отвечает, docker start emtds-infra-clickhouse-1"
+			start_existing emtds-infra-clickhouse-1 || true
+		fi
 		rc=1
 	fi
 	if ! https_ok "https://127.0.0.1/healthz"; then

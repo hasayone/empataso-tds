@@ -223,3 +223,40 @@ func TestOfferRowActions(t *testing.T) {
 	must(t, html, "const DEP_COL=['depsum','col.depsum',0];", "and it is the deposit column")
 	must(t, block, "['revenue','col.revenue',1]", "revenue stays the payout column")
 }
+
+// TestOfferURLGrow checks that a long offer address can be stretched into a textarea without losing the macro
+// colour or the braces button, and that the macro picker shows the whole address above the search and writes
+// each edit back into the offer field.
+func TestOfferURLGrow(t *testing.T) {
+	html := spaSource()
+	act := spaFunctionLine(html, "offerActionHTML")
+	must(t, act, `id="ourl-grip" class="ourl-grip" hidden`, "the stretch grip stays hidden until the address overflows")
+	must(t, act, `class="row ourl-row"`, "the braces button sits beside the address")
+	must(t, act, `id="omacro-btn"`, "the braces button stays on the address")
+	mustNot(t, act, `id="ourl" class="mono" style=`, "the address field is not stretched by its own style")
+	grow := spaFunctionLine(html, "offerURLToTextarea")
+	must(t, grow, "bindMacroOverlay(ta, true)", "a stretched address keeps the macro colour")
+	must(t, grow, "ta.id='ourl'", "save still reads #ourl")
+	must(t, grow, "parent.insertBefore(ta, next)", "the braces button stays next to the stretched field")
+	must(t, spaFunctionLine(html, "offerURLOverflow"), "el.scrollWidth>el.clientWidth", "the grip follows a one-line address that does not fit")
+	form := spaBetween(html, "const openOffer=(id)=>{", "const mkOff=canCreate")
+	must(t, form, "bindOfferURLGrow(m, ()=>urlIn, el=>{urlIn=el})", "stretching keeps the field the picker and the save use")
+	must(t, form, "bindMacroOverlay(urlIn, true);", "the one-line address is coloured")
+	must(t, form, "token=>{urlIn.value=appendOfferMacro(urlIn.value,token)}", "a macro is still written with the same helper")
+	must(t, form, "v=>{urlIn.value=v}", "an edit in the picker is written into #ourl")
+	pick := spaFunctionLine(html, "macroPickNode")
+	urlAt := strings.Index(pick, "data-macro-url")
+	findAt := strings.Index(pick, "macro-find")
+	if urlAt < 0 || findAt < 0 || urlAt > findAt {
+		t.Error("the full address sits above the macro search")
+	}
+	must(t, pick, "bindSearch(find,", "the macro search stays")
+	must(t, pick, "onEdit(slot.value)", "an edit of the address in the picker is reported")
+	must(t, pick, "bindMacroOverlay(slot, true)", "macros in the picker address use the same colour")
+	must(t, html, ".macro-pick .hl-field>textarea", "the address in the picker wraps instead of being cut")
+	must(t, html, "overflow-wrap:anywhere", "a long address wraps onto the next line")
+	mustNot(t, spaFunctionLine(html, "macroURLFit"), "text-overflow", "the address in the picker is not ellipsized")
+	if n := strings.Count(html, "'off.url.grow':"); n != 3 {
+		t.Errorf("off.url.grow is translated %d times, want 3", n)
+	}
+}

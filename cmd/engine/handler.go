@@ -686,7 +686,7 @@ func (d *engineDeps) root(w http.ResponseWriter, r *http.Request) {
 			ASN: g.ASN, Org: dashEmpty(g.Org), Timezone: dashEmpty(g.Timezone), Via: via,
 			OfferID: offerID, LandingID: landingID, SourceID: grp.SourceID, NetworkID: networkID,
 			Subs: storedSubs(subs), CostCents: costCents, CostCur: costCur, Revenue: clickRev,
-			Site: extras.Site, AdCampaignID: extras.AdCampaignID, CreativeID: extras.CreativeID,
+			Site: extras.Site, Source: extras.Source, AdCampaignID: extras.AdCampaignID, CreativeID: extras.CreativeID,
 			ExternalID: extras.ExternalID, XRW: requestXRW(r, apiMode),
 			DeviceModel: info.Model, Step: b2u8(ownStep),
 		})

@@ -225,8 +225,10 @@ func TestScaleoConversions(t *testing.T) {
 	}
 	want := ConversionRow{ID: "tx-1", Status: "Approved", CreatedAt: "2026-02-01 13:38:13", Currency: "EUR", Payouts: "3.9100",
 		Goal: "reg", OfferID: "1133", OfferTitle: "Offer One", Country: "UA", ClickID: "click-9"}
-	if rows[0] != want {
-		t.Fatalf("row %+v", rows[0])
+	got, _ := json.Marshal(rows[0])
+	need, _ := json.Marshal(want)
+	if string(got) != string(need) {
+		t.Fatalf("row %s", got)
 	}
 }
 

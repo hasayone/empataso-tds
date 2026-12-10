@@ -91,7 +91,7 @@ func readPostbackCol(p *PostbackRow, subs []string, col string) (any, bool) {
 		return p.PrevStatus, true
 	case "tid":
 		return p.TID, true
-	case "ip", "region", "lang", "os", "os_version", "browser", "browser_ver", "brand", "useragent", "referer", "se", "keyword", "org", "site", "ad_campaign_id", "creative_id", "external_id", "xrw", "device_model", "origin_group_name", "origin_group_id":
+	case "ip", "region", "lang", "os", "os_version", "browser", "browser_ver", "brand", "useragent", "referer", "se", "keyword", "org", "site", "source", "ad_campaign_id", "creative_id", "external_id", "xrw", "device_model", "origin_group_name", "origin_group_id":
 		return postbackStringField(p, col), true
 	case "asn":
 		return p.ASN, true
@@ -136,6 +136,8 @@ func postbackStringField(p *PostbackRow, col string) string {
 		return p.Org
 	case "site":
 		return p.Site
+	case "source":
+		return p.ClickSource
 	case "ad_campaign_id":
 		return p.AdCampaignID
 	case "creative_id":
@@ -270,6 +272,8 @@ func readLogCol(r *LogRow, subs []string, col string) (any, bool) {
 		return r.OriginCampaignID, true
 	case "site":
 		return r.Site, true
+	case "source":
+		return r.Source, true
 	default:
 		if strings.HasPrefix(col, "sub_id_") {
 			var n int
@@ -320,7 +324,7 @@ func TestLogDestScanOrder(t *testing.T) {
 			}
 			check := []string{"device_model", "uniq", "group_name"}
 			if c.extEvents {
-				check = append(check, "site")
+				check = append(check, "site", "source")
 			}
 			if c.clickCols {
 				check = append(check, "offer_id")

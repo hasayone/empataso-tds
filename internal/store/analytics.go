@@ -29,6 +29,12 @@ const (
 	// insertPriority marks event inserts: ClickHouse ignores priority 0, and
 	// priority 1 pauses lower-priority analytics while an insert runs.
 	insertPriority = 1
+	// analyticsMaxQuerySize is max_query_size of a statistics query, in bytes.
+	// The campaign scope is a campaign_id list the SQL repeats. The server
+	// default of 256 KiB cuts that text, and ClickHouse then reports a syntax
+	// error (code 62) at the cut. 8 MiB covers a caller who sees thousands of
+	// campaigns, including the conversion journal.
+	analyticsMaxQuerySize = 8 << 20
 	// valuesMaxExecution bounds the filter value suggestions.
 	valuesMaxExecution = 10 * time.Second
 	// journalSortMaxExecution bounds a journal page sorted off the primary key.
@@ -112,6 +118,9 @@ func (l AnalyticsLimits) settings(maxExec time.Duration) clickhouse.Settings {
 		s["max_memory_usage"] = l.MaxMemory
 		s["max_bytes_before_external_group_by"] = l.MaxMemory / 2
 		s["max_bytes_before_external_sort"] = l.MaxMemory / 2
+	}
+	if len(s) > 0 {
+		s["max_query_size"] = analyticsMaxQuerySize
 	}
 	return s
 }

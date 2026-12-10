@@ -156,6 +156,8 @@ func buildFields() []Field {
 		Field{Name: "cost_cents", Events: "cost_cents", Type: "Int64", EventsWave: waveCost},
 		Field{Name: "cost_cur", Events: "cost_cur", Type: lc, EventsWave: waveCost, Dim: true},
 		Field{Name: "site", Events: "site", Conv: "site", Type: "String", EventsWave: waveExt, ConvWave: waveExt, Dim: true},
+		// source is the click parameter. DEFAULT '' leaves old rows empty, not zero.
+		Field{Name: "source", Events: "source", Conv: "source", Type: "String", EventsWave: waveExt, ConvWave: waveExt, Dim: true, Default: "''"},
 		Field{Name: "ad_campaign_id", Events: "ad_campaign_id", Conv: "ad_campaign_id", Type: "String", EventsWave: waveExt, ConvWave: waveExt, Dim: true},
 		Field{Name: "creative_id", Events: "creative_id", Conv: "creative_id", Type: "String", EventsWave: waveExt, ConvWave: waveExt, Dim: true},
 		Field{Name: "external_id", Events: "external_id", Conv: "external_id", Type: "String", EventsWave: waveExt, ConvWave: waveExt, Dim: true},

@@ -40,6 +40,9 @@ coverage.*
 .idea/
 .vscode/
 .DS_Store
+.claude/
+.cursor/
+CLAUDE.md
 
 # test geo database (needed by tests)
 !internal/geo/testdata/*.mmdb

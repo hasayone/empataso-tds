@@ -173,8 +173,8 @@
 
 Баланса и офферов нет. Методы (только GET `{origin}/api/`):
 
-- статистика — `command=mediareport`, разрез `Day=1`, даты `fromdate` и `todate`; прибыль — поле `Commission`;
-- конверсии — `command=commissions` (XML) и `command=registrations` с `json=1`.
+- статистика — `command=mediareport`, разрез `Day=1`, даты `fromdate` и `todate`; прибыль — поле `Commission`. Остальные поля строки, включая `Registrations`, остаются колонками;
+- конверсии — `command=commissions` (XML) и `command=registrations` с `json=1`. У комиссии дополнительно `TraderId`. У регистрации дополнительно счётчики и суммы: `Position_Count`, `PL`, `Net_PL`, `Lot_Amount`, `Volume`, `First_Deposit`, `Deposits`, `Withdrawals`, `Net_Deposits`, `Deposit_Count`.
 
 Период длиннее 31 дня читается кусками. Текст `Bad Authentication Key` при ответе 200 — отказ ключа. Текст `Invalid Affiliate Id` — в логине не числовой affiliate id кабинета; это не смена формата отчёта. Логин не из цифр в кабинет не уходит и не считается пустым отчётом. Текст `IP Not Authenticated` — адрес, с которого админка ходит в кабинет, не в списке кабинета; это тоже не смена формата. На вкладке настроек сразу написано, что запросы пойдут после добавления IP этого сервера в вайтлист. Пустой `ResultSet`, пустое тело и JSON с пустым или null `registrations` — нет строк.
 

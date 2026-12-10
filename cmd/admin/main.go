@@ -86,7 +86,7 @@ func main() {
 	// Keywords.
 	cfg.Keys = admin.NewFileKeys(getenv("EMTDS_KEYS_DIR", "keys"))
 
-	connectClickHouse(&cfg, log)
+	connectClickHouse(ctx, &cfg, log)
 
 	// A hash we cannot use is a reason not to start. Booting anyway means every
 	// login answers "invalid credentials" and the operator hunts a password
@@ -349,20 +349,36 @@ func connectRedis(cfg *admin.Config, log *slog.Logger) {
 
 // connectClickHouse wires statistics and the warehouse when EMTDS_CLICKHOUSE_ADDR is set.
 // The statistics queries get the limits of store.AnalyticsLimitsFromEnv.
-// cfg is updated in place. A connection failure is logged and statistics stay disabled.
-func connectClickHouse(cfg *admin.Config, log *slog.Logger) {
+// ctx ends the minute ping. cfg is updated in place. A connection failure is
+// logged and statistics stay disabled.
+func connectClickHouse(ctx context.Context, cfg *admin.Config, log *slog.Logger) {
 	a := config.Env("EMTDS_CLICKHOUSE_ADDR")
 	if a == "" {
 		return
 	}
-	ch, err := store.OpenCHWaiting(a, getenv("EMTDS_CLICKHOUSE_DB", config.DefaultClickHouseDB),
-		getenv("EMTDS_CLICKHOUSE_USER", config.DefaultClickHouseUser), config.Env("EMTDS_CLICKHOUSE_PASSWORD"))
+	db := getenv("EMTDS_CLICKHOUSE_DB", config.DefaultClickHouseDB)
+	user := getenv("EMTDS_CLICKHOUSE_USER", config.DefaultClickHouseUser)
+	pass := config.Env("EMTDS_CLICKHOUSE_PASSWORD")
+	ch, err := store.OpenCHWaiting(a, db, user, pass)
 	if err != nil {
 		log.Warn("clickhouse not connected, stats disabled", "err", err)
 		return
 	}
 	lim := store.AnalyticsLimitsFromEnv()
 	ch.SetAnalyticsLimits(lim)
+	watch := &store.CHWatch{
+		Addr:   a,
+		Client: ch,
+		Open: func(context.Context) (*store.CH, error) {
+			return store.OpenCH(a, db, user, pass)
+		},
+		Start: store.StartClickHouseContainer,
+		Every: time.Minute,
+		Info:  log.Info,
+		Warn:  log.Warn,
+	}
+	ch.SetFailureNote(watch.Note)
+	go watch.Run(ctx)
 	cfg.Stats = ch
 	cfg.Warehouse = ch
 	log.Info("clickhouse connected", "addr", a)

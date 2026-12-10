@@ -309,7 +309,7 @@ func TestEventCarriesSiteAndXRW(t *testing.T) {
 	gg := group(config.Stream{Name: "s", Status: true,
 		Out: config.Output{Redirect: "show_text", Out: "OK"}})
 	hdr := map[string]string{"User-Agent": uaWinChrome, "X-Requested-With": "com.example.app"}
-	path := "/g1?site=shop&ad_campaign_id=camp&creative_id=cr&external_id=ex"
+	path := "/g1?site=shop&source=src&ad_campaign_id=camp&creative_id=cr&external_id=ex"
 
 	h, ins, stop := withClickLog(t, gg, nil)
 	rec := do(t, h, path, "8.8.8.8", hdr)
@@ -318,8 +318,8 @@ func TestEventCarriesSiteAndXRW(t *testing.T) {
 		t.Fatalf("status %d events %d", rec.Code, len(ins.events))
 	}
 	ev := ins.events[0]
-	if ev.Site != "shop" || ev.AdCampaignID != "camp" || ev.CreativeID != "cr" || ev.ExternalID != "ex" || ev.XRW != "com.example.app" {
-		t.Fatalf("event site=%q camp=%q cr=%q ex=%q xrw=%q", ev.Site, ev.AdCampaignID, ev.CreativeID, ev.ExternalID, ev.XRW)
+	if ev.Site != "shop" || ev.Source != "src" || ev.AdCampaignID != "camp" || ev.CreativeID != "cr" || ev.ExternalID != "ex" || ev.XRW != "com.example.app" {
+		t.Fatalf("event site=%q source=%q camp=%q cr=%q ex=%q xrw=%q", ev.Site, ev.Source, ev.AdCampaignID, ev.CreativeID, ev.ExternalID, ev.XRW)
 	}
 
 	h, ins, stop = withClickLog(t, gg, func(d *engineDeps) { d.keys = apiKeys{env: "apikey"} })

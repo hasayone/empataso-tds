@@ -27,21 +27,25 @@ func TestSpaKeepsUnknownRules(t *testing.T) {
 	must(t, keys, "[c.k]", "ruleKeys takes the key of each condition, sub_ids and model included")
 }
 
-// TestBotConditionSwitch checks that the stream bot filter is a switch, and the other
-// three-way filters stay selects. Values stay 0 off, 1 bots, 2 humans.
+// TestBotConditionSwitch checks that the stream bot filter is a Да|Нет segment like
+// the offer payout row, and the other three-way filters stay selects. Values stay
+// 0 off, 1 bots, 2 humans. Any means the condition is not on the stream.
 func TestBotConditionSwitch(t *testing.T) {
 	html := spaSource()
 	row := spaFunctionLine(html, "condRow")
-	must(t, row, `id="r_bot"`, "bot condition has a switch")
-	must(t, row, `class="sw"`, "bot condition uses the switch control")
-	must(t, row, `data-mode=`, "the switch keeps any, yes and no")
+	must(t, row, `offerChoice('rbot','r_bot','r_bot_no','yes','no'`, "bot condition uses the Да|Нет segment")
 	must(t, row, `sel('r_'+c.k`, "other three-way conditions stay a select")
+	mustNot(t, row, `class="sw"`, "bot condition is not the old switch")
+	mustNot(t, row, `data-mode=`, "the old three-step switch mode is gone")
+	choice := spaFunctionLine(html, "offerChoice")
+	must(t, choice, `id="${id}"`, "offerChoice still writes the radio id")
 	paint := spaFunctionLine(html, "paintStream")
 	must(t, paint, "if(!cur.rules.bot) cur.rules.bot=1", "a new bot condition starts on")
-	must(t, paint, "botSw.dataset.mode", "the switch writes its mode")
+	must(t, paint, "syncSegChecked", "the segment keeps aria-checked in step")
 	collect := spaFunctionLine(html, "collectStream")
-	must(t, collect, "el.dataset.mode", "saving the stream reads the switch mode")
+	must(t, collect, "el&&el.checked?1:2", "saving the stream reads Yes as 1 and No as 2")
 	mustNot(t, collect, `+val('r_bot')`, "the bot value is not read as a select")
+	mustNot(t, collect, "el.dataset.mode", "the old switch mode is gone")
 }
 
 // TestSpaModelAndSubIDs checks the device model and Sub ID conditions, the model column
@@ -522,14 +526,15 @@ func TestSpaEditorKeepsAccess(t *testing.T) {
 func TestSpaTrafficSourceKeys(t *testing.T) {
 	html := spaSource()
 	src := spaBetween(html, "const SRC_KEYS=", ";")
-	for _, k := range []string{"site", "ad_campaign_id", "creative_id", "external_id"} {
+	for _, k := range []string{"site", "source", "ad_campaign_id", "creative_id", "external_id"} {
 		must(t, src, "'"+k+"'", "SRC_KEYS includes "+k)
 	}
 	idxKeyword := strings.Index(src, "'keyword'")
 	idxSite := strings.Index(src, "'site'")
+	idxSource := strings.Index(src, "'source'")
 	idxSub := strings.Index(src, "Array.from({length:SUBID_MAX}")
-	if idxKeyword < 0 || idxSite < 0 || idxSub < 0 || !(idxKeyword < idxSite && idxSite < idxSub) {
-		t.Fatal("SRC_KEYS order: keyword, extra fields, sub_id_1…")
+	if idxKeyword < 0 || idxSite < 0 || idxSource < 0 || idxSub < 0 || !(idxKeyword < idxSite && idxSite < idxSource && idxSource < idxSub) {
+		t.Fatal("SRC_KEYS order: keyword, site, source, extra fields, sub_id_1…")
 	}
 	open := spaBetween(html, "const openSrc=(draft)=>{", "const mkSrc=")
 	must(t, open, "SRC_KEYS.includes(k)) return", "save keeps parameters outside the form")
@@ -1139,6 +1144,10 @@ func TestSpaPageViews(t *testing.T) {
 		mustNot(t, body, "_SORT={", name+" keeps the sort object and the saved sort")
 		must(t, body, "(true)", name+" retries without the sort")
 	}
+	pbFail := spaFunctionLine(html, "pbFailHTML")
+	must(t, pbFail, "e.status===503", "only a refused database says ClickHouse is disconnected")
+	must(t, pbFail, "stats.fail", "a query error is shown as a query error")
+	must(t, spaFunctionLine(html, "loadPostbacks"), "pbFailHTML(e)", "the conversion log uses that distinction")
 	mustNot(t, html, "PSORT={k:key", "the summary sort is changed in place")
 	for _, key := range []string{"FLOW_VIEW_KEY", "FLOW_PAGE_KEY", "FLOW_COMPACT_KEY", "LOG_PAGE_KEY", "PB_PAGE_KEY", "DOM_PAGE_KEY"} {
 		mustNot(t, html, "localStorage.setItem("+key, key+" is no longer written")

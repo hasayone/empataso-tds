@@ -2553,7 +2553,7 @@ func TestFLTGroupsFieldClassification(t *testing.T) {
 			t.Errorf("field %q is both strict and suggest", f)
 		}
 	}
-	for _, f := range []string{"site", "ad_campaign_id", "creative_id", "external_id", "out", "keyword", "referer", "cid"} {
+	for _, f := range []string{"site", "source", "ad_campaign_id", "creative_id", "external_id", "out", "keyword", "referer", "cid"} {
 		if strict[f] || suggest[f] {
 			t.Errorf("field %q must be free text", f)
 		}

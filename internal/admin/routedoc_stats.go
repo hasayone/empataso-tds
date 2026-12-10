@@ -82,11 +82,14 @@ var (
 
 // Texts shared by several statistics routes, in English, Russian and Ukrainian.
 const (
-	statsErrEN = "A bad filter is 400, statistics that are not configured are 503, and a query that ClickHouse stopped " +
+	statsErrEN = "A bad filter is 400, statistics that are not configured are 503, and so is a query whose ClickHouse " +
+		"accepts no connections. A query that fails while ClickHouse answers is 500, and a query that ClickHouse stopped " +
 		"as too heavy is 504 \"query too heavy\": narrow the period."
-	statsErrRU = "Неверный фильтр даёт 400, ненастроенная статистика — 503, запрос, который ClickHouse остановил как слишком тяжёлый, — " +
+	statsErrRU = "Неверный фильтр даёт 400, ненастроенная статистика — 503, как и запрос, чей ClickHouse не принимает соединения. " +
+		"Ошибка запроса при живом ClickHouse — 500, запрос, который ClickHouse остановил как слишком тяжёлый, — " +
 		"504 «query too heavy»: сузьте период."
-	statsErrUK = "Хибний фільтр дає 400, неналаштована статистика — 503, запит, який ClickHouse зупинив як надто важкий, — " +
+	statsErrUK = "Хибний фільтр дає 400, неналаштована статистика — 503, як і запит, чий ClickHouse не приймає з'єднання. " +
+		"Помилка запиту при живому ClickHouse — 500, запит, який ClickHouse зупинив як надто важкий, — " +
 		"504 «query too heavy»: звузьте період."
 
 	hiddenEN = "Keys of fields hidden for the caller are removed from the answer, and a filter on a hidden field is 400."
@@ -392,7 +395,7 @@ func journalRouteDocs() map[string]routeDoc {
 				"The body is CSV (text/csv; charset=utf-8) with Content-Disposition attachment; filename=logs.csv and one header row: " +
 				"ts, group, stream, country, city, device, os, browser, brand, bot, uniq, ip, keyword, out, region, lang, operator, " +
 				"redirect, referer, useragent, domain, cid, asn, org, timezone, page, os_version, browser_ver, se, via, origin_campaign, " +
-				"origin_campaign_id, campaign_id, offer_id, payout_kind, landing_id, source_id, network_id, sub_id_1 to sub_id_30, site, ad_campaign_id, " +
+				"origin_campaign_id, campaign_id, offer_id, payout_kind, landing_id, source_id, network_id, sub_id_1 to sub_id_30, site, source, ad_campaign_id, " +
 				"creative_id, external_id, xrw, device_model. A cell that starts with =, +, - or @ gets a leading apostrophe. " +
 				"The sample shows the first columns only. " + exportEN,
 			RU: docText{
@@ -401,7 +404,7 @@ func journalRouteDocs() map[string]routeDoc {
 					"Тело — CSV (text/csv; charset=utf-8) с Content-Disposition attachment; filename=logs.csv и одной строкой заголовка: " +
 					"ts, group, stream, country, city, device, os, browser, brand, bot, uniq, ip, keyword, out, region, lang, operator, " +
 					"redirect, referer, useragent, domain, cid, asn, org, timezone, page, os_version, browser_ver, se, via, origin_campaign, " +
-					"origin_campaign_id, campaign_id, offer_id, payout_kind, landing_id, source_id, network_id, sub_id_1 … sub_id_30, site, ad_campaign_id, " +
+					"origin_campaign_id, campaign_id, offer_id, payout_kind, landing_id, source_id, network_id, sub_id_1 … sub_id_30, site, source, ad_campaign_id, " +
 					"creative_id, external_id, xrw, device_model. Ячейка, начинающаяся с =, +, - или @, получает впереди апостроф. " +
 					"В примере показаны только первые колонки. " + exportRU,
 			},
@@ -411,7 +414,7 @@ func journalRouteDocs() map[string]routeDoc {
 					"Тіло — CSV (text/csv; charset=utf-8) із Content-Disposition attachment; filename=logs.csv і одним рядком заголовка: " +
 					"ts, group, stream, country, city, device, os, browser, brand, bot, uniq, ip, keyword, out, region, lang, operator, " +
 					"redirect, referer, useragent, domain, cid, asn, org, timezone, page, os_version, browser_ver, se, via, origin_campaign, " +
-					"origin_campaign_id, campaign_id, offer_id, payout_kind, landing_id, source_id, network_id, sub_id_1 … sub_id_30, site, ad_campaign_id, " +
+					"origin_campaign_id, campaign_id, offer_id, payout_kind, landing_id, source_id, network_id, sub_id_1 … sub_id_30, site, source, ad_campaign_id, " +
 					"creative_id, external_id, xrw, device_model. Комірка, що починається з =, +, - або @, отримує попереду апостроф. " +
 					"У прикладі показано лише перші колонки. " + exportUK,
 			},
@@ -480,7 +483,7 @@ func journalRouteDocs() map[string]routeDoc {
 				"The body is CSV (text/csv; charset=utf-8) with Content-Disposition attachment; filename=postbacks.csv and one header row: " +
 				"ts, group, stream, domain, page, device, country, city, profit, cid, status, offer_id, payout_kind, landing_id, source_id, network_id, " +
 				"sub_id_1 to sub_id_30, campaign_id, origin_campaign, origin_campaign_id, click_ts, original_status, prev_status, tid, ip, " +
-				"region, lang, os, os_version, browser, browser_ver, brand, useragent, referer, se, keyword, asn, org, site, ad_campaign_id, " +
+				"region, lang, os, os_version, browser, browser_ver, brand, useragent, referer, se, keyword, asn, org, site, source, ad_campaign_id, " +
 				"creative_id, external_id, xrw, device_model, depsum, dep2sum, auto_sale. A cell that starts with =, +, - or @ gets a leading apostrophe. " +
 				"The sample shows the first columns only. " + exportEN,
 			RU: docText{
@@ -489,7 +492,7 @@ func journalRouteDocs() map[string]routeDoc {
 					"Тело — CSV (text/csv; charset=utf-8) с Content-Disposition attachment; filename=postbacks.csv и одной строкой заголовка: " +
 					"ts, group, stream, domain, page, device, country, city, profit, cid, status, offer_id, payout_kind, landing_id, source_id, network_id, " +
 					"sub_id_1 … sub_id_30, campaign_id, origin_campaign, origin_campaign_id, click_ts, original_status, prev_status, tid, ip, " +
-					"region, lang, os, os_version, browser, browser_ver, brand, useragent, referer, se, keyword, asn, org, site, ad_campaign_id, " +
+					"region, lang, os, os_version, browser, browser_ver, brand, useragent, referer, se, keyword, asn, org, site, source, ad_campaign_id, " +
 					"creative_id, external_id, xrw, device_model, depsum, dep2sum, auto_sale. Ячейка, начинающаяся с =, +, - или @, получает впереди апостроф. " +
 					"В примере показаны только первые колонки. " + exportRU,
 			},
@@ -499,7 +502,7 @@ func journalRouteDocs() map[string]routeDoc {
 					"Тіло — CSV (text/csv; charset=utf-8) із Content-Disposition attachment; filename=postbacks.csv і одним рядком заголовка: " +
 					"ts, group, stream, domain, page, device, country, city, profit, cid, status, offer_id, payout_kind, landing_id, source_id, network_id, " +
 					"sub_id_1 … sub_id_30, campaign_id, origin_campaign, origin_campaign_id, click_ts, original_status, prev_status, tid, ip, " +
-					"region, lang, os, os_version, browser, browser_ver, brand, useragent, referer, se, keyword, asn, org, site, ad_campaign_id, " +
+					"region, lang, os, os_version, browser, browser_ver, brand, useragent, referer, se, keyword, asn, org, site, source, ad_campaign_id, " +
 					"creative_id, external_id, xrw, device_model, depsum, dep2sum, auto_sale. Комірка, що починається з =, +, - або @, отримує попереду апостроф. " +
 					"У прикладі показано лише перші колонки. " + exportUK,
 			},

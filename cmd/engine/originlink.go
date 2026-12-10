@@ -196,6 +196,7 @@ func (d *engineDeps) carryClickParams(location string, grp *config.Group, keywor
 		put("sub_id_"+strconv.Itoa(i+1), subs[i])
 	}
 	put("site", extras.Site)
+	put("source", extras.Source)
 	put("ad_campaign_id", extras.AdCampaignID)
 	put("creative_id", extras.CreativeID)
 	put("external_id", extras.ExternalID)

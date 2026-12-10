@@ -199,11 +199,11 @@ func TestCellxpertNumericLoginAndEmptyRegistrations(t *testing.T) {
 		}
 		switch r.URL.Query().Get("command") {
 		case cellxpertCmdMedia:
-			cellxpertWrite(w, `<ResultSet><row><Day>2026/12/01</Day><Impressions>2</Impressions><Unique_Visitors>1</Unique_Visitors><Registrations>0</Registrations><QFTD>0</QFTD><Commission>3</Commission></row></ResultSet>`)
+			cellxpertWrite(w, `<ResultSet><row><Day>2026/12/01</Day><Impressions>2</Impressions><Unique_Visitors>1</Unique_Visitors><Registrations>4</Registrations><QFTD>0</QFTD><Commission>3</Commission></row></ResultSet>`)
 		case cellxpertCmdCommissions:
-			cellxpertWrite(w, `<ResultSet><Commission><id>7</id><TraderId></TraderId><afp></afp><TrackingCode>c</TrackingCode><CommissionType>CPA</CommissionType><Commission>5</Commission></Commission></ResultSet>`)
+			cellxpertWrite(w, `<ResultSet><Commission><id>7</id><TraderId>42</TraderId><afp></afp><TrackingCode>c</TrackingCode><CommissionType>CPA</CommissionType><Commission>5</Commission></Commission></ResultSet>`)
 		default:
-			w.Header().Set("Content-Type", "text/html")
+			cellxpertWrite(w, `{"registrations":[{"User_ID":"u1","Status":"active","Registration_Date":"2026-12-01","Commission":"1.5","Country":"BR","Tracking_Code":"sub","Position_Count":"2","PL":"3.25","Net_PL":"1","Deposits":"10","Deposit_Count":"4"}]}`)
 		}
 	})
 	now := time.Now()
@@ -219,12 +219,20 @@ func TestCellxpertNumericLoginAndEmptyRegistrations(t *testing.T) {
 	}
 	num := Creds{Token: cellxpertTestKey, Login: "10001", BaseURL: "https://track.example"}
 	rows, err := d.FetchStats(context.Background(), num, now, now)
-	if err != nil || len(rows) != 1 || rows[0].Profit != "3" || rows[0].Extra["Unique_Visitors"] != "1" || rows[0].Extra["QFTD"] != "0" {
+	if err != nil || len(rows) != 1 || rows[0].Profit != "3" || rows[0].Extra["Unique_Visitors"] != "1" || rows[0].Extra["QFTD"] != "0" || rows[0].Extra["Registrations"] != "4" {
 		t.Fatalf("media %+v %v", rows, err)
 	}
 	convs, err := d.FetchConversions(context.Background(), num, now, now)
-	if err != nil || len(convs) != 1 || convs[0].ID != "7" || convs[0].Payouts != "5" {
+	if err != nil || len(convs) != 2 || convs[0].ID != "7" || convs[0].Payouts != "5" || convs[0].Extra["TraderId"] != "42" {
 		t.Fatalf("conversions %+v %v", convs, err)
+	}
+	reg := convs[1]
+	if reg.ID != "u1" || reg.Goal != "registration" || reg.Extra["Position_Count"] != "2" || reg.Extra["PL"] != "3.25" || reg.Extra["Deposit_Count"] != "4" || reg.Extra["Deposits"] != "10" {
+		t.Fatalf("registration %+v", reg)
+	}
+	hidden := stripConvMoney([]ConversionRow{reg})
+	if hidden[0].Payouts != "" || hidden[0].Extra["PL"] != "" || hidden[0].Extra["Deposits"] != "" || hidden[0].Extra["Position_Count"] != "2" || hidden[0].Extra["Deposit_Count"] != "4" {
+		t.Fatalf("hidden %+v", hidden[0])
 	}
 	empty, err := parseCellxpertRegistrations(nil)
 	if err != nil || len(empty) != 0 {

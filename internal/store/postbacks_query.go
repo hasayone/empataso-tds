@@ -388,6 +388,8 @@ func postbackExtPtr(p *PostbackRow, col string) any {
 		return &p.Org
 	case "site":
 		return &p.Site
+	case "source":
+		return &p.ClickSource
 	case "ad_campaign_id":
 		return &p.AdCampaignID
 	case "creative_id":

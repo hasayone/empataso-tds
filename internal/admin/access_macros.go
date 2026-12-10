@@ -181,7 +181,7 @@ func newMacroGuard(v viewer) *macroGuard {
 // Sub ID, an extra click field or the price hidden, a curly macro {name} that is not
 // exactly one of the macros of macroFields or macroSafe is forbidden too: it reads a
 // click parameter whose name is set by a record the viewer cannot see. That includes
-// the macros of macroQueryRead ({sub_id_13}..{sub_id_15}) and {site}, {ad_campaign_id},
+// the macros of macroQueryRead ({sub_id_13}..{sub_id_15}) and {site}, {source}, {ad_campaign_id},
 // {creative_id} and {external_id}.
 func (g *macroGuard) find(text string) string {
 	lower := strings.ToLower(text)

@@ -71,7 +71,7 @@ func (s *Server) handlePostbackLog(w http.ResponseWriter, r *http.Request) {
 	pq.From, pq.To = parseRange(r)
 	rows, err := s.cfg.Stats.PostbackLog(r.Context(), pq)
 	if err != nil {
-		writeStatsErr(w, err, "postback log error")
+		writeStatsErr(w, s.cfg.Stats, err, "postback log error")
 		return
 	}
 	s.writeStatsExtra(w, r, http.StatusOK, rows, map[string][]string{"profit": {"payout", "params"}})
@@ -116,7 +116,7 @@ func (s *Server) handlePostbacks(w http.ResponseWriter, r *http.Request) {
 	pq.Offset = max(atoiDef(q.Get("offset"), 0), 0)
 	rows, tot, err := s.cfg.Stats.QueryPostbacks(r.Context(), pq)
 	if err != nil {
-		writeStatsErr(w, err, "postbacks error")
+		writeStatsErr(w, s.cfg.Stats, err, "postbacks error")
 		return
 	}
 	if rows == nil {
@@ -158,7 +158,7 @@ func (s *Server) handlePostbacksExport(w http.ResponseWriter, r *http.Request) {
 		return cw.Write(pickColumns(postbackExportRecord(p), keep))
 	})
 	if err != nil {
-		writeStatsErr(w, err, "postbacks error")
+		writeStatsErr(w, s.cfg.Stats, err, "postbacks error")
 		return
 	}
 	cw.Flush()
@@ -177,7 +177,7 @@ func postbackExportHeader() []string {
 		"campaign_id", "origin_campaign", "origin_campaign_id", "root_cid", "origin_stream", "origin_keyword", "click_ts", "original_status", "prev_status", "tid",
 		"ip", "region", "lang", "os", "os_version", "browser", "browser_ver", "brand",
 		"useragent", "referer", "se", "keyword", "asn", "org",
-		"site", "ad_campaign_id", "creative_id", "external_id", "xrw", "device_model", "depsum", "dep2sum", "auto_sale",
+		"site", "source", "ad_campaign_id", "creative_id", "external_id", "xrw", "device_model", "depsum", "dep2sum", "auto_sale",
 	)
 }
 
@@ -203,7 +203,7 @@ func postbackExportRecord(p store.PostbackRow) []string {
 		p.IP, p.Region, p.Lang, p.OS, p.OSVersion, p.Browser, p.BrowserVer, p.Brand,
 		p.UserAgent, p.Referer, p.SE, p.Keyword,
 		strconv.FormatUint(uint64(p.ASN), 10), p.Org,
-		p.Site, p.AdCampaignID, p.CreativeID, p.ExternalID, p.XRW, p.DeviceModel,
+		p.Site, p.ClickSource, p.AdCampaignID, p.CreativeID, p.ExternalID, p.XRW, p.DeviceModel,
 		fmt.Sprintf("%.2f", p.DepSum), fmt.Sprintf("%.2f", p.Dep2Sum), strconv.FormatUint(uint64(p.AutoSale), 10),
 	)
 	for i := range rec {

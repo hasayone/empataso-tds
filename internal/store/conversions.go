@@ -398,7 +398,7 @@ type clickSnap struct {
 	org                                         string
 	offer, landing, source, network             string
 	subs                                        [config.MaxSubID]string
-	site, adCampaign, creative, externalID, xrw string
+	site, clickSource, adCampaign, creative, externalID, xrw string
 	deviceModel                                 string
 	originGid, originGname                      string
 	rootCID, originStream, originKeyword        string
@@ -479,6 +479,8 @@ func clickExtPtr(s *clickSnap, col string) any {
 	switch col {
 	case "site":
 		return &s.site
+	case "source":
+		return &s.clickSource
 	case "ad_campaign_id":
 		return &s.adCampaign
 	case "creative_id":
@@ -632,7 +634,7 @@ func (c *CH) writeConversion(ctx context.Context, snap clickSnap, in PostbackIn,
 			IP: snap.ip, Region: snap.region, Lang: snap.lang, OS: snap.os, OSVersion: snap.osVer,
 			Browser: snap.browser, BrowserV: snap.browserVer, Brand: snap.brand, UserAgent: snap.ua,
 			Referer: snap.referer, SE: snap.se, Keyword: snap.keyword, ASN: snap.asn, Org: snap.org,
-			Site: snap.site, AdCampaignID: snap.adCampaign, CreativeID: snap.creative,
+			Site: snap.site, ClickSource: snap.clickSource, AdCampaignID: snap.adCampaign, CreativeID: snap.creative,
 			ExternalID: snap.externalID, XRW: snap.xrw,
 		}
 		for _, col := range columnsOf("conversions", waveExt) {
@@ -773,6 +775,8 @@ type PostbackRow struct {
 	ASN              uint32    `json:"asn,omitempty"`
 	Org              string    `json:"org,omitempty"`
 	Site             string    `json:"site,omitempty"`
+	// ClickSource is the source parameter copied from the click. Empty when the click had none.
+	ClickSource      string    `json:"source,omitempty"`
 	AdCampaignID     string    `json:"ad_campaign_id,omitempty"`
 	CreativeID       string    `json:"creative_id,omitempty"`
 	ExternalID       string    `json:"external_id,omitempty"`

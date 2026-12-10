@@ -31,7 +31,7 @@ type ConversionInsert struct {
 	IP, Region, Lang, OS, OSVersion, Browser, BrowserV, Brand string
 	UserAgent, Referer, SE, Keyword                           string
 	ASN                                                       uint32
-	Org, Site, AdCampaignID, CreativeID, ExternalID, XRW      string
+	Org, Site, ClickSource, AdCampaignID, CreativeID, ExternalID, XRW string
 	// DeviceModel is written only when the model wave is present.
 	DeviceModel string
 	// OriginGroupID and OriginGroupName are written only when the origin wave is present.
@@ -211,6 +211,8 @@ func conversionExtValue(row ConversionInsert, col string) any {
 		return row.Org
 	case "site":
 		return row.Site
+	case "source":
+		return row.ClickSource
 	case "ad_campaign_id":
 		return row.AdCampaignID
 	case "creative_id":

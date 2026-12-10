@@ -108,7 +108,7 @@ func (s *Server) handleSpendCreate(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Stats != nil {
 		rows, err := s.cfg.Stats.ClickBuckets(r.Context(), entry.GroupID, entry.From, entry.To, body.IncludeBots)
 		if err != nil {
-			writeStatsErr(w, err, "stats error")
+			writeStatsErr(w, s.cfg.Stats, err, "stats error")
 			return
 		}
 		for _, row := range rows {

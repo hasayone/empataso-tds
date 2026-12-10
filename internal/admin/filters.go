@@ -129,7 +129,7 @@ func (s *Server) handleLogValues(w http.ResponseWriter, r *http.Request) {
 			writeBadFilter(w, err)
 			return
 		}
-		writeStatsErr(w, err, "logs error")
+		writeStatsErr(w, s.cfg.Stats, err, "logs error")
 		return
 	}
 	if rows == nil {

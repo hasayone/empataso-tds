@@ -32,7 +32,7 @@ func TestFlowDefaultsLogic(t *testing.T) {
 const DICT={'src.our':'Имя у нас','src.theirs':'Имя в ссылке','Token':'Токен'};
 const tr=k=>DICT[k]||k;
 const SUBID_MAX=3;
-const SRC_KEYS=['keyword','site','ad_campaign_id','creative_id','external_id',...Array.from({length:SUBID_MAX},(_,i)=>'sub_id_'+(i+1))];
+const SRC_KEYS=['keyword','site','source','ad_campaign_id','creative_id','external_id',...Array.from({length:SUBID_MAX},(_,i)=>'sub_id_'+(i+1))];
 const ME=null, sourceKeyLocked=()=>false, priceParamLocked=()=>false;
 function collectReservedLinks(){}
 let GROUPS=[], OPEN_SETTINGS=false, STAMP=0, CUR=null;
@@ -101,6 +101,7 @@ const editable = inputs(blank).filter(a => !/readonly/.test(a));
 ok(editable.length === 2 * (SRC_KEYS.length + 2), 'a name and a token field for every row: ' + editable.length);
 ok(editable.every(a => attr(a, 'value') === '' && attr(a, 'placeholder')), 'every empty field has a placeholder and no value');
 ok(attr(byAttr(blank, 'data-src-param', 'site'), 'placeholder') === 'site' && attr(byAttr(blank, 'data-src-token', 'site'), 'placeholder') === '{site}', 'site placeholders');
+ok(attr(byAttr(blank, 'data-src-param', 'source'), 'placeholder') === 'source' && attr(byAttr(blank, 'data-src-token', 'source'), 'placeholder') === '{source}', 'source placeholders');
 ok(attr(byAttr(blank, 'id', 'g_cost_token'), 'placeholder') === '{price}' && attr(byAttr(blank, 'id', 'g_currency_token'), 'placeholder') === '{currency}', 'price placeholders');
 ok(attr(byAttr(blank, 'data-src-token', 'sub_id_2'), 'data-mask') === '', 'an empty sub id has no outgoing mask, only a sample');
 ok(attr(byAttr(blank, 'data-src-token', 'sub_id_2'), 'placeholder') === '{sub2}', 'sub id token sample');

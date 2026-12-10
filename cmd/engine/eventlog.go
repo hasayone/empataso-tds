@@ -84,10 +84,12 @@ func (l lazyInserter) InsertEvents(ctx context.Context, batch []logbuf.Event) er
 // the address for the log. open makes one attempt to connect and may take long
 // (store.OpenCHWaitingCtx waits a minute); it must return once ctx ends. pause
 // separates two attempts. onConnect, if not nil, runs once after the connection
-// is set.
+// is set. reopen opens one new client after the server was down; nil skips the
+// minute ping.
 type chLink struct {
 	addr      string
 	open      func(ctx context.Context) (*store.CH, error)
+	reopen    func(ctx context.Context) (*store.CH, error)
 	pause     time.Duration
 	onConnect func(*store.CH)
 }
@@ -123,6 +125,19 @@ func (d *engineDeps) connectClickHouse(ctx context.Context, link chLink) {
 	for {
 		ch, err := link.open(ctx)
 		if err == nil {
+			if link.reopen != nil {
+				watch := &store.CHWatch{
+					Addr:   link.addr,
+					Client: ch,
+					Open:   link.reopen,
+					Start:  store.StartClickHouseContainer,
+					Every:  time.Minute,
+					Info:   d.log.Info,
+					Warn:   d.log.Warn,
+				}
+				ch.SetFailureNote(watch.Note)
+				go watch.Run(ctx)
+			}
 			d.chConn.Store(ch)
 			if d.logs != nil {
 				d.logs.Wake()

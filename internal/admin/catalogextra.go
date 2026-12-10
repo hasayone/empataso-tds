@@ -624,7 +624,7 @@ func (s *Server) handleFacts(w http.ResponseWriter, r *http.Request) {
 		facts, err = s.cfg.Stats.ClickFacts(r.Context(), from, to)
 	}
 	if err != nil {
-		writeStatsErr(w, err, "stats error")
+		writeStatsErr(w, s.cfg.Stats, err, "stats error")
 		return
 	}
 	if facts.Clicks == nil {

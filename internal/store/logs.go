@@ -97,6 +97,8 @@ type LogRow struct {
 	NetworkID        string   `json:"network_id,omitempty"`
 	Subs             []string `json:"subs,omitempty"`
 	Site             string   `json:"site,omitempty"`
+	// Source is the source parameter of the click. Empty when the click carried none.
+	Source           string   `json:"source,omitempty"`
 	AdCampaignID     string   `json:"ad_campaign_id,omitempty"`
 	CreativeID       string   `json:"creative_id,omitempty"`
 	ExternalID       string   `json:"external_id,omitempty"`
@@ -310,6 +312,8 @@ func logExtPtr(r *LogRow, col string) any {
 	switch col {
 	case "site":
 		return &r.Site
+	case "source":
+		return &r.Source
 	case "ad_campaign_id":
 		return &r.AdCampaignID
 	case "creative_id":
@@ -487,6 +491,8 @@ func eventWaveValue(e logbuf.Event, col string) any {
 		return e.Revenue
 	case "site":
 		return e.Site
+	case "source":
+		return e.Source
 	case "ad_campaign_id":
 		return e.AdCampaignID
 	case "creative_id":

@@ -57,7 +57,7 @@ func TestValidateCondsSubstring(t *testing.T) {
 			t.Fatalf("blank %q: want ErrBadCond, got %v", vals, err)
 		}
 	}
-	for _, name := range []string{"sub_id_1", "sub_id_30", "cid", "referer", "useragent", "keyword", "site", "external_id", "ad_campaign_id", "creative_id", "stream", "city", "ip"} {
+	for _, name := range []string{"sub_id_1", "sub_id_30", "cid", "referer", "useragent", "keyword", "site", "source", "external_id", "ad_campaign_id", "creative_id", "stream", "city", "ip"} {
 		if err := ValidateConds("events", []Cond{{Field: name, Op: OpContains, Values: []string{"x"}}}); err != nil {
 			t.Fatalf("%s contains: %v", name, err)
 		}

@@ -19,8 +19,15 @@ import (
 const msgQueryTooHeavy = "query too heavy"
 
 // writeStatsErr answers a failed statistics query.
-// A query stopped by its limits is 504 msgQueryTooHeavy; any other err is 500 msg.
-func writeStatsErr(w http.ResponseWriter, err error, msg string) {
+// stats is the client that ran it, or nil. When that client reports the server
+// was not accepting connections, the answer is 503 "stats unavailable".
+// A query stopped by its limits while the server answers is 504 msgQueryTooHeavy.
+// Any other err is 500 msg.
+func writeStatsErr(w http.ResponseWriter, stats StatsProvider, err error, msg string) {
+	if ch, ok := stats.(*store.CH); ok && ch.NoteFailure(err, 0) {
+		writeErr(w, http.StatusServiceUnavailable, "stats unavailable")
+		return
+	}
 	if store.IsQueryTooHeavy(err) {
 		writeErr(w, http.StatusGatewayTimeout, msgQueryTooHeavy)
 		return
@@ -49,7 +56,7 @@ func (s *Server) handleSummary(w http.ResponseWriter, r *http.Request) {
 		sum, err = s.cfg.Stats.Summary(r.Context(), from, to)
 	}
 	if err != nil {
-		writeStatsErr(w, err, "stats error")
+		writeStatsErr(w, s.cfg.Stats, err, "stats error")
 		return
 	}
 	s.writeStats(w, r, http.StatusOK, sum)
@@ -85,7 +92,7 @@ func (s *Server) handleTimeSeries(w http.ResponseWriter, r *http.Request) {
 		pts, err = s.cfg.Stats.TimeSeries(r.Context(), from, to, step)
 	}
 	if err != nil {
-		writeStatsErr(w, err, "stats error")
+		writeStatsErr(w, s.cfg.Stats, err, "stats error")
 		return
 	}
 	s.writeStats(w, r, http.StatusOK, pts)
@@ -129,7 +136,7 @@ func (s *Server) handleBreakdown(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "bad dimension")
 			return
 		}
-		writeStatsErr(w, err, "stats error")
+		writeStatsErr(w, s.cfg.Stats, err, "stats error")
 		return
 	}
 	s.writeStats(w, r, http.StatusOK, kv)
@@ -156,7 +163,7 @@ func (s *Server) handlePerformance(w http.ResponseWriter, r *http.Request) {
 		rows, err = s.cfg.Stats.Performance(r.Context(), from, to)
 	}
 	if err != nil {
-		writeStatsErr(w, err, "stats error")
+		writeStatsErr(w, s.cfg.Stats, err, "stats error")
 		return
 	}
 	if rows == nil {
@@ -327,7 +334,7 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, total, err := s.cfg.Stats.Logs(r.Context(), f)
 	if err != nil {
-		writeStatsErr(w, err, "logs error")
+		writeStatsErr(w, s.cfg.Stats, err, "logs error")
 		return
 	}
 	if rows == nil {
@@ -353,7 +360,7 @@ func (s *Server) handleLogsExport(w http.ResponseWriter, r *http.Request) {
 	f.Limit, f.Offset = exportRows, 0
 	rows, _, err := s.cfg.Stats.Logs(r.Context(), f)
 	if err != nil {
-		writeStatsErr(w, err, "logs error")
+		writeStatsErr(w, s.cfg.Stats, err, "logs error")
 		return
 	}
 	fillLogPayoutKinds(rows, s.payoutKinds(r.Context()))
@@ -384,7 +391,7 @@ func logExportHeader() []string {
 	for i := 1; i <= config.MaxSubID; i++ {
 		h = append(h, fmt.Sprintf("sub_id_%d", i))
 	}
-	return append(h, "site", "ad_campaign_id", "creative_id", "external_id", "xrw", "device_model")
+	return append(h, "site", "source", "ad_campaign_id", "creative_id", "external_id", "xrw", "device_model")
 }
 
 // logExportRecord builds one CSV row in logExportHeader order.
@@ -405,7 +412,7 @@ func logExportRecord(x store.LogRow) []string {
 		}
 		rec = append(rec, cell)
 	}
-	rec = append(rec, x.Site, x.AdCampaignID, x.CreativeID, x.ExternalID, x.XRW, x.DeviceModel)
+	rec = append(rec, x.Site, x.Source, x.AdCampaignID, x.CreativeID, x.ExternalID, x.XRW, x.DeviceModel)
 	for i := range rec {
 		rec[i] = csvSafe(rec[i])
 	}
@@ -510,7 +517,7 @@ func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
 		rows, err = s.cfg.Stats.Slice(r.Context(), from, to)
 	}
 	if err != nil {
-		writeStatsErr(w, err, "report error")
+		writeStatsErr(w, s.cfg.Stats, err, "report error")
 		return
 	}
 	fillSlicePayoutKinds(rows, s.payoutKinds(r.Context()))

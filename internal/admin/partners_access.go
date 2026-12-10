@@ -39,7 +39,9 @@ var partnerMoneyKeys = map[string]bool{
 	"Brand": false, "Impressions": false, "Visitors": false, "Unique_Visitors": false,
 	"Leads": false, "Unique_Leads": false, "Unique_Pre_Reals": false,
 	"FTD": false, "QFTD": false, "Demo": false, "Unique_Demo": false,
-	"PL": true, "Volume": true,
+	"Registrations": false, "Position_Count": false, "Deposit_Count": false, "TraderId": false,
+	"PL": true, "Volume": true, "Net_PL": true, "Lot_Amount": true, "First_Deposit": true,
+	"Withdrawals": true, "Net_Deposits": true,
 	// Affise. The revenue and count keys follow affiseStatusSlices.
 	"raw": false, "uniq": false, "charge": true, "earning": true, "count": false,
 	"confirmed_revenue": true, "confirmed_count": false,
@@ -133,16 +135,17 @@ func stripStatMoney(rows []StatRow) []StatRow {
 	return out
 }
 
-// stripConvMoney clears the payout of each conversion.
-// A nil slice stays nil. Status, currency, country and the date stay. It does not fail.
+// stripConvMoney clears the payout and money extras of each conversion.
+// A nil slice stays nil. Status, currency, country, the date and count extras stay. It does not fail.
 func stripConvMoney(rows []ConversionRow) []ConversionRow {
 	if rows == nil {
 		return nil
 	}
 	out := make([]ConversionRow, len(rows))
-	copy(out, rows)
-	for i := range out {
-		out[i].Payouts = ""
+	for i, row := range rows {
+		row.Payouts = ""
+		row.Extra = stripMoneyExtra(row.Extra)
+		out[i] = row
 	}
 	return out
 }

@@ -611,12 +611,13 @@ func TestKeywordQueriesCarryQuerySizeAndLimits(t *testing.T) {
 	}
 }
 
-// TestAnalyticsCtxWithKeepsPlainCallsUnchanged checks extra settings join the limits, win over
-// a limit of the same name, and that no extra leaves analyticsCtx as it was.
+// TestAnalyticsCtxWithKeepsPlainCallsUnchanged checks extra settings join the limits and win over
+// a limit of the same name. A plain call already carries max_query_size, so a long statistics
+// query is not cut by the server default.
 func TestAnalyticsCtxWithKeepsPlainCallsUnchanged(t *testing.T) {
 	c := &CH{limits: AnalyticsLimits{MaxExecution: time.Minute, Priority: 10}}
 	plain, _ := analyticsSettingsFrom(c.analyticsCtx(context.Background(), 0))
-	if len(plain) != 2 || plain["max_query_size"] != nil {
+	if len(plain) != 3 || plain["max_execution_time"] != 60 || plain["priority"] != 10 || plain["max_query_size"] != analyticsMaxQuerySize {
 		t.Errorf("plain settings %v", plain)
 	}
 	got, _ := analyticsSettingsFrom(c.analyticsCtxWith(context.Background(), 0, clickhouse.Settings{"max_query_size": 5, "priority": 1}))

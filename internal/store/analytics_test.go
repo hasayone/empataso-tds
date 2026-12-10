@@ -86,6 +86,7 @@ func TestAnalyticsSettings(t *testing.T) {
 		"max_memory_usage":                   int64(1 << 30),
 		"max_bytes_before_external_group_by": int64(1 << 29),
 		"max_bytes_before_external_sort":     int64(1 << 29),
+		"max_query_size":                     analyticsMaxQuerySize,
 	}
 	if fmt.Sprint(s) != fmt.Sprint(want) {
 		t.Fatalf("settings = %v, want %v", s, want)
@@ -171,7 +172,7 @@ func TestAnalyticsLimitsOnEveryQuery(t *testing.T) {
 				if !ok {
 					t.Fatalf("query %d runs without analytics limits", i)
 				}
-				if s["priority"] != 10 || s["max_threads"] != 4 || s["max_memory_usage"] != int64(1<<30) {
+				if s["priority"] != 10 || s["max_threads"] != 4 || s["max_memory_usage"] != int64(1<<30) || s["max_query_size"] != analyticsMaxQuerySize {
 					t.Fatalf("query %d settings = %v", i, s)
 				}
 			}
@@ -196,7 +197,7 @@ func TestInsertsUseInsertPriority(t *testing.T) {
 			t.Fatal(err)
 		}
 		for i, line := range strings.Split(string(src), "\n") {
-			if !strings.Contains(line, "PrepareBatch(") {
+			if !strings.Contains(line, "PrepareBatch(") || strings.Contains(line, "func ") {
 				continue
 			}
 			found++

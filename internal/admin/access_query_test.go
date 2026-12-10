@@ -17,7 +17,7 @@ import (
 
 // extraMacros are the curly macros of the extra click fields: render reads them from
 // the click query by their own name.
-var extraMacros = []string{"{site}", "{ad_campaign_id}", "{creative_id}", "{external_id}"}
+var extraMacros = []string{"{site}", "{source}", "{ad_campaign_id}", "{creative_id}", "{external_id}"}
 
 // unstoredMacros are Sub ID macros render fills from the query and the journal
 // does not store. sub_id_1 through sub_id_30 are stored, so the list is empty.
@@ -78,7 +78,7 @@ func TestQueryReadMacroTablesMatchRender(t *testing.T) {
 func TestQueryReadMacroRefusedWhenQueryFieldHidden(t *testing.T) {
 	rig := newRolesRig(t, "")
 	macros := append(append([]string{}, unstoredMacros...), extraMacros...)
-	for _, hidden := range [][]string{{"keyword"}, {"sub_id_3"}, {"cost"}, {"site"}, {"ad_campaign_id"}, {"creative_id"}, {"external_id"}} {
+	for _, hidden := range [][]string{{"keyword"}, {"sub_id_3"}, {"cost"}, {"site"}, {"source"}, {"ad_campaign_id"}, {"creative_id"}, {"external_id"}} {
 		for _, m := range macros {
 			rig.resetCampaign(plainCampaign(""))
 			rig.setRole(t, editorAccess(hidden...))

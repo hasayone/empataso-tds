@@ -271,11 +271,16 @@ func main() {
 			os.Exit(1)
 		}
 		spool = sp
+		db := getenv("EMTDS_CLICKHOUSE_DB", config.DefaultClickHouseDB)
+		user := getenv("EMTDS_CLICKHOUSE_USER", config.DefaultClickHouseUser)
+		pass := config.Env("EMTDS_CLICKHOUSE_PASSWORD")
 		logs = d.startEventLog(ctx, chLink{
 			addr: a,
 			open: func(octx context.Context) (*store.CH, error) {
-				return store.OpenCHWaitingCtx(octx, a, getenv("EMTDS_CLICKHOUSE_DB", config.DefaultClickHouseDB),
-					getenv("EMTDS_CLICKHOUSE_USER", config.DefaultClickHouseUser), config.Env("EMTDS_CLICKHOUSE_PASSWORD"))
+				return store.OpenCHWaitingCtx(octx, a, db, user, pass)
+			},
+			reopen: func(context.Context) (*store.CH, error) {
+				return store.OpenCH(a, db, user, pass)
 			},
 			pause:     store.ConnectPause,
 			onConnect: func(ch *store.CH) { go ch.WatchDedup(ctx, dedupWatchEvery) },

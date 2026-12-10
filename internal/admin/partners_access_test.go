@@ -51,6 +51,8 @@ func partnerDriverExtraKeys() []string {
 		keys = append(keys, f.key)
 	}
 	keys = append(keys, cellxpertMediaExtra...)
+	keys = append(keys, cellxpertRegExtra...)
+	keys = append(keys, cellxpertCommExtra...)
 	keys = append(keys, affiseExtraKeys()...)
 	keys = append(keys, alanbaseExtraKeys...)
 	keys = append(keys, winExtraKeys...)
@@ -67,7 +69,8 @@ func TestPartnerMoneyKeysClassified(t *testing.T) {
 		"holdPayout": true, "epc": true, "epuClicks": true,
 		"ngr": true, "NGR": true, "deposits": true, "Deposits": true, "revshare_income": true,
 		"sum_dep": true, "sum_prof": true, "sum_new_dep": true,
-		"PL": true, "Volume": true,
+		"PL": true, "Volume": true, "Net_PL": true, "Lot_Amount": true, "First_Deposit": true,
+		"Withdrawals": true, "Net_Deposits": true,
 		"charge": true, "earning": true,
 		"confirmed_revenue": true, "pending_revenue": true, "declined_revenue": true, "hold_revenue": true,
 		"hold_payout": true, "total_payout": true,
@@ -82,6 +85,7 @@ func TestPartnerMoneyKeysClassified(t *testing.T) {
 	plain := []string{
 		"clicks", "unique_clicks", "raw", "uniq", "count", "confirmed_count",
 		"FTD", "crClicks", "affiliate", "GEO", "subid", "regs", "direct_link", "Brand",
+		"Registrations", "Position_Count", "Deposit_Count", "TraderId",
 		"cv_approved", "holdLeads", "ftd_count", "deposit_count", "Visitors", "total_count",
 		"visits", "new_deposit", "deposits_amount",
 		"unique", "uniqueToRegs", "regsToDeposits", "approvedDeposits", "pendingDeposits", "declinedDeposits",

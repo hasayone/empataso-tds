@@ -232,6 +232,7 @@ func TestConversionExtValueFilled(t *testing.T) {
 		ASN:            42,
 		Org:            "org",
 		Site:           "site",
+		ClickSource:    "source",
 		AdCampaignID:   "ad_campaign_id",
 		CreativeID:     "creative_id",
 		ExternalID:     "external_id",

@@ -134,7 +134,7 @@ func (s *Server) writeReportPage(w http.ResponseWriter, r *http.Request, from, t
 		tot = store.SumSlice(rows)
 	}
 	if err != nil {
-		writeStatsErr(w, err, "report error")
+		writeStatsErr(w, s.cfg.Stats, err, "report error")
 		return
 	}
 	var label store.SliceLabel

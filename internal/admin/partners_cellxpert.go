@@ -40,8 +40,19 @@ var cellxpertSites = []struct{ id, title, host string }{
 // Commission is the profit and is not copied again.
 var cellxpertMediaExtra = []string{
 	"Brand", "Impressions", "Visitors", "Unique_Visitors", "Leads", "Unique_Leads",
-	"Unique_Pre_Reals", "FTD", "QFTD", "Demo", "Unique_Demo", "Deposits", "PL", "Volume",
+	"Unique_Pre_Reals", "FTD", "QFTD", "Demo", "Unique_Demo", "Registrations", "Deposits", "PL", "Volume",
 }
+
+// cellxpertRegExtra are registration fields copied into ConversionRow.Extra.
+// User id, date, status, country, tracking code and Commission already have their own columns.
+var cellxpertRegExtra = []string{
+	"Position_Count", "PL", "Net_PL", "Lot_Amount", "Volume", "First_Deposit",
+	"Deposits", "Withdrawals", "Net_Deposits", "Deposit_Count",
+}
+
+// cellxpertCommExtra are commission fields copied into ConversionRow.Extra.
+// id, type, created, Commission and the tracking code already have their own columns.
+var cellxpertCommExtra = []string{"TraderId"}
 
 // cellxpertDriver reads one Cellxpert cabinet.
 // base replaces the origin. Empty means the origin in Creds.BaseURL.
@@ -119,8 +130,9 @@ func (d cellxpertDriver) FetchStats(ctx context.Context, creds Creds, from, to t
 
 // FetchConversions loads commissions and registrations for the inclusive days from through to.
 // ctx cancels the call. creds is the same as for FetchStats.
-// A commission row uses the commission id, amount and type. A registration row uses the user id
-// and is marked with goal registration. There is no separate list of conversion events beyond these two.
+// A commission row uses the commission id, amount and type, and keeps TraderId in Extra.
+// A registration row uses the user id, is marked with goal registration, and keeps the
+// documented counts and sums in Extra. There is no separate list of conversion events beyond these two.
 // It returns the errors of call and ErrFormat when a successful body is not the report that was asked for.
 // No error text holds the key, the login or the address.
 func (d cellxpertDriver) FetchConversions(ctx context.Context, creds Creds, from, to time.Time) ([]ConversionRow, error) {
@@ -292,16 +304,7 @@ func parseCellxpertMedia(raw []byte) ([]StatRow, error) {
 		if !ok {
 			return nil, ErrFormat
 		}
-		extra := map[string]string{}
-		for _, key := range cellxpertMediaExtra {
-			if v := strings.TrimSpace(row[key]); v != "" {
-				extra[key] = v
-			}
-		}
-		if len(extra) == 0 {
-			extra = nil
-		}
-		out = append(out, StatRow{Date: strings.TrimSpace(row["Day"]), Profit: strings.TrimSpace(profit), Extra: extra})
+		out = append(out, StatRow{Date: strings.TrimSpace(row["Day"]), Profit: strings.TrimSpace(profit), Extra: cellxpertExtra(row, cellxpertMediaExtra)})
 	}
 	return out, nil
 }
@@ -326,7 +329,7 @@ func parseCellxpertCommissions(raw []byte) ([]ConversionRow, error) {
 		out = append(out, ConversionRow{
 			ID: id, Status: strings.TrimSpace(row["CommissionType"]), CreatedAt: strings.TrimSpace(row["created"]),
 			Payouts: strings.TrimSpace(row["Commission"]), Goal: strings.TrimSpace(row["CommissionType"]),
-			ClickID: click,
+			ClickID: click, Extra: cellxpertExtra(row, cellxpertCommExtra),
 		})
 	}
 	return out, nil
@@ -374,13 +377,39 @@ func parseCellxpertRegistrations(raw []byte) ([]ConversionRow, error) {
 		if strings.TrimSpace(click) == "" {
 			click, _ = rawText(item["afp"])
 		}
+		extra := map[string]string{}
+		for _, key := range cellxpertRegExtra {
+			text, ok := rawText(item[key])
+			if ok && strings.TrimSpace(text) != "" {
+				extra[key] = strings.TrimSpace(text)
+			}
+		}
+		if len(extra) == 0 {
+			extra = nil
+		}
 		out = append(out, ConversionRow{
 			ID: id, Status: strings.TrimSpace(status), CreatedAt: strings.TrimSpace(created),
 			Payouts: strings.TrimSpace(payout), Goal: "registration", Country: strings.TrimSpace(country),
-			ClickID: strings.TrimSpace(click),
+			ClickID: strings.TrimSpace(click), Extra: extra,
 		})
 	}
 	return out, nil
+}
+
+// cellxpertExtra copies the named children of row, skipping blanks.
+// row is one XML record. keys are the field names to keep. It returns nil when none are present.
+// It does not return an error.
+func cellxpertExtra(row map[string]string, keys []string) map[string]string {
+	extra := map[string]string{}
+	for _, key := range keys {
+		if v := strings.TrimSpace(row[key]); v != "" {
+			extra[key] = v
+		}
+	}
+	if len(extra) == 0 {
+		return nil
+	}
+	return extra
 }
 
 // cellxpertXML reads every direct child named parent of the document and maps its child text.

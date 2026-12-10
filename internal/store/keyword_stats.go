@@ -19,10 +19,10 @@ const (
 	KeywordStatsLimit = SliceLimit
 	// KeywordTrendMaxTop is the most keywords one trend answer carries.
 	KeywordTrendMaxTop = 25
-	// keywordMaxQuerySize is max_query_size of a keyword query, in bytes. The scope of a caller
-	// that sees thousands of campaigns is a campaign_id list the SQL repeats in every half of
-	// the union, which passes the 256 KiB server default and fails the parse.
-	keywordMaxQuerySize = 8 << 20
+	// keywordMaxQuerySize is max_query_size of a keyword query. It is the shared
+	// statistics limit: the campaign scope list is the same one the conversion
+	// journal sends.
+	keywordMaxQuerySize = analyticsMaxQuerySize
 
 	// keywordHumans keeps only clicks of people: bots may send a random keyword on every click.
 	keywordHumans = ` AND (bot = '' OR bot = '-')`

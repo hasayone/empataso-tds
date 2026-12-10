@@ -6,7 +6,8 @@ import (
 )
 
 // TestOfferPayoutRow checks that the payout switch, the amount and the currency share one row,
-// that Yes hides the amount without removing it, and that the help still describes the reserve.
+// that Yes hides the amount without removing it, that the help still describes the reserve,
+// and that the label above Yes/No names the payout parameter.
 func TestOfferPayoutRow(t *testing.T) {
 	html := spaSource()
 	start := strings.Index(html, "const openOffer=(id)=>{")
@@ -52,6 +53,16 @@ func TestOfferPayoutRow(t *testing.T) {
 	mustNot(t, html, ".qh-up .qh-pop{", "the popup is not pinned to the bottom-right corner")
 	must(t, spaFunctionLine(html, "helpMark"), `role="note"`, "the mark is a note")
 	must(t, row, "helpMark(tr('off.payout.param'), esc(tr('off.payout.help')))", "the switch has a question mark")
+	must(t, form, `<label class="lbl-h">${tr('off.payout.label')}</label>`, "the label above Yes/No names the payout parameter")
+	for _, text := range []string{
+		"'off.payout.label':'Payout (payout)'",
+		"'off.payout.label':'Выплата (payout)'",
+		"'off.payout.label':'Виплата (payout)'",
+	} {
+		if n := strings.Count(html, text); n != 1 {
+			t.Errorf("payout label %q appears %d times, want 1", text, n)
+		}
+	}
 	for _, key := range []string{"off.payout.help", "off.autosale", "off.autosale.help", "conv.auto", "conv.auto.tip"} {
 		if n := strings.Count(html, "'"+key+"':"); n != 3 {
 			t.Errorf("%s is translated %d times, want 3", key, n)

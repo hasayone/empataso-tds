@@ -62,7 +62,10 @@ type Event struct {
 	// Revenue is the payout a CPC offer earns on this click. Zero means the
 	// click has no revenue of its own; a CPA offer leaves it zero.
 	Revenue float64
-	Site         string
+	Site string
+	// Source is the source parameter of the click. Empty when the query did not
+	// carry one. It is not the id of the traffic source.
+	Source       string
 	AdCampaignID string
 	CreativeID   string
 	ExternalID   string

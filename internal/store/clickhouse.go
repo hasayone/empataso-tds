@@ -84,6 +84,10 @@ type CH struct {
 	// dedupReady: the events table deduplicates inserts that carry a token.
 	// See DedupReady.
 	dedupReady atomic.Bool
+	// failNote reports a failed or slow ClickHouse call to the process watcher.
+	// Nil in tests and until the process starts the watcher. The bool is true
+	// when the server was not accepting connections.
+	failNote func(error, time.Duration) bool
 }
 
 // OpenCH opens a connection to ClickHouse.
@@ -113,7 +117,7 @@ func openCHRaw(addr, database, username, password string) (*CH, error) {
 		_ = conn.Close()
 		return nil, fmt.Errorf("clickhouse: ping: %w", err)
 	}
-	return &CH{conn: conn, limits: DefaultAnalyticsLimits()}, nil
+	return &CH{conn: newSwapConn(conn), limits: DefaultAnalyticsLimits()}, nil
 }
 
 // NetworkColumns reports whether events carry asn/org/timezone/via.
@@ -135,6 +139,52 @@ func (c *CH) Ping(ctx context.Context) error {
 		return errors.New("clickhouse: not connected")
 	}
 	return c.conn.Ping(ctx)
+}
+
+// SetFailureNote registers fn as the report of a failed ClickHouse call.
+// fn receives the error and how long the call took, and returns true when the
+// server was not accepting connections. A nil fn clears the report. It does not fail.
+func (c *CH) SetFailureNote(fn func(error, time.Duration) bool) {
+	if c == nil {
+		return
+	}
+	c.failNote = fn
+	if sw, ok := c.conn.(*swapConn); ok {
+		sw.note = fn
+	}
+}
+
+// NoteFailure reports err to the watcher registered with SetFailureNote.
+// elapsed is how long the call took; zero is accepted when the caller does not
+// know. It returns false when no watcher is set, err is nil, or the server
+// still accepts connections. It returns true when the server was not accepting
+// connections.
+func (c *CH) NoteFailure(err error, elapsed time.Duration) bool {
+	if c == nil || c.failNote == nil || err == nil {
+		return false
+	}
+	return c.failNote(err, elapsed)
+}
+
+// Use keeps c and moves the live connection out of next into it.
+// next is a client just opened for the same server; after Use its connection
+// is nil and closing next does not close the connection c now uses. The
+// previous connection of c is closed. A nil receiver or a next that is not an
+// opened client does nothing. It does not fail.
+func (c *CH) Use(next *CH) {
+	if c == nil || next == nil {
+		return
+	}
+	dst, ok := c.conn.(*swapConn)
+	src, ok2 := next.conn.(*swapConn)
+	if !ok || !ok2 {
+		return
+	}
+	fresh := src.take()
+	if fresh == nil {
+		return
+	}
+	dst.replace(fresh)
 }
 
 // StatsSummary — aggregates over a period (for the admin dashboard).

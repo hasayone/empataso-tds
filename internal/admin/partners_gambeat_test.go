@@ -185,8 +185,10 @@ func TestGambeatPosts(t *testing.T) {
 		t.Fatalf("conversions %+v err %v", convs, err)
 	}
 	want := ConversionRow{ID: "tx-7", Status: "2", CreatedAt: "2026-10-02T08:15:00Z", Goal: "reg"}
-	if convs[0] != want {
-		t.Fatalf("conversion %+v", convs[0])
+	got, _ := json.Marshal(convs[0])
+	need, _ := json.Marshal(want)
+	if string(got) != string(need) {
+		t.Fatalf("conversion %s", got)
 	}
 	if !seen["stats"] || !seen["conv"] {
 		t.Fatalf("seen %+v", seen)

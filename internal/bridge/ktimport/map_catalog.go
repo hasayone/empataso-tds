@@ -120,7 +120,7 @@ func splitOfferParam(raw string) (param, query string) {
 func canonParam(key string) (string, bool) {
 	key = strings.ToLower(strings.TrimSpace(key))
 	switch key {
-	case "keyword", "site", "ad_campaign_id", "creative_id", "external_id":
+	case "keyword", "site", "source", "ad_campaign_id", "creative_id", "external_id":
 		return key, true
 	}
 	n, ok := strings.CutPrefix(key, "sub_id_")

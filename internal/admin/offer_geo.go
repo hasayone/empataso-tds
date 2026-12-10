@@ -91,7 +91,7 @@ func (s *Server) writeOfferGeoFacts(w http.ResponseWriter, r *http.Request, from
 			writeErr(w, http.StatusBadRequest, "bad filter")
 			return
 		}
-		writeStatsErr(w, err, "stats error")
+		writeStatsErr(w, s.cfg.Stats, err, "stats error")
 		return
 	}
 	if facts.Clicks == nil {

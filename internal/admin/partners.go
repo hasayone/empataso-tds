@@ -146,6 +146,8 @@ type ConversionRow struct {
 	OfferTitle string `json:"offer_title,omitempty"`
 	Country    string `json:"country,omitempty"`
 	ClickID    string `json:"clickid,omitempty"`
+	// Extra holds further columns of the cabinet row by name. Money keys are stripped with the payout.
+	Extra map[string]string `json:"extra,omitempty"`
 }
 
 // OfferRow is one offer line from a partner cabinet list: numeric id, title and status text.
