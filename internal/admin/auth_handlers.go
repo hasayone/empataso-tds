@@ -226,6 +226,10 @@ type meResponse struct {
 	// not read-only. The panel shows the write buttons from these fields.
 	ManagePartnerAccounts  bool `json:"manage_partner_accounts"`
 	ManageNetworkTemplates bool `json:"manage_network_templates"`
+	// EditStreams is true when this session may change streams of campaigns
+	// it can see, and turn those streams on or off. An administrator always
+	// has it. A read-only access does not. It does not grant campaign settings.
+	EditStreams bool `json:"edit_streams"`
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
@@ -239,6 +243,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	}
 	out.UniqMaxSeconds = int(s.cfg.UniqMax / time.Second)
 	out.ManagePartnerAccounts, out.ManageNetworkTemplates = s.sessionPrivileges(sess)
+	out.EditStreams = s.sessionEditStreams(sess)
 	if sess.UID != "" {
 		u, ok := s.userByID(sess.UID)
 		if ok {

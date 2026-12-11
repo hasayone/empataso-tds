@@ -86,7 +86,7 @@ func TestAccessBlankSeesFlags(t *testing.T) {
 	if (Access{ReadOnly: true}).blank() || (Access{NoStats: true}).blank() {
 		t.Fatal("a flag on its own is access")
 	}
-	if (Access{ManagePartnerAccounts: true}).blank() || (Access{ManageNetworkTemplates: true}).blank() {
+	if (Access{ManagePartnerAccounts: true}).blank() || (Access{ManageNetworkTemplates: true}).blank() || (Access{EditStreams: true}).blank() {
 		t.Fatal("a privilege on its own is access")
 	}
 }

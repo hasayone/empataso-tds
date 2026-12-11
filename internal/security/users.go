@@ -61,9 +61,12 @@ type Grant struct {
 // ReadOnly forbids every write except the routes marked read-safe.
 // NoStats hides money, dashboards and conversion summaries; the stored
 // sections stay in the file and are removed only when the access is applied.
-// ManagePartnerAccounts and ManageNetworkTemplates are optional privileges.
-// They are off unless set. A read-only access does not receive them: the
-// check ignores the stored bits while ReadOnly is set.
+// ManagePartnerAccounts, ManageNetworkTemplates and EditStreams are optional
+// privileges. They are off unless set. A read-only access does not receive
+// them: the check ignores the stored bits while ReadOnly is set.
+// EditStreams lets the holder change streams of campaigns they can see,
+// including turning a stream on or off. It does not grant campaign settings,
+// the campaign switch, creation or deletion.
 type Access struct {
 	Sections               []string         `json:"sections"`
 	Grants                 map[string]Grant `json:"grants"`
@@ -72,6 +75,7 @@ type Access struct {
 	NoStats                bool             `json:"no_stats,omitempty"`
 	ManagePartnerAccounts  bool             `json:"manage_partner_accounts,omitempty"`
 	ManageNetworkTemplates bool             `json:"manage_network_templates,omitempty"`
+	EditStreams            bool             `json:"edit_streams,omitempty"`
 }
 
 // Prefs holds UI preferences for a user.

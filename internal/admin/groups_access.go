@@ -143,7 +143,7 @@ func mergeBoardGroups(v viewer, stored, body []config.Group) ([]config.Group, in
 			return nil, http.StatusForbidden, "read-only campaign"
 		}
 		if !groupsEqual(old, g) {
-			if !v.canWrite(resCampaigns, ref) {
+			if !v.canWrite(resCampaigns, ref) && (v.readOnly || !v.editStreams || !streamOnlyChange(old, g)) {
 				return nil, http.StatusForbidden, "read-only campaign: " + old.ID
 			}
 			g.CreatedBy = old.CreatedBy
@@ -165,6 +165,25 @@ func mergeBoardGroups(v viewer, stored, body []config.Group) ([]config.Group, in
 		out = append(out, g)
 	}
 	return out, 0, ""
+}
+
+// streamOnlyChange reports whether next differs from old only in its streams.
+// old is the stored campaign. next is the campaign from the request.
+// CreatedBy and BoardID are ignored, because the merge writes the stored values back.
+// It returns true when restoring those two fields and old.Streams makes the campaigns equal
+// and the streams themselves differ. A change of the name, the campaign switch, the folder
+// or any other field returns false. Neither argument is modified.
+// It returns false when either side cannot be encoded.
+func streamOnlyChange(old, next config.Group) bool {
+	pinned := next
+	pinned.CreatedBy = old.CreatedBy
+	pinned.BoardID = old.BoardID
+	if groupsEqual(old, pinned) {
+		return false
+	}
+	kept := pinned
+	kept.Streams = old.Streams
+	return groupsEqual(old, kept)
 }
 
 // campaignRef builds an access ref for one campaign row.

@@ -31,10 +31,14 @@ type viewer struct {
 	includeAll   bool
 	boardRoles   map[string]string
 	boardOpen    map[string]bool
+	// editStreams is the edit_streams privilege. It allows stream changes on a
+	// campaign the viewer can see. A read-only access leaves it false.
+	editStreams bool
 }
 
 // viewerFrom loads session access for ctx. Administrators get admin=true and nil grants.
 // For other users the grants and the hidden set come from accessOf.
+// editStreams is set only when the access stores edit_streams and is not read-only.
 func (s *Server) viewerFrom(ctx context.Context) viewer {
 	sess := sessionFrom(ctx)
 	cur := boardFrom(ctx)
@@ -67,6 +71,7 @@ func (s *Server) viewerFrom(ctx context.Context) viewer {
 			v.hidden["origin_keyword"] = true
 		}
 		v.readOnly = acc.ReadOnly
+		v.editStreams = acc.EditStreams && !acc.ReadOnly
 		v.sections = make(map[string]bool, len(acc.Sections))
 		for _, sec := range acc.Sections {
 			v.sections[sec] = true

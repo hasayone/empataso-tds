@@ -30,7 +30,7 @@ func emptyAccess() security.Access {
 // accessBlank reports whether a holds no section, grant, hidden field or access flag.
 func accessBlank(a security.Access) bool {
 	return len(a.Sections) == 0 && len(a.Grants) == 0 && len(a.Hidden) == 0 &&
-		!a.ReadOnly && !a.NoStats && !a.ManagePartnerAccounts && !a.ManageNetworkTemplates
+		!a.ReadOnly && !a.NoStats && !a.ManagePartnerAccounts && !a.ManageNetworkTemplates && !a.EditStreams
 }
 
 // closedAccess returns the access that opens nothing: no sections and no

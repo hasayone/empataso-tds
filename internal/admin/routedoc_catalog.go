@@ -445,7 +445,8 @@ func campaignCoreDocs() map[string]routeDoc {
 				"A new campaign whose id is empty or a sequential stub (flow_0000, flow_0001, or flow followed by digits) is stored under a random 9-character id; an id the caller set and a campaign already stored keep theirs. " +
 				"A taken id answers 409; an id with spaces, /, ? or # answers 400; renaming a missing campaign answers 404. " +
 				"A new campaign, such as a copy, whose default or stream (without offers and landings) still sends the click to a campaign link of the old Keitaro tracker " +
-				"is saved with that destination as a link to the campaign of the same key here; the answer then also lists those campaigns under \"relinked\".",
+				"is saved with that destination as a link to the campaign of the same key here; the answer then also lists those campaigns under \"relinked\". " +
+				"A caller who can see the campaign but cannot write it may still change only its streams when access.edit_streams is set and the access is not read-only. Any other change, omitting the campaign, or creating one, stays forbidden.",
 			RU: docText{
 				Summary: "Сохранить одну кампанию.",
 				Description: "Заменяет кампанию с этим id или добавляет её, если такой ещё нет. " +
@@ -454,7 +455,8 @@ func campaignCoreDocs() map[string]routeDoc {
 					"Новая кампания с пустым id или с заглушкой (flow_0000, flow_0001 или flow и цифры) сохраняется под случайным id из 9 знаков; заданный вызывающим id и уже сохранённая кампания остаются при своём. " +
 					"Занятый id — 409, id с пробелом, /, ? или # — 400, переименование несуществующей кампании — 404. " +
 					"Новая кампания, например копия, у которой умолчание или поток (без офферов и лендингов) всё ещё ведёт клик на ссылку кампании старого трекера Keitaro, " +
-					"сохраняется с этим адресом как ссылкой на кампанию с тем же ключом здесь; тогда в ответе эти кампании перечислены ещё и в \"relinked\".",
+					"сохраняется с этим адресом как ссылкой на кампанию с тем же ключом здесь; тогда в ответе эти кампании перечислены ещё и в \"relinked\". " +
+					"Вызывающий, который видит кампанию, но не может её править, может менять только её потоки, если в доступе задан edit_streams и доступ не read_only. Любое другое изменение, пропуск кампании или создание новой по-прежнему запрещены.",
 			},
 			UK: docText{
 				Summary: "Зберегти одну кампанію.",
@@ -464,7 +466,8 @@ func campaignCoreDocs() map[string]routeDoc {
 					"Нова кампанія з порожнім id або з заглушкою (flow_0000, flow_0001 чи flow і цифри) зберігається під випадковим id із 9 знаків; заданий викликачем id і вже збережена кампанія лишаються при своєму. " +
 					"Зайнятий id — 409, id із пробілом, /, ? або # — 400, перейменування неіснуючої кампанії — 404. " +
 					"Нова кампанія, наприклад копія, у якої типове значення або потік (без офферів і лендингів) досі веде клік на посилання кампанії старого трекера Keitaro, " +
-					"зберігається з цією адресою як посиланням на кампанію з тим самим ключем тут; тоді у відповіді ці кампанії перелічено ще й у \"relinked\".",
+					"зберігається з цією адресою як посиланням на кампанію з тим самим ключем тут; тоді у відповіді ці кампанії перелічено ще й у \"relinked\". " +
+					"Викликач, який бачить кампанію, але не може її правити, може змінювати лише її потоки, якщо в доступі задано edit_streams і доступ не read_only. Будь-яка інша зміна, пропуск кампанії або створення нової і далі заборонені.",
 			},
 			Body: objectBody("Campaign record. Key fields: id, name, status (boolean), aliases, redirect, uniq_method (legacy ip or cookie), " +
 				"uniq_by (ip or ip_ua), uniq_cookie (boolean), uniq_seconds, weight (boolean), streams (list of streams with name, on, rules and out). " +

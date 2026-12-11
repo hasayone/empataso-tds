@@ -493,6 +493,21 @@ func TestNormalizeAccess(t *testing.T) {
 	}
 }
 
+// TestNormalizeAccessStreamFlag checks that edit_streams is kept and that read_only clears it.
+func TestNormalizeAccessStreamFlag(t *testing.T) {
+	out, err := normalizeAccess(security.Access{Sections: []string{"flows"}, EditStreams: true})
+	if err != nil || !out.EditStreams {
+		t.Fatalf("keep: %v %+v", err, out)
+	}
+	out, err = normalizeAccess(security.Access{Sections: []string{"flows"}, EditStreams: true, ReadOnly: true})
+	if err != nil || out.EditStreams || !out.ReadOnly {
+		t.Fatalf("strip: %v %+v", err, out)
+	}
+	if accessBlank(security.Access{EditStreams: true}) {
+		t.Fatal("edit_streams is access")
+	}
+}
+
 func errorsIsAccess(err, target error) bool {
 	return err != nil && strings.Contains(err.Error(), target.Error())
 }

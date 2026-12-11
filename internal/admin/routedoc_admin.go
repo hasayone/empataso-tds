@@ -470,18 +470,21 @@ func sessionRouteDocs() map[string]routeDoc {
 			docOf("Get the signed-in account, its panel sections and boards.",
 				"Returns the login, type, CSRF token, panel pages, access, role, hidden fields and the boards the account may open. "+
 					"For an account that is not an administrator, access carries read_only and no_stats. "+
+					"edit_streams is true when the session may change streams of campaigns it can see; an administrator always has it, and a read-only access does not. "+
 					"pages and access.sections already omit the money and summary sections when no_stats is set, and hidden already lists profit and cost; the stored role is not rewritten. "+
 					"An administrator has no access object. "+
 					"uniq_max_seconds is the ceiling of the uniqueness window kept in Redis (EMTDS_UNIQ_MAX_SECONDS, a day by default)."),
 			docOf("Текущий аккаунт, его разделы панели и доски.",
 				"Возвращает логин, тип, CSRF-токен, страницы панели, доступ, роль, скрытые поля и доски, которые аккаунт может открыть. "+
 					"У аккаунта, который не администратор, access несёт read_only и no_stats. "+
+					"edit_streams равен true, когда сессия может менять потоки видимых кампаний; у администратора он всегда true, при read_only — нет. "+
 					"pages и access.sections уже без разделов денег и сводок, если включён no_stats, а hidden уже содержит profit и cost; сохранённая роль не переписывается. "+
 					"У администратора объекта access нет. "+
 					"uniq_max_seconds — потолок окна уникальности в Redis (EMTDS_UNIQ_MAX_SECONDS, по умолчанию сутки)."),
 			docOf("Поточний акаунт, його розділи панелі та дошки.",
 				"Повертає логін, тип, CSRF-токен, сторінки панелі, доступ, роль, приховані поля та дошки, які акаунт може відкрити. "+
 					"В акаунта, який не адміністратор, access несе read_only і no_stats. "+
+					"edit_streams дорівнює true, коли сесія може змінювати потоки видимих кампаній; в адміністратора він завжди true, за read_only — ні. "+
 					"pages і access.sections уже без розділів грошей і зведень, якщо ввімкнено no_stats, а hidden уже містить profit і cost; збережена роль не переписується. "+
 					"В адміністратора об'єкта access немає. "+
 					"uniq_max_seconds — стеля вікна унікальності в Redis (EMTDS_UNIQ_MAX_SECONDS, за замовчуванням доба).")),
@@ -1279,7 +1282,7 @@ func accountRouteDocs() map[string]routeDoc {
 						"access.read_only forbids every write except the read-safe routes. "+
 						"access.no_stats, when the access is applied, drops the money and summary sections and hides profit and cost; the stored sections stay. "+
 						"read_only or no_stats on an ADMIN account is 400 access flags are not allowed for administrators. "+
-						"manage_partner_accounts and manage_network_templates may be set on an ADMIN account; they stay off unless set, and read_only clears them. "+
+						"manage_partner_accounts, manage_network_templates and edit_streams may be set on an ADMIN account; they stay off unless set, and read_only clears them. "+
 						"201 with the account; 400 for a bad field, 409 when the login is taken, 503 when users are disabled."),
 				docOf("Создание аккаунта панели.",
 					"Тело: login, password, type (ADMIN или USER, по умолчанию USER), enabled, prefs, access, role_id, no_main_board "+
@@ -1289,7 +1292,7 @@ func accountRouteDocs() map[string]routeDoc {
 						"access.read_only запрещает любую запись, кроме маршрутов, безопасных для чтения. "+
 						"access.no_stats при применении доступа убирает разделы денег и сводок и прячет profit и cost; сохранённые разделы остаются. "+
 						"read_only или no_stats у аккаунта ADMIN — 400 access flags are not allowed for administrators. "+
-						"manage_partner_accounts и manage_network_templates у ADMIN можно задать; без явной отметки они выключены, read_only их снимает. "+
+						"manage_partner_accounts, manage_network_templates и edit_streams у ADMIN можно задать; без явной отметки они выключены, read_only их снимает. "+
 						"201 с аккаунтом; 400 при неверном поле, 409 если логин занят, 503 если пользователи отключены."),
 				docOf("Створення акаунта панелі.",
 					"Тіло: login, password, type (ADMIN або USER, типово USER), enabled, prefs, access, role_id, no_main_board "+
@@ -1299,7 +1302,7 @@ func accountRouteDocs() map[string]routeDoc {
 						"access.read_only забороняє будь-який запис, крім маршрутів, безпечних для читання. "+
 						"access.no_stats при застосуванні доступу прибирає розділи грошей і зведень і ховає profit і cost; збережені розділи лишаються. "+
 						"read_only або no_stats в акаунта ADMIN — 400 access flags are not allowed for administrators. "+
-						"manage_partner_accounts і manage_network_templates в ADMIN можна задати; без явної позначки вони вимкнені, read_only їх знімає. "+
+						"manage_partner_accounts, manage_network_templates і edit_streams в ADMIN можна задати; без явної позначки вони вимкнені, read_only їх знімає. "+
 						"201 з акаунтом; 400 при хибному полі, 409 якщо логін зайнятий, 503 якщо користувачі вимкнені.")).
 				withBody(objectBody("login, password, type, enabled, prefs, access, role_id, no_main_board, expires_at."),
 					map[string]any{
@@ -1363,21 +1366,21 @@ func accountRouteDocs() map[string]routeDoc {
 					"read_only forbids every write except the read-safe routes. "+
 					"no_stats, when the access is applied, drops the money and summary sections and hides profit and cost; the stored sections stay. "+
 					"read_only or no_stats on an ADMIN account is 400 access flags are not allowed for administrators. "+
-					"manage_partner_accounts and manage_network_templates may be set; they stay off unless set. "+
+					"manage_partner_accounts, manage_network_templates and edit_streams may be set; they stay off unless set, and read_only clears them. edit_streams changes only the streams of campaigns the caller can see. "+
 					"409 when the account has a role, because the role then decides the access. 404 for an unknown id."),
 			docOf("Замена собственного доступа аккаунта.",
 				"Тело — весь объект доступа: разделы, права, скрытые поля, read_only и no_stats. "+
 					"read_only запрещает любую запись, кроме маршрутов, безопасных для чтения. "+
 					"no_stats при применении доступа убирает разделы денег и сводок и прячет profit и cost; сохранённые разделы остаются. "+
 					"read_only или no_stats у аккаунта ADMIN — 400 access flags are not allowed for administrators. "+
-					"manage_partner_accounts и manage_network_templates можно задать; без явной отметки они выключены. "+
+					"manage_partner_accounts, manage_network_templates и edit_streams можно задать; без явной отметки они выключены, read_only их снимает. edit_streams меняет только потоки кампаний, которые вызывающий видит. "+
 					"409, если у аккаунта есть роль, потому что тогда доступ определяет роль. 404 для неизвестного id."),
 			docOf("Заміна власного доступу акаунта.",
 				"Тіло — весь об'єкт доступу: розділи, права, приховані поля, read_only і no_stats. "+
 					"read_only забороняє будь-який запис, крім маршрутів, безпечних для читання. "+
 					"no_stats при застосуванні доступу прибирає розділи грошей і зведень і ховає profit і cost; збережені розділи лишаються. "+
 					"read_only або no_stats в акаунта ADMIN — 400 access flags are not allowed for administrators. "+
-					"manage_partner_accounts і manage_network_templates можна задати; без явної позначки вони вимкнені. "+
+					"manage_partner_accounts, manage_network_templates і edit_streams можна задати; без явної позначки вони вимкнені, read_only їх знімає. edit_streams змінює лише потоки кампаній, які викликач бачить. "+
 					"409, якщо в акаунта є роль, бо тоді доступ визначає роль. 404 для невідомого id.")).
 			withBody(objectBody("sections, grants, hidden, read_only, no_stats."),
 				map[string]any{
@@ -1392,18 +1395,18 @@ func accountRouteDocs() map[string]routeDoc {
 		"POST /api/roles": func() routeDoc {
 			d := cookieDoc("create_role",
 				docOf("Create a role.",
-					"Body name (1 to 64 characters) and access. access may include read_only and no_stats, with the same meaning as on an account. "+
+					"Body name (1 to 64 characters) and access. access may include read_only, no_stats and edit_streams, with the same meaning as on an account. "+
 						"A role has no administrator type, so the flags are stored; an administrator account does not use a role's access. "+
 						"201 with the role; 400 for a bad name or access, 409 when the name is taken, 503 when roles are unavailable."),
 				docOf("Создание роли.",
-					"Тело: name (1–64 символа) и access. В access могут быть read_only и no_stats с тем же смыслом, что у аккаунта. "+
+					"Тело: name (1–64 символа) и access. В access могут быть read_only, no_stats и edit_streams с тем же смыслом, что у аккаунта. "+
 						"У роли нет типа администратора, флаги сохраняются; аккаунт администратора доступ роли не использует. "+
 						"201 с ролью; 400 при неверном имени или доступе, 409, если имя занято, 503, если роли недоступны."),
 				docOf("Створення ролі.",
-					"Тіло: name (1–64 символи) і access. В access можуть бути read_only і no_stats з тим самим сенсом, що в акаунта. "+
+					"Тіло: name (1–64 символи) і access. В access можуть бути read_only, no_stats і edit_streams з тим самим сенсом, що в акаунта. "+
 						"У ролі немає типу адміністратора, прапорці зберігаються; акаунт адміністратора доступ ролі не використовує. "+
 						"201 з роллю; 400 за хибного імені або доступу, 409, якщо ім'я зайняте, 503, якщо ролі недоступні.")).
-				withBody(objectBody("name and access, including read_only and no_stats."),
+				withBody(objectBody("name and access, including read_only, no_stats and edit_streams."),
 					map[string]any{
 						"name": "Guest",
 						"access": map[string]any{
@@ -1427,18 +1430,18 @@ func accountRouteDocs() map[string]routeDoc {
 			docOf("Одна роль.", "404 для невідомого id.")),
 		"PUT /api/roles/{id}": cookieDoc("update_role",
 			docOf("Change the name or the access of a role.",
-				"A field you leave out keeps its value. access may include read_only and no_stats, with the same meaning as on an account; the flags are stored. "+
+				"A field you leave out keeps its value. access may include read_only, no_stats and edit_streams, with the same meaning as on an account; the flags are stored. "+
 					"An administrator account does not use a role's access. The change applies to every account with the role at once. "+
 					"400 for a bad name or access, 404 for an unknown id, 409 when the name is taken, 503 when roles are unavailable."),
 			docOf("Смена имени или доступа роли.",
-				"Пропущенное поле сохраняет значение. В access могут быть read_only и no_stats с тем же смыслом, что у аккаунта; флаги сохраняются. "+
+				"Пропущенное поле сохраняет значение. В access могут быть read_only, no_stats и edit_streams с тем же смыслом, что у аккаунта; флаги сохраняются. "+
 					"Аккаунт администратора доступ роли не использует. Изменение сразу действует на все аккаунты с этой ролью. "+
 					"400 при неверном имени или доступе, 404 для неизвестного id, 409, если имя занято, 503, если роли недоступны."),
 			docOf("Зміна імені або доступу ролі.",
-				"Пропущене поле зберігає значення. В access можуть бути read_only і no_stats з тим самим сенсом, що в акаунта; прапорці зберігаються. "+
+				"Пропущене поле зберігає значення. В access можуть бути read_only, no_stats і edit_streams з тим самим сенсом, що в акаунта; прапорці зберігаються. "+
 					"Акаунт адміністратора доступ ролі не використовує. Зміна одразу діє на всі акаунти з цією роллю. "+
 					"400 за хибного імені або доступу, 404 для невідомого id, 409, якщо ім'я зайняте, 503, якщо ролі недоступні.")).
-			withBody(objectBody("name and access. Omitted fields stay. access may include read_only and no_stats."),
+			withBody(objectBody("name and access. Omitted fields stay. access may include read_only, no_stats and edit_streams."),
 				map[string]any{"access": map[string]any{"sections": []any{"offers", "landings"}, "grants": map[string]any{}, "no_stats": true}},
 				http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable),
 		"DELETE /api/roles/{id}": cookieDoc("delete_role",
@@ -1459,8 +1462,8 @@ func accountRouteDocs() map[string]routeDoc {
 			d := cookieDoc("create_api_key",
 				docOf("Create an API key.",
 					"Body name, scopes, type (ADMIN or USER), role_id, access, actions, user_id and ttl_days: 0 (default, never expires), 7, 30, 90 or 365; any other value is 400. "+
-						"On a USER key, access may include read_only, no_stats, manage_partner_accounts and manage_network_templates. "+
-						"read_only drops the two manage flags. user_id binds the key to a users.json account; an unknown id is 400. "+
+						"On a USER key, access may include read_only, no_stats, manage_partner_accounts, manage_network_templates and edit_streams. "+
+						"read_only drops the manage flags and edit_streams. user_id binds the key to a users.json account; an unknown id is 400. "+
 						"A bound key is refused with 401 unauthorized when that account is disabled, missing or past expires_at, the same answer as a wrong secret. "+
 						"The earlier of the key expiry and the account expiry stops the key. A key with no user_id is not bound. "+
 						"An ADMIN key stores no access and no user_id, so those fields are dropped and are not answered 400. "+
@@ -1468,8 +1471,8 @@ func accountRouteDocs() map[string]routeDoc {
 						"A key past its own expiry is refused with 401 and code key_expired. 503 when API keys are disabled."),
 				docOf("Создание API-ключа.",
 					"Тело: name, scopes, type (ADMIN или USER), role_id, access, actions, user_id и ttl_days: 0 (по умолчанию, бессрочный), 7, 30, 90 или 365; другое значение — 400. "+
-						"У ключа USER в access могут быть read_only, no_stats, manage_partner_accounts и manage_network_templates. "+
-						"read_only снимает оба признака manage_*. user_id привязывает ключ к аккаунту users.json; неизвестный id — 400. "+
+						"У ключа USER в access могут быть read_only, no_stats, manage_partner_accounts, manage_network_templates и edit_streams. "+
+						"read_only снимает признаки manage_* и edit_streams. user_id привязывает ключ к аккаунту users.json; неизвестный id — 400. "+
 						"Привязанный ключ при выключенной, отсутствующей или истёкшей учётке отвечает 401 unauthorized, как неверный секрет. "+
 						"Действует более ранний из срока ключа и срока учётки. Ключ без user_id ни к кому не привязан. "+
 						"Ключ ADMIN не хранит доступ и user_id: поля отбрасываются и не дают 400. "+
@@ -1477,8 +1480,8 @@ func accountRouteDocs() map[string]routeDoc {
 						"Свой срок ключа даёт 401 с кодом key_expired. 503, если API-ключи отключены."),
 				docOf("Створення API-ключа.",
 					"Тіло: name, scopes, type (ADMIN або USER), role_id, access, actions, user_id і ttl_days: 0 (за замовчуванням, безстроковий), 7, 30, 90 або 365; інше значення — 400. "+
-						"У ключа USER в access можуть бути read_only, no_stats, manage_partner_accounts і manage_network_templates. "+
-						"read_only знімає обидві ознаки manage_*. user_id прив'язує ключ до акаунта users.json; невідомий id — 400. "+
+						"У ключа USER в access можуть бути read_only, no_stats, manage_partner_accounts, manage_network_templates і edit_streams. "+
+						"read_only знімає ознаки manage_* і edit_streams. user_id прив'язує ключ до акаунта users.json; невідомий id — 400. "+
 						"Прив'язаний ключ за вимкненого, відсутнього або простроченого акаунта відповідає 401 unauthorized, як хибний секрет. "+
 						"Діє раніший зі строку ключа і строку акаунта. Ключ без user_id ні до кого не прив'язаний. "+
 						"Ключ ADMIN не зберігає доступ і user_id: поля відкидаються і не дають 400. "+
@@ -1502,19 +1505,19 @@ func accountRouteDocs() map[string]routeDoc {
 				"Повертає новий секрет один раз; старий перестає працювати одразу. 409 для відкликаного ключа.")),
 		"PUT /api/api-keys/{id}": cookieDoc("update_api_key",
 			docOf("Change an API key.",
-				"A field you leave out keeps its value. On a USER key, access may include read_only, no_stats, manage_partner_accounts and manage_network_templates. "+
+				"A field you leave out keeps its value. On a USER key, access may include read_only, no_stats, manage_partner_accounts, manage_network_templates and edit_streams. "+
 					"user_id binds the key; \"\" clears it, an omitted field keeps it, an unknown id is 400. "+
 					"Turning the key into ADMIN drops the stored access and user_id, and is not 400. "+
 					"ttl_days (0, 7, 30, 90 or 365) sets a new lifetime counted from now and keeps the secret: this is how a key is extended. "+
 					"400 for a bad field, 404 for an unknown id, 409 for a revoked key, 503 when API keys are disabled."),
 			docOf("Изменение API-ключа.",
-				"Пропущенное поле сохраняет значение. У ключа USER в access могут быть read_only, no_stats, manage_partner_accounts и manage_network_templates. "+
+				"Пропущенное поле сохраняет значение. У ключа USER в access могут быть read_only, no_stats, manage_partner_accounts, manage_network_templates и edit_streams. "+
 					"user_id привязывает ключ; \"\" снимает, отсутствие поля сохраняет, неизвестный id — 400. "+
 					"Смена типа на ADMIN сбрасывает сохранённый доступ и user_id и не даёт 400. "+
 					"ttl_days (0, 7, 30, 90 или 365) задаёт новый срок от текущего момента и сохраняет секрет — так ключ продлевается. "+
 					"400 при неверном поле, 404 для неизвестного id, 409 для отозванного ключа, 503, если API-ключи отключены."),
 			docOf("Зміна API-ключа.",
-				"Пропущене поле зберігає значення. У ключа USER в access можуть бути read_only, no_stats, manage_partner_accounts і manage_network_templates. "+
+				"Пропущене поле зберігає значення. У ключа USER в access можуть бути read_only, no_stats, manage_partner_accounts, manage_network_templates і edit_streams. "+
 					"user_id прив'язує ключ; \"\" знімає, відсутність поля зберігає, невідомий id — 400. "+
 					"Зміна типу на ADMIN скидає збережений доступ і user_id і не дає 400. "+
 					"ttl_days (0, 7, 30, 90 або 365) задає новий термін від поточного моменту й зберігає секрет — так ключ продовжується. "+

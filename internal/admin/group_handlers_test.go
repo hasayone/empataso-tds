@@ -475,6 +475,61 @@ func TestReplaceGroupMergeCreated(t *testing.T) {
 	}
 }
 
+// TestMergeStreamEditFlag checks that edit_streams may change only streams of a visible campaign.
+// The campaign name, the campaign switch, omitting the row and creating a campaign stay forbidden.
+func TestMergeStreamEditFlag(t *testing.T) {
+	stored := []config.Group{{
+		ID: "a", Name: "A", Status: true, CreatedBy: "u2",
+		Streams: []config.Stream{{Name: "s", Status: true}},
+	}}
+	v := viewer{
+		uid: "u1", editStreams: true,
+		grants: map[string]security.Grant{resCampaigns: {Mode: security.ModeRead}},
+	}
+	next := stored[0]
+	next.Streams = []config.Stream{{Name: "s", Status: false}}
+	next.CreatedBy = ""
+	got, code, msg := mergeBoardGroups(v, stored, []config.Group{next})
+	if code != 0 || msg != "" {
+		t.Fatalf("stream toggle: %d %s", code, msg)
+	}
+	if len(got) != 1 || len(got[0].Streams) != 1 || got[0].Streams[0].Status || got[0].CreatedBy != "u2" || !got[0].Status {
+		t.Fatalf("saved %+v", got)
+	}
+	renamed := next
+	renamed.Name = "B"
+	_, code, msg = mergeBoardGroups(v, stored, []config.Group{renamed})
+	if code != http.StatusForbidden || msg != "read-only campaign: a" {
+		t.Fatalf("name: %d %s", code, msg)
+	}
+	switched := next
+	switched.Status = false
+	_, code, msg = mergeBoardGroups(v, stored, []config.Group{switched})
+	if code != http.StatusForbidden || msg != "read-only campaign: a" {
+		t.Fatalf("campaign switch: %d %s", code, msg)
+	}
+	_, code, msg = mergeBoardGroups(v, stored, nil)
+	if code != http.StatusForbidden || msg != "read-only campaign" {
+		t.Fatalf("omit: %d %s", code, msg)
+	}
+	_, code, msg = mergeBoardGroups(v, stored, []config.Group{next, {ID: "new", Name: "N"}})
+	if code != http.StatusForbidden || msg != "cannot create campaigns" {
+		t.Fatalf("create: %d %s", code, msg)
+	}
+	off := v
+	off.editStreams = false
+	_, code, msg = mergeBoardGroups(off, stored, []config.Group{next})
+	if code != http.StatusForbidden || msg != "read-only campaign: a" {
+		t.Fatalf("no flag: %d %s", code, msg)
+	}
+	ro := v
+	ro.readOnly = true
+	_, code, msg = mergeBoardGroups(ro, stored, []config.Group{next})
+	if code != http.StatusForbidden || msg != "read-only campaign: a" {
+		t.Fatalf("read only: %d %s", code, msg)
+	}
+}
+
 func TestGroupPutWithNetworksStore(t *testing.T) {
 	hash, err := security.HashPassword("p@ss")
 	if err != nil {

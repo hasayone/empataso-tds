@@ -548,6 +548,8 @@ func TestSettingsCompanyGuard(t *testing.T) {
 	must(t, html, "if(!el||!meCanPartnerAccounts()) return;", "plus does not add a cabinet without the write right")
 	must(t, html, "data-apa", "access editor offers partner cabinets")
 	must(t, html, "data-ant", "access editor offers network templates")
+	must(t, html, "data-aes", "access editor offers stream edits")
+	must(t, html, "function canEditStream(me, row){", "stream edits follow edit_streams")
 	form := spaBetween(html, "function userFormHTML(", "function userBoardAccess(")
 	must(t, form, "tr('lang.ru')", "user form shows the language name")
 	must(t, form, "tr('lang.en')", "user form shows the English name")

@@ -647,6 +647,22 @@ func (s *Server) sessionPrivileges(sess security.Session) (partners, templates b
 	return s.capAllowed(sess, capPartnerAccounts), s.capAllowed(sess, capNetworkTemplates)
 }
 
+// sessionEditStreams reports whether sess may change streams of campaigns it can see.
+// An administrator may. Any other session may only when the access in force stores
+// edit_streams and is not read-only. It does not grant campaign settings, the campaign
+// switch, creation or deletion. There is no error.
+func (s *Server) sessionEditStreams(sess security.Session) bool {
+	if s.isAdmin(sess) {
+		return true
+	}
+	u, ok := s.sessionUser(sess)
+	if !ok {
+		return false
+	}
+	acc := s.accessOf(u)
+	return acc.EditStreams && !acc.ReadOnly
+}
+
 // integrationAdminRule is an integrations route reserved for administrators (Keitaro, Cloudflare, …).
 func integrationAdminRule() routeRule {
 	return routeRule{sec: secIntegrations, admin: true}
@@ -834,6 +850,7 @@ func normalizeAccess(a security.Access) (security.Access, error) {
 	if !a.ReadOnly {
 		out.ManagePartnerAccounts = a.ManagePartnerAccounts
 		out.ManageNetworkTemplates = a.ManageNetworkTemplates
+		out.EditStreams = a.EditStreams
 	}
 	if a.Hidden != nil {
 		seen := make(map[string]struct{})

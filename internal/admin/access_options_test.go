@@ -362,7 +362,7 @@ func TestCabinetAndTemplatePrivileges(t *testing.T) {
 		Access: security.Access{
 			Sections: secs,
 			Grants:   map[string]security.Grant{resNetworks: {Mode: security.ModeSelected, IDs: []string{"1"}}},
-			ManagePartnerAccounts: true, ManageNetworkTemplates: true,
+			ManagePartnerAccounts: true, ManageNetworkTemplates: true, EditStreams: true,
 		},
 	})
 	if err != nil {
@@ -372,13 +372,13 @@ func TestCabinetAndTemplatePrivileges(t *testing.T) {
 		Login: "roflag", Password: "secret1", Type: security.UserRegular, Enabled: true,
 		Access: security.Access{
 			Sections: secs, ReadOnly: true,
-			ManagePartnerAccounts: true, ManageNetworkTemplates: true,
+			ManagePartnerAccounts: true, ManageNetworkTemplates: true, EditStreams: true,
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if guest.Access.ManagePartnerAccounts || guest.Access.ManageNetworkTemplates || !guest.Access.ReadOnly {
+	if guest.Access.ManagePartnerAccounts || guest.Access.ManageNetworkTemplates || guest.Access.EditStreams || !guest.Access.ReadOnly {
 		t.Fatalf("read_only kept privileges: %+v", guest.Access)
 	}
 	fileAdm, err := s.createUser(userDraft{
@@ -406,7 +406,7 @@ func TestCabinetAndTemplatePrivileges(t *testing.T) {
 	plainC := newClient(t)
 	_, plainCSRF := login(t, plainC, srv.URL, "plain", "secret1")
 	me = getJSON(t, plainC, srv.URL+"/api/me")
-	if me["manage_partner_accounts"] == true || me["manage_network_templates"] == true {
+	if me["manage_partner_accounts"] == true || me["manage_network_templates"] == true || me["edit_streams"] == true {
 		t.Fatalf("plain privileges: %#v", me)
 	}
 	if code := doStatus(t, plainC, http.MethodPut, srv.URL+"/api/partners/1", plainCSRF, "", `{}`); code != http.StatusForbidden {
@@ -419,7 +419,7 @@ func TestCabinetAndTemplatePrivileges(t *testing.T) {
 	heldC := newClient(t)
 	_, heldCSRF := login(t, heldC, srv.URL, "held", "secret1")
 	me = getJSON(t, heldC, srv.URL+"/api/me")
-	if me["manage_partner_accounts"] != true || me["manage_network_templates"] != true {
+	if me["manage_partner_accounts"] != true || me["manage_network_templates"] != true || me["edit_streams"] != true {
 		t.Fatalf("held privileges: %#v", me)
 	}
 	if code := doStatus(t, heldC, http.MethodPut, srv.URL+"/api/partners/1", heldCSRF, "", `{}`); code != http.StatusOK {
