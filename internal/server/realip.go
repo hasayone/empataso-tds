@@ -11,6 +11,11 @@ import (
 	"github.com/hasayone/empataso-tds/internal/ipindex"
 )
 
+// cloudflareWorkerFetchIP is the CF-Connecting-IP Cloudflare writes when a Worker
+// in another zone fetches this host. The visitor address is then in X-Real-IP
+// or X-Forwarded-For. Different textual forms of this address are one address.
+var cloudflareWorkerFetchIP = netip.MustParseAddr("2a06:98c0:3600::103")
+
 // RealIP determines the client's real IP, trusting the proxy headers
 // (X-Forwarded-For / CF-Connecting-IP) ONLY if the immediate peer is in
 // the trusted proxies list (trusted_proxies). This closes IP spoofing:
@@ -34,7 +39,13 @@ func (r *RealIP) isTrusted(a netip.Addr) bool {
 }
 
 // From computes the client IP from the peer address and request headers.
-// If the peer is not trusted — headers are ignored (the peer address is returned).
+// remoteAddr is the immediate peer, host or host:port. h carries the proxy headers.
+// An untrusted peer yields that peer address; its headers are ignored.
+// A trusted peer uses CF-Connecting-IP when it parses. Only the Cloudflare Worker
+// fetch address is replaced, by the visitor from X-Real-IP or X-Forwarded-For.
+// Any other CF-Connecting-IP is returned as-is. Without it, X-Forwarded-For is
+// walked right to left for the first untrusted address. Invalid header text is
+// skipped. There is no error return.
 func (r *RealIP) From(remoteAddr string, h http.Header) netip.Addr {
 	peer := parseHostAddr(remoteAddr)
 	if !peer.IsValid() || !r.isTrusted(peer) {
@@ -43,7 +54,13 @@ func (r *RealIP) From(remoteAddr string, h http.Header) netip.Addr {
 	// The peer is a trusted edge. CF-Connecting-IP is more reliable (Cloudflare overwrites it).
 	if cf := strings.TrimSpace(h.Get("CF-Connecting-IP")); cf != "" {
 		if a, err := netip.ParseAddr(cf); err == nil {
-			return a.Unmap()
+			a = a.Unmap()
+			if a == cloudflareWorkerFetchIP {
+				if visitor, ok := workerVisitor(h); ok {
+					return visitor
+				}
+			}
+			return a
 		}
 	}
 	// XFF: go right to left, the first UNtrusted address is the real client.
@@ -102,6 +119,39 @@ func parseHostAddr(remoteAddr string) netip.Addr {
 		return netip.Addr{}
 	}
 	return a.Unmap()
+}
+
+// workerVisitor returns the visitor a Cloudflare Worker fetch left in the headers.
+// h is the request headers. X-Real-IP is used when it parses as an IP other than
+// cloudflareWorkerFetchIP; otherwise the leftmost X-Forwarded-For entry that parses
+// and is not that address. The bool is false when neither header has such an
+// address. Invalid text is skipped and does not produce an error.
+func workerVisitor(h http.Header) (netip.Addr, bool) {
+	if a, ok := parseHeaderIP(h.Get("X-Real-IP")); ok {
+		return a, true
+	}
+	for _, p := range splitXFF(h.Values("X-Forwarded-For")) {
+		if a, ok := parseHeaderIP(p); ok {
+			return a, true
+		}
+	}
+	return netip.Addr{}, false
+}
+
+// parseHeaderIP parses one proxy-header address.
+// s is a single field, not a comma-separated list. The address is returned unmapped.
+// ok is false when s is empty, not an IP, or equal to cloudflareWorkerFetchIP.
+// A parse failure is reported as ok false, not as an error.
+func parseHeaderIP(s string) (netip.Addr, bool) {
+	a, err := netip.ParseAddr(strings.TrimSpace(s))
+	if err != nil {
+		return netip.Addr{}, false
+	}
+	a = a.Unmap()
+	if a == cloudflareWorkerFetchIP {
+		return netip.Addr{}, false
+	}
+	return a, true
 }
 
 // splitXFF splits X-Forwarded-For values (possibly several headers,

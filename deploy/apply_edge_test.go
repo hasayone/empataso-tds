@@ -61,10 +61,24 @@ func TestNginxEngineTemplate(t *testing.T) {
 		"keepalive 32;",
 		"server_name _",
 		"include /etc/nginx/emtds/engine-site.conf;",
+		"geo $http_cf_connecting_ip $emtds_cf_worker {",
+		"2a06:98c0:3600::103/128 1;",
+		`map "$emtds_from_cf:$emtds_cf_worker" $emtds_worker_fetch {`,
+		`"1:1"   1;`,
+		"map $emtds_worker_fetch $emtds_xff {",
+		"1       $http_x_forwarded_for;",
+		"default $remote_addr;",
+		"map $emtds_worker_fetch $emtds_x_real_ip {",
+		"1       $http_x_real_ip;",
+		`default "";`,
 	} {
 		if !strings.Contains(engine, frag) {
 			t.Fatalf("emtds-engine.conf: нет %q", frag)
 		}
+	}
+	// Заголовки посетителя только при пире из Cloudflare и служебном адресе сразу.
+	if strings.Contains(engine, "map $emtds_cf_worker $emtds_xff") || strings.Contains(engine, "map $emtds_cf_worker $emtds_x_real_ip") {
+		t.Fatal("emtds-engine.conf: X-Forwarded-For и X-Real-IP нельзя включать одним служебным адресом")
 	}
 	for _, frag := range []string{
 		"proxy_pass http://emtds_engine;",
@@ -97,6 +111,21 @@ func TestNginxEngineTemplate(t *testing.T) {
 	acmeAt := strings.Index(site, "location ^~ /.well-known/acme-challenge/ {")
 	if acmeAt < 0 || acmeAt > rootLocIdx || !strings.Contains(site[acmeAt:rootLocIdx], "proxy_pass http://emtds_admin;") {
 		t.Fatal("emtds-engine-site.conf: /.well-known/acme-challenge/ должен идти в админку до location /")
+	}
+	// location / клика: служебный CF-Connecting-IP воркера оставляет заголовки посетителя.
+	// Обычный клиент по-прежнему получает X-Forwarded-For из $remote_addr через $emtds_xff.
+	click := site[rootLocIdx:]
+	for _, frag := range []string{
+		"proxy_set_header X-Forwarded-For $emtds_xff;",
+		"proxy_set_header X-Real-IP $emtds_x_real_ip;",
+		"proxy_set_header CF-Connecting-IP $emtds_cf_ip;",
+	} {
+		if !strings.Contains(click, frag) {
+			t.Fatalf("emtds-engine-site.conf location /: нет %q", frag)
+		}
+	}
+	if strings.Contains(click, "proxy_set_header X-Forwarded-For $remote_addr") {
+		t.Fatal("emtds-engine-site.conf location /: X-Forwarded-For клика не должен быть $remote_addr")
 	}
 }
 

@@ -57,7 +57,7 @@ Admin эти переменные не читает: у него свой про
 - `emtds_engine` (`server __ENGINE_UPSTREAM__; keepalive 32;`) — в `emtds-engine.conf`. Его используют `location /` движка и `location = /postback` в `emtds-admin-host.conf` и `emtds.conf`.
 - `emtds_admin` (`server 127.0.0.1:8090; keepalive 16;`) — в `emtds.conf`. Его используют вход по IP и `admin.*`.
 
-В каждом `location` с `proxy_pass` на upstream стоят `proxy_http_version 1.1` и `proxy_set_header Connection ""`, иначе nginx закрывает соединение после каждого ответа. WebSocket в продукте нет, `Upgrade` не пробрасывается. Заголовки `Host`, `X-Forwarded-For $remote_addr`, `X-Forwarded-Proto`, `CF-Connecting-IP`, `CF-IPCountry` и `real_ip_header` не менялись. Если в upstream один сервер, nginx не исключает его по `max_fails`.
+В каждом `location` с `proxy_pass` на upstream стоят `proxy_http_version 1.1` и `proxy_set_header Connection ""`, иначе nginx закрывает соединение после каждого ответа. WebSocket в продукте нет, `Upgrade` не пробрасывается. Заголовки `Host`, `X-Forwarded-Proto`, `CF-Connecting-IP`, `CF-IPCountry` и `real_ip_header` те же. На клике `X-Forwarded-For` — `$emtds_xff`: заголовки посетителя остаются, только если пир из Cloudflare и адрес Worker fetch, иначе `$remote_addr` (см. [Namecheap](namecheap.md)). Если в upstream один сервер, nginx не исключает его по `max_fails`.
 
 Выкладка — обычный `bash deploy/apply-edge.sh` (бэкап, `nginx -t`, откат). Перед этим `bash deploy/apply-edge.sh --check` покажет отрендеренные файлы без записи. Руками nginx на сервере не правят.
 
